@@ -2,6 +2,7 @@ import { Game, MemoryStorage, tunablesFromQuery } from '@gf/core'
 import { type QualityName, renderModule, type StyleName } from '@gf/render'
 import { Matrix4, Vector3 } from 'three'
 import type { Demo, DemoContext } from './demo.ts'
+import { showIndex } from './index-page.ts'
 
 const demos = import.meta.glob<{ default: Demo }>('./demos/*.ts')
 const nameOf = (path: string) => path.slice('./demos/'.length, -'.ts'.length)
@@ -18,22 +19,7 @@ declare global {
 window.__gf = { ready: Promise.resolve(), demos: Object.keys(demos).map(nameOf) }
 
 if (!wanted) {
-  const ui = document.getElementById('ui') as HTMLElement
-  ui.style.cssText += 'overflow:auto;padding:32px;background:#0d0f16;pointer-events:auto'
-  ui.innerHTML =
-    '<h1 style="font-weight:650;margin:0 0 4px">Technique gallery</h1><p style="opacity:.7;margin:0 0 24px">Each page isolates one technique so it can be judged and tested on its own.</p><div id="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px"></div>'
-  const grid = ui.querySelector('#grid') as HTMLElement
-  for (const [path, load] of Object.entries(demos)) {
-    const a = document.createElement('a')
-    a.href = `?demo=${nameOf(path)}`
-    a.style.cssText =
-      'display:block;padding:14px 16px;border-radius:10px;background:#181b27;color:inherit;text-decoration:none;border:1px solid #262b3d'
-    a.innerHTML = `<b>${nameOf(path)}</b>`
-    grid.append(a)
-    load().then(({ default: d }) => {
-      a.innerHTML = `<b>${d.title}</b><div style="opacity:.7;font-size:13px;margin-top:4px">${d.about}</div>`
-    })
-  }
+  window.__gf.ready = showIndex(document.getElementById('ui') as HTMLElement, demos)
 } else {
   window.__gf.ready = run(wanted).catch((err) => {
     console.error(err)

@@ -4,6 +4,7 @@
     "packages/*/src",
     "packages/*/test",
     "apps/*/src",
+    "apps/*/test",
     "games/*/src",
     "games/*/test",
     "tools",

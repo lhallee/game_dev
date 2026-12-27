@@ -8,6 +8,7 @@
     "@gf/core": "workspace:*",
     "@gf/world": "workspace:*",
     "geotiff": "catalog:",
-    "fflate": "catalog:"
+    "fflate": "catalog:",
+    "@gf/kit": "workspace:*"
   }
 }
