@@ -24,6 +24,7 @@
     "@gf/story": "workspace:*",
     "@gf/rpg": "workspace:*",
     "@gf/ui": "workspace:*",
-    "@gf/audio": "workspace:*"
+    "@gf/audio": "workspace:*",
+    "@preact/signals": "catalog:"
   }
 }

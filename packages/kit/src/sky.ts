@@ -1,0 +1,211 @@
+import { type Game, Order, Player, Transform, tune } from '@gf/core'
+import type { ColorDirector, ColorScript } from '@gf/render'
+import { addHours, applySky, applyWeather, Climate, type GameDate, Weather, type WeatherKind, type WeatherState } from '@gf/world'
+import { Vector3 } from 'three'
+import { Every } from './bind/live.ts'
+
+export const skyTuning = tune('kit.sky', {
+  /** Seconds for the weather to change when the story says so. */
+  change: 9,
+  /** Real minutes in a day where the story has no clock of its own. */
+  day: 40,
+})
+
+export interface SkyOptions {
+  /** The story's first day. With real land, the sun, moon, stars, and seasons follow it. */
+  date?: GameDate
+  /** Hour to begin at. */
+  hour?: number
+  /**
+   * 'climate' is the weather this place would really have, hour by hour. Needs
+   * real land. A name holds that weather until the story changes it.
+   */
+  weather?: 'climate' | WeatherKind
+  seed?: number
+  /** Beats the story can switch between with `color`, and 'calm' when it asks for nothing. */
+  colors?: ColorScript
+}
+
+const base = {
+  temperature: 12,
+  cloud: 0.2,
+  rain: 0,
+  snowfall: 0,
+  wind: { speed: 3, toward: 60, gust: 0.35 },
+  fog: 0,
+  thunder: 0,
+  wetness: 0,
+  snowDepth: 0,
+}
+/** What each named kind of weather looks like, where no climate says otherwise. */
+export const weathers: Record<WeatherKind, WeatherState> = {
+  clear: { ...base, kind: 'clear', cloud: 0.06, wind: { speed: 2.2, toward: 60, gust: 0.3 } },
+  fair: { ...base, kind: 'fair', cloud: 0.34 },
+  overcast: { ...base, kind: 'overcast', cloud: 0.94, wind: { speed: 4.5, toward: 60, gust: 0.4 } },
+  fog: { ...base, kind: 'fog', cloud: 0.55, fog: 0.75, wind: { speed: 0.8, toward: 60, gust: 0.1 }, wetness: 0.25 },
+  drizzle: { ...base, kind: 'drizzle', cloud: 0.9, rain: 0.6, fog: 0.2, wetness: 0.6 },
+  rain: { ...base, kind: 'rain', cloud: 0.97, rain: 4.5, fog: 0.12, wetness: 0.95, wind: { speed: 6, toward: 60, gust: 0.5 } },
+  storm: { ...base, kind: 'storm', cloud: 1, rain: 13, fog: 0.15, thunder: 0.85, wetness: 1, wind: { speed: 14, toward: 60, gust: 0.8 } },
+  sleet: {
+    ...base,
+    kind: 'sleet',
+    temperature: 1,
+    cloud: 0.96,
+    rain: 1.6,
+    snowfall: 1.2,
+    wetness: 0.7,
+    snowDepth: 0.02,
+    wind: { speed: 7, toward: 60, gust: 0.5 },
+  },
+  snow: {
+    ...base,
+    kind: 'snow',
+    temperature: -3,
+    cloud: 0.88,
+    snowfall: 1.6,
+    snowDepth: 0.16,
+    wind: { speed: 2.4, toward: 60, gust: 0.3 },
+  },
+  blizzard: {
+    ...base,
+    kind: 'blizzard',
+    temperature: -9,
+    cloud: 1,
+    snowfall: 7,
+    fog: 0.4,
+    snowDepth: 0.35,
+    wind: { speed: 16, toward: 60, gust: 0.75 },
+  },
+}
+const isKind = (name: string): name is WeatherKind => name in weathers
+
+/** Day and night, weather, and the color of the moment, all following the story's clock. */
+export class Sky {
+  /** The weather right now. Read-only for games; change it with `story.clock.setWeather` or `set`. */
+  readonly now: WeatherState = structuredClone(weathers.fair)
+  private readonly game: Game
+  private readonly o: SkyOptions
+  private readonly climate: Weather | null
+  private readonly colors: ColorDirector | null = null
+  /** Held weather, or null to follow the climate. */
+  private held: WeatherKind | null = null
+  private readonly from: WeatherState = structuredClone(weathers.fair)
+  private blend = 1
+  private readonly often = new Every(0.5)
+  private readonly at = new Vector3()
+  private hourAlone: number
+  private jumped = true
+
+  static async create(game: Game, o: SkyOptions = {}): Promise<Sky> {
+    if (o.weather !== 'climate') return new Sky(game, o, null)
+    const frame = game.maybe('land')?.source.frame
+    if (!frame || !o.date)
+      throw new Error(
+        "weather: 'climate' needs real land and a date. Use earthSource and set world.date, or name a kind of weather such as 'fair'.",
+      )
+    return new Sky(game, o, new Weather({ climate: await Climate.load(), ...frame.toGeo(0, 0), seed: o.seed }))
+  }
+
+  private constructor(game: Game, o: SkyOptions, climate: Weather | null) {
+    this.game = game
+    this.o = o
+    this.climate = climate
+    this.hourAlone = o.hour ?? 9
+    if (o.weather !== 'climate') this.held = o.weather ?? 'fair'
+    const render = game.maybe('render')
+    if (render && o.colors) this.colors = render.playColorScript(o.colors)
+
+    game.events.on('story:mood', ({ color }) => this.mood(color ?? 'calm', 5))
+    game.events.on('game:load', () => this.jump())
+    game.system('update', Order.update.world + 5, 'kit:sky', (dt) => this.update(dt))
+  }
+
+  get hour(): number {
+    return this.game.maybe('story')?.clock.hour ?? this.hourAlone
+  }
+  /** Where the calendar stands: the first day plus however long the story has run. */
+  get date(): GameDate | null {
+    const { date } = this.o
+    if (!date) return null
+    const story = this.game.maybe('story')
+    const days = story ? story.clock.day - 1 : 0
+    return addHours({ ...date, hour: 0 }, days * 24 + this.hour)
+  }
+
+  /** Hold one kind of weather. Null goes back to the climate, or to fair weather without one. */
+  set(kind: WeatherKind | null, seconds = skyTuning.change) {
+    if (kind === null && !this.climate) kind = 'fair'
+    if (this.held === kind && this.blend >= 1) return
+    Object.assign(this.from, structuredClone(this.now))
+    this.held = kind
+    this.blend = seconds > 0 ? 0 : 1
+    this.seconds = Math.max(0.001, seconds)
+    this.jumped ||= seconds <= 0
+  }
+  private seconds = 1
+
+  /** Move the picture to a beat of the color script. Beats the script doesn't have are ignored. */
+  mood(beat: string, seconds: number) {
+    if (this.colors && beat in this.colors.script) this.colors.goTo(beat, seconds)
+  }
+
+  /** Time or place changed abruptly: show the new sky at once. */
+  jump() {
+    this.jumped = true
+    this.blend = 1
+  }
+
+  private goal(): WeatherState {
+    if (this.held) return weathers[this.held]
+    const { date } = this
+    return this.climate && date ? this.climate.at(date) : weathers.fair
+  }
+
+  private update(dt: number) {
+    const { game, now } = this
+    const story = game.maybe('story')
+    if (!story) this.hourAlone = (this.hourAlone + (dt * 24) / (skyTuning.day * 60)) % 24
+    // The story's word for the weather wins while it's one this module knows.
+    const asked = story?.clock.weather
+    if (asked && isKind(asked) && asked !== this.held && asked !== this.said) this.set(asked)
+    this.said = asked ?? ''
+
+    if (this.blend < 1) this.blend = Math.min(1, this.blend + dt / this.seconds)
+    if (!this.jumped && this.blend >= 1 && !this.often.due(dt)) return
+    mix(this.from, this.goal(), this.blend, now)
+    const env = game.maybe('render')?.environment
+    if (env) {
+      const land = game.maybe('land')
+      const frame = land?.source.frame
+      const { date } = this
+      const me = game.world.first(Player, Transform)
+      if (me !== undefined) this.at.copy(game.world.need(me, Transform).position)
+      if (frame && date) {
+        applySky(env, frame, date, this.at)
+        applyWeather(env, now, frame.northAt(this.at.x, this.at.z))
+      } else {
+        env.setTimeOfDay(this.hour)
+        applyWeather(env, now)
+      }
+      if (this.jumped) env.rebuildSky()
+    }
+    game.maybe('vfx')?.weather.follow(now, this.jumped ? 0 : 2)
+    this.jumped = false
+  }
+  private said = ''
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+function mix(a: WeatherState, b: WeatherState, t: number, out: WeatherState) {
+  const k = t * t * (3 - 2 * t)
+  out.kind = k < 0.5 ? a.kind : b.kind
+  for (const key of ['temperature', 'cloud', 'rain', 'snowfall', 'fog', 'thunder', 'wetness', 'snowDepth'] as const)
+    out[key] = lerp(a[key], b[key], k)
+  // Turn the short way around the compass.
+  const turn = ((b.wind.toward - a.wind.toward + 540) % 360) - 180
+  out.wind = {
+    speed: lerp(a.wind.speed, b.wind.speed, k),
+    gust: lerp(a.wind.gust, b.wind.gust, k),
+    toward: (a.wind.toward + turn * k + 360) % 360,
+  }
+}

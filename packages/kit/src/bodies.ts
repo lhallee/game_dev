@@ -1,0 +1,232 @@
+import { animals, bosses, Enemy, enemies, Person, people } from '@gf/ai'
+import { Combatant, Fighter } from '@gf/combat'
+import { type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
+import { Motor, movementProfile, PlayerControl } from '@gf/movement'
+import { weapons } from '@gf/procgen'
+import type { Object3D } from 'three'
+import { Vector3 } from 'three'
+import { heightOf } from './who.ts'
+
+/** Movesets whose weapon model goes by another name, or that hold one in each hand. */
+const ARMS: Record<string, readonly string[]> = {
+  longsword: ['longsword'],
+  greatsword: ['greatsword'],
+  'dual-blades': ['dagger', 'dagger'],
+  spear: ['spear'],
+  hammer: ['hammer'],
+  staff: ['staff'],
+  bow: ['bow'],
+  unarmed: [],
+}
+
+export interface BodyOptions {
+  /** Which character each one is drawn as, by the id of the person, enemy, or animal. Wins over what their definition says. */
+  looks?: Readonly<Record<string, string>>
+  /** The player's look. */
+  player?: string
+}
+
+/**
+ * Gives everyone something to be seen by, and passes on what the story wants
+ * them to do: turn, speak, look, and walk to their mark.
+ */
+export class Bodies {
+  private readonly game: Game
+  private readonly o: BodyOptions
+  /** Weapon models by moveset and design, shared by everyone who carries one. */
+  private readonly racks = new Map<string, Object3D>()
+  /** Who the story has taken over, and what to give back. */
+  private readonly borrowed = new Set<Entity>()
+  private readonly turning = new Map<Entity, number>()
+  /** Design of the weapon in someone's hands, when an item says which: 'sword/curved'. */
+  readonly designs = new Map<Entity, string>()
+
+  constructor(game: Game, o: BodyOptions = {}) {
+    this.game = game
+    this.o = o
+    const { world, events } = game
+    if (game.maybe('anim')) {
+      world.onAdd(Player, (e) => this.dress(e, o.player ?? 'traveler'))
+      world.onAdd(Enemy, (e) => {
+        const { kind } = world.need(e, Enemy)
+        const def = enemies.get(kind) ?? bosses.get(kind)
+        if (def) this.dress(e, o.looks?.[def.id] ?? def.look, def.scale)
+      })
+      world.onAdd(Person, (e) => {
+        const def = people.get(world.need(e, Person).kind)
+        if (def && !this.dressed(e)) this.dress(e, o.looks?.[def.id] ?? def.look)
+      })
+      world.onAdd(Fighter, (e) => this.arm(e))
+      events.on('combat:weapon', ({ entity }) => this.arm(entity))
+      events.on('ai:spawn', ({ entity, kind }) => {
+        const animal = animals.get(kind)
+        if (animal && !this.dressed(entity)) this.dress(entity, o.looks?.[kind] ?? animal.look)
+      })
+    }
+    game.system('fixed', Order.fixed.intent + 60, 'kit:marks', () => this.turn())
+    world.onRemove(Transform, (e) => {
+      this.borrowed.delete(e)
+      this.turning.delete(e)
+      this.designs.delete(e)
+    })
+  }
+
+  /** Resolves when everyone who is here now can be drawn. */
+  async ready(): Promise<void> {
+    const anim = this.game.maybe('anim')
+    if (!anim) return
+    const { world } = this.game
+    const looks = new Set<string>([this.o.player ?? 'traveler'])
+    world.each([Enemy], (_, { kind }) => {
+      const look = this.o.looks?.[kind] ?? (enemies.get(kind) ?? bosses.get(kind))?.look
+      if (look) looks.add(look)
+    })
+    world.each([Person], (_, { kind }) => {
+      const look = this.o.looks?.[kind] ?? people.get(kind)?.look
+      if (look) looks.add(look)
+    })
+    await anim.prepare([...looks].filter((l) => anim.has(l)))
+  }
+
+  dressed(e: Entity) {
+    return this.game.maybe('anim')?.of(e) !== undefined
+  }
+
+  dress(e: Entity, look: string, scale = 1) {
+    const anim = this.game.maybe('anim')
+    if (!anim) return
+    if (!anim.has(look))
+      throw new Error(
+        `Nobody looks like "${look}". Make one with defineCharacter or defineCreature, or use one of the ready-made cast in @gf/anim.`,
+      )
+    anim.dress(e, look, { scale })
+    if (this.game.world.has(e, Fighter)) this.arm(e)
+  }
+
+  /** Put the model of the weapon they're using in their hands. */
+  arm(e: Entity) {
+    const anim = this.game.maybe('anim')
+    const surfaces = this.game.maybe('surfaces')
+    const f = this.game.world.get(e, Fighter)
+    if (!anim || !surfaces || !f) return
+    const set = f.weapons[f.weapon] ?? 'unarmed'
+    const design = this.designs.get(e)
+    const names = design ? [design] : (ARMS[set.replace(/@.*/, '')] ?? [])
+    anim.wield(e, set, ...names.map((n) => this.model(n)))
+  }
+
+  private model(name: string): Object3D | null {
+    let made = this.racks.get(name)
+    if (!made) {
+      const surfaces = this.game.service('surfaces')
+      const [type, style] = name.split('/')
+      made = surfaces.mesh(weapons.make({ type, style, seed: name }))
+      this.racks.set(name, made)
+    }
+    return made.clone()
+  }
+
+  // --- what the story asks for ---
+
+  /** These people have stopped to talk: nobody wanders off, and they look at each other. Null lets everyone go. */
+  attend(pair: readonly [Entity, Entity] | null) {
+    for (const e of this.borrowed) this.release(e)
+    if (!pair) return
+    const [a, b] = pair
+    this.borrow(a)
+    this.borrow(b)
+    this.lookAt(a, b)
+    this.lookAt(b, a)
+  }
+
+  /** Take someone away from the player's buttons or their own mind. */
+  borrow(e: Entity) {
+    if (this.borrowed.has(e)) return
+    this.borrowed.add(e)
+    const { world } = this.game
+    const control = world.get(e, PlayerControl)
+    if (control) control.enabled = false
+    const mind = this.game.maybe('ai')?.mind(e)
+    if (mind) mind.held = true
+    const m = world.get(e, Motor)
+    if (m) {
+      m.intent.move.set(0, 0, 0)
+      m.intent.sprint = false
+    }
+  }
+  release(e: Entity) {
+    this.borrowed.delete(e)
+    this.turning.delete(e)
+    const { world } = this.game
+    const control = world.get(e, PlayerControl)
+    if (control) control.enabled = true
+    const mind = this.game.maybe('ai')?.mind(e)
+    if (mind) mind.held = false
+    const m = world.get(e, Motor)
+    if (m) {
+      m.intent.face = null
+      m.intent.move.set(0, 0, 0)
+    }
+    this.game.maybe('anim')?.of(e)?.lookAt(null)
+  }
+  releaseAll() {
+    for (const e of [...this.borrowed]) this.release(e)
+  }
+
+  face(e: Entity, yaw: number) {
+    this.borrow(e)
+    this.turning.set(e, yaw)
+  }
+  private turn() {
+    for (const [e, yaw] of this.turning) {
+      const m = this.game.world.get(e, Motor)
+      if (m) m.intent.face = yaw
+    }
+  }
+
+  lookAt(e: Entity, target: Entity) {
+    const t = this.game.world.get(target, Transform)
+    if (!t) return
+    this.game
+      .maybe('anim')
+      ?.of(e)
+      ?.lookAt(t.viewPosition.clone().setY(t.viewPosition.y + heightOf(this.game, target) * 0.92))
+  }
+
+  say(e: Entity, text: string, mood: string, seconds: number) {
+    const anim = this.game.maybe('anim')
+    anim?.express(e, mood, seconds + 0.6)
+    anim?.say(e, text, seconds)
+  }
+  play(e: Entity, clip: string) {
+    this.game.events.emit('ai:act', { entity: e, act: clip, seconds: Number.POSITIVE_INFINITY })
+  }
+
+  private readonly way = new Vector3()
+  /** Walk so as to arrive in exactly `left` seconds. Call it every step. */
+  walkTo(e: Entity, to: Vector3, left: number) {
+    this.borrow(e)
+    const m = this.game.world.get(e, Motor)
+    const p = this.game.world.need(e, Transform).position
+    const d = this.way.set(to.x - p.x, 0, to.z - p.z).length()
+    if (!m) {
+      // Nothing walks for them, so move them along the line.
+      if (left > 0) p.addScaledVector(this.way, Math.min(1, 1 / 60 / Math.max(1 / 60, left)))
+      return
+    }
+    if (left <= 0 || d < 0.05) {
+      m.intent.move.set(0, 0, 0)
+      return
+    }
+    const { run } = movementProfile(m.profile)
+    const need = d / Math.max(0.05, left) / Math.max(0.1, m.speedScale)
+    m.intent.sprint = need > run.speed * 1.02
+    m.intent.move.copy(this.way).multiplyScalar(Math.min(1, need / (m.intent.sprint ? run.sprint : run.speed)) / d)
+    this.turning.set(e, yawOf(this.way.x, this.way.z))
+  }
+
+  /** Health, balance, and everything else back to full. */
+  heal(e: Entity) {
+    if (this.game.world.has(e, Combatant)) this.game.maybe('combat')?.restore(e)
+  }
+}

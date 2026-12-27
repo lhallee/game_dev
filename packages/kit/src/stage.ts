@@ -1,0 +1,247 @@
+import { type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
+import { lookFrom, type Pose, type Rig } from '@gf/movement'
+import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
+import { Vector3 } from 'three'
+import type { Bodies } from './bodies.ts'
+import { clearView, fitFov, framings, type Setup, sittingFor } from './framing.ts'
+import type { Sky } from './sky.ts'
+import { entityOf, groundAt } from './who.ts'
+
+/**
+ * Holds one camera setup, moving slowly if it has somewhere to go. Cutting to
+ * a new setup is instant, as in film. Only the hand-over from and to the
+ * player's own camera is blended.
+ */
+class FilmRig implements Rig {
+  setup: Setup | null = null
+  seconds = 6
+  private time = 0
+  private readonly from = new Vector3()
+  private readonly look = new Vector3()
+  private readonly game: Game
+  constructor(game: Game) {
+    this.game = game
+  }
+  cut(s: Setup, seconds: number) {
+    this.setup = s
+    this.seconds = Math.max(0.1, seconds)
+    this.time = 0
+  }
+  update(dt: number, out: Pose) {
+    const s = this.setup
+    if (!s) return
+    this.time += dt
+    const u = Math.min(1, this.time / this.seconds)
+    const k = u * u * (3 - 2 * u)
+    this.from.copy(s.from)
+    if (s.to) this.from.lerp(s.to, k)
+    this.look.copy(s.look)
+    if (s.lookTo) this.look.lerp(s.lookTo, k)
+    out.position.copy(this.from)
+    lookFrom(this.from, this.look, 0, out.quaternion)
+    const canvas = this.game.maybe('render')?.canvas
+    out.fov = fitFov(s.fov, canvas ? canvas.clientWidth / Math.max(1, canvas.clientHeight) : 1.78)
+  }
+}
+
+/**
+ * Puts the story in front of the camera: conversations are framed and lit by
+ * who is speaking, and every cue of a scene moves someone, plays something, or
+ * changes the picture.
+ */
+export class Stage {
+  private readonly game: Game
+  private readonly bodies: Bodies
+  private readonly sky: Sky | null
+  private readonly film: FilmRig
+  private giveBack: (() => void) | null = null
+  private speaker = ''
+  private framing = ''
+  /** Alternates while one person keeps talking, so long speeches don't sit on one picture. */
+  private takes = 0
+  private readonly walking = new Map<Entity, { to: Vector3; from: Vector3; left: number; seconds: number }>()
+
+  constructor(game: Game, bodies: Bodies, sky: Sky | null = null) {
+    this.game = game
+    this.bodies = bodies
+    this.sky = sky
+    this.film = new FilmRig(game)
+    const { events } = game
+    events.on('story:dialogue', ({ view }) => this.talk(view))
+    events.on('story:line', ({ line, how }) => this.speak(line, how))
+    events.on('story:cue', ({ cue }) => this.cue(cue))
+    events.on('story:scene', ({ change }) => {
+      if (change === 'end' || change === 'skip') this.release()
+    })
+    game.system('fixed', Order.fixed.intent + 50, 'kit:stage', (dt) => this.walk(dt))
+  }
+
+  /** The camera belongs to the story right now. */
+  get filming() {
+    return this.giveBack !== null
+  }
+
+  private take() {
+    const cam = this.game.maybe('camera')
+    if (!cam || this.giveBack) return
+    const back = cam.push(this.film, { seconds: 0.55 })
+    this.giveBack = () => back({ seconds: 0.6 })
+  }
+  private release() {
+    this.giveBack?.()
+    this.giveBack = null
+    this.speaker = this.framing = ''
+    this.takes = 0
+  }
+
+  // --- conversations ---
+
+  private talk(view: DialogueView | null) {
+    const { game } = this
+    const me = game.world.first(Player, Transform)
+    if (!view) {
+      if (!game.service('story').scenes.playing) this.release()
+      this.bodies.attend(null)
+      return
+    }
+    const partner = view.with ? entityOf(game, view.with) : undefined
+    if (me === undefined || partner === undefined) return
+    // Both turn to face each other before the first word.
+    this.turnTo(me, partner)
+    this.turnTo(partner, me)
+    this.bodies.attend([me, partner])
+    const line = view.line
+    if (!line) {
+      // While the player decides, look at them listening.
+      if (view.choices.length && this.framing !== 'choice') {
+        this.framing = 'choice'
+        this.shoot('over-shoulder', partner, me, view.dialogue, 12)
+      }
+      return
+    }
+    const mine = line.who === 'you'
+    const speaker = mine ? me : (entityOf(game, line.who) ?? partner)
+    const listener = mine ? partner : me
+    const named = line.camera && framings.has(line.camera) ? line.camera : null
+    this.takes = this.speaker === line.who ? this.takes + 1 : 0
+    const framing = named ?? (this.speaker === '' ? 'two-shot' : this.takes % 3 === 2 ? 'close' : 'over-shoulder')
+    // Holding a picture is calmer than cutting on every line.
+    if (this.speaker === line.who && !named && this.takes % 3 !== 2 && this.framing !== 'choice') return
+    this.speaker = line.who
+    this.framing = framing
+    this.shoot(framing, speaker, listener, view.dialogue, Math.max(3, line.seconds))
+  }
+
+  private speak(line: SpokenLine, how: string) {
+    if (line.who === 'narrator') return
+    const e = entityOf(this.game, line.who)
+    if (e === undefined) return
+    this.bodies.say(e, line.text, line.mood, line.seconds)
+    if (line.gesture) this.bodies.play(e, line.gesture)
+    if (line.look) {
+      const at = entityOf(this.game, line.look)
+      if (at !== undefined) this.bodies.lookAt(e, at)
+    }
+    // In a scene without shots of its own, at least show whoever is talking.
+    if (how === 'scene' && !this.film.setup) this.shoot('two-shot', e, null, line.key, line.seconds)
+  }
+
+  private shoot(name: string, subject: Entity | Vector3, other: Entity | null, seed: string, seconds: number) {
+    const framing = framings.get(name) ?? framings.get('wide')
+    if (!framing) return
+    const setup = framing(sittingFor(this.game, subject, other, seed))
+    clearView(this.game, setup.from, setup.look)
+    this.film.cut(setup, seconds)
+    this.take()
+  }
+
+  private turnTo(e: Entity, toward: Entity) {
+    const [a, b] = [this.game.world.need(e, Transform).position, this.game.world.need(toward, Transform).position]
+    this.bodies.face(e, yawOf(b.x - a.x, b.z - a.z))
+  }
+
+  // --- scenes ---
+
+  private pointOf(p: CuePoint): Vector3 {
+    const e = p.who ? entityOf(this.game, p.who) : undefined
+    if (e !== undefined) return this.game.world.need(e, Transform).position.clone()
+    return new Vector3(p.x, groundAt(this.game, p.x, p.z), p.z)
+  }
+
+  private cue(c: StageCue) {
+    const { game, bodies } = this
+    switch (c.type) {
+      case 'shot': {
+        const who = c.look?.who ? entityOf(game, c.look.who) : undefined
+        const at = c.look
+          ? this.pointOf(c.look)
+          : (game.world.get(game.world.first(Player) ?? -1, Transform)?.position.clone() ?? new Vector3())
+        if (c.from) {
+          // Offsets are given from what's being looked at, so a scene works wherever it's set.
+          const lift = who !== undefined ? 1.4 : 0.8
+          const from = at.clone().add(new Vector3(...c.from))
+          const to = c.to ? at.clone().add(new Vector3(...c.to)) : undefined
+          const look = at.clone().setY(at.y + lift)
+          clearView(game, from, look)
+          this.film.cut({ from, to, look, fov: c.fov ?? 40 }, c.seconds || 4)
+          this.take()
+        } else {
+          this.shoot(c.shot, who ?? at, null, c.shot, c.seconds || 4)
+          if (c.fov && this.film.setup) this.film.setup.fov = c.fov
+        }
+        break
+      }
+      case 'move': {
+        const e = entityOf(game, c.who)
+        if (e === undefined) break
+        const to = this.pointOf(c.to)
+        if (c.seconds <= 0) {
+          this.walking.delete(e)
+          game.maybe('movement')?.place(e, to.x, groundAt(game, to.x, to.z, to.y), to.z)
+        } else {
+          const from = game.world.need(e, Transform).position.clone()
+          this.walking.set(e, { from, to, left: c.seconds, seconds: c.seconds })
+        }
+        break
+      }
+      case 'face': {
+        const e = entityOf(game, c.who)
+        if (e === undefined) break
+        const to = this.pointOf(c.toward)
+        const p = game.world.need(e, Transform).position
+        bodies.face(e, yawOf(to.x - p.x, to.z - p.z))
+        break
+      }
+      case 'play': {
+        const e = entityOf(game, c.who)
+        if (e !== undefined) bodies.play(e, c.clip)
+        break
+      }
+      case 'effect':
+        if (c.seconds > 0 || c.at) {
+          const at = c.at ? this.pointOf(c.at) : this.film.setup?.look
+          if (at) game.maybe('vfx')?.play(c.effect, { at })
+        }
+        break
+      case 'color':
+        this.sky?.mood(c.color, c.seconds)
+        break
+      default:
+        // Fades and titles belong to the screen; see bind/talk.ts. Music listens to the story by itself.
+        break
+    }
+  }
+
+  /** Scenes move people by the clock, so everyone arrives exactly on cue. */
+  private walk(dt: number) {
+    for (const [e, w] of this.walking) {
+      if (!this.game.world.exists(e)) {
+        this.walking.delete(e)
+        continue
+      }
+      w.left -= dt
+      this.bodies.walkTo(e, w.to, w.left)
+      if (w.left <= 0) this.walking.delete(e)
+    }
+  }
+}

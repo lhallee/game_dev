@@ -1,0 +1,132 @@
+import type { LookDef as Body } from '@gf/anim'
+import type { AudioModuleOptions } from '@gf/audio'
+import type { Game, GameModule, TuneGroup } from '@gf/core'
+import type { MagicOptions } from '@gf/magic'
+import type { ColorScript, QualityName, StyleName, StyleProfile } from '@gf/render'
+import type { RpgModuleOptions } from '@gf/rpg'
+import { type Content, collectContent, type StoryModuleOptions } from '@gf/story'
+import type { SettingDef, Theme } from '@gf/ui'
+import type { BiomeChoice, GameDate, LandSource, LatLon, Season, WeatherKind } from '@gf/world'
+import type { Role } from './cast.ts'
+import type { HeroDef } from './hero.ts'
+import type { Kit } from './kit.ts'
+
+/** Where the game happens, and when. */
+export interface WorldDef {
+  /**
+   * The land: `earthSource(...)` for a real place in any year, or
+   * `noiseSource(...)` for an invented one. A function delays the work until
+   * the game starts.
+   */
+  land: LandSource | (() => LandSource | Promise<LandSource>)
+  /**
+   * Where a new game begins: meters, latitude and longitude, or the id of one
+   * of the story's places. Leave it out to start where the campaign begins.
+   */
+  start?: readonly [x: number, z: number] | LatLon | string
+  /** Which way the player faces at the start, as a compass bearing. 90 is east. */
+  facing?: number
+  /** The story's first day. Gives a real place its sun, stars, season, and climate. */
+  date?: GameDate
+  /** Hour the game begins at. */
+  hour?: number
+  /** 'climate' is the weather this place really has. A name holds that weather until the story changes it. */
+  weather?: 'climate' | WeatherKind
+  season?: Season
+  /** What grows here. Worked out from climate and history for real land. False for none. */
+  plants?: BiomeChoice | false
+  /** Houses in the towns and villages the land has. True by default. */
+  towns?: boolean
+  seed?: number
+}
+
+export interface PictureDef {
+  /** How it's drawn: 'painterly', 'cel', 'realistic', and so on, or a style of your own. */
+  style?: StyleName | StyleProfile
+  /** How menus look: `folio`, `meridian`, `strike`, `broadside`, or a theme of your own. */
+  theme?: Theme
+  /** The colors of each part of the story. A beat is chosen with `color` on acts, chapters, beats, and scene cues. */
+  colors?: ColorScript
+  /** The view behind the title screen. It circles slowly around where the game begins. */
+  opening?: {
+    /** Meters from the middle, and height of the camera above the ground there. */
+    distance?: number
+    height?: number
+    /** Which way the camera looks at first, as a compass bearing. */
+    facing?: number
+    /** Hour of the day. Defaults to the hour the game begins at. */
+    hour?: number
+    /** Somewhere else than the start. */
+    at?: readonly [x: number, z: number] | LatLon | string
+  }
+}
+
+export interface GameDef {
+  /** Names the save files, so don't change it after release. Lowercase letters, digits, and dashes. */
+  id: string
+  title: string
+  tagline?: string
+  version?: string
+  world: WorldDef
+  look?: PictureDef
+  /** The player. */
+  hero?: HeroDef
+  /** Everything written for the game: the modules that hold its quests, people, places, items, and so on. */
+  content?: Content
+  /** Characters and creatures of this game's own, made with `defineCharacter` and `defineCreature`. */
+  looks?: readonly Body[]
+  /** Bodies and manners for the story's people, by id, where the defaults don't fit. */
+  roles?: Readonly<Record<string, Role>>
+  story?: Omit<StoryModuleOptions, 'content' | 'begin'>
+  rpg?: RpgModuleOptions
+  magic?: MagicOptions
+  audio?: AudioModuleOptions
+  /** Lines shown while loading. */
+  tips?: readonly string[]
+  settings?: SettingDef[]
+  /** How this game feels: values for tunables, by group. The tuning panel (`?dev`) can copy a session in this form. */
+  tuning?: Readonly<Record<string, TuneGroup>>
+  credits?: readonly { heading: string; names: readonly { name: string; role?: string }[] }[]
+  /** More modules, installed after the usual ones. */
+  modules?: readonly GameModule[] | ((game: Game) => readonly GameModule[])
+  /** Leave out parts of the engine the game doesn't use. */
+  without?: readonly Part[]
+  /** Build what's special about this game: put up houses, release animals, add systems. Runs once, before the title screen. */
+  setup?: (kit: Kit) => void | Promise<void>
+  /** Called whenever a new game begins, after the world is ready and before the story does. */
+  begin?: (kit: Kit) => void | Promise<void>
+}
+export type Part = 'magic' | 'rpg' | 'ai' | 'audio' | 'plants' | 'destruction' | 'footprints'
+
+/**
+ * Describe a whole game in one place.
+ *
+ *   export default defineGame({
+ *     id: 'low-water',
+ *     title: 'Low Water',
+ *     world: { land: noiseSource({ preset: 'temperate' }), start: 'reedwater', hour: 8 },
+ *     content: collectContent(people, places, quests),
+ *   })
+ */
+export function defineGame(def: GameDef): GameDef {
+  if (!/^[a-z][a-z0-9-]*$/.test(def.id))
+    throw new Error(`"${def.id}" can't be a game's id. Use lowercase letters, digits, and dashes, starting with a letter.`)
+  const { start } = def.world
+  if (typeof start === 'string' && !def.content?.find('place', start))
+    throw new Error(`The game starts at "${start}", but its content has no place with that id.`)
+  if (start === undefined && !def.content?.all('campaign')[0]?.begin?.place)
+    throw new Error('Say where the game begins: set `world.start`, or `begin.place` on the campaign.')
+  return def
+}
+
+/** A story with nothing in it, for games that begin as an empty world. */
+export const noContent = (): Content => collectContent()
+
+export interface StartOptions {
+  /** Force a quality level, for screenshots and tests. */
+  quality?: QualityName
+  /** Skip the title screen and begin a new game. */
+  play?: boolean
+  /** Skip saved games on disk. */
+  forget?: boolean
+}
