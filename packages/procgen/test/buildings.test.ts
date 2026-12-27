@@ -10,7 +10,7 @@ describe('buildings', () => {
     const f = inspect(b)
     expect(f.broken).toBe(0)
     expect(f.stretched).toBeLessThan(0.1)
-    expect(f.flipped).toBeLessThan(0.05)
+    expect(f.flipped).toBeLessThan(0.015)
     expect(b.surfaces.filter((s) => !hasSurface(s))).toEqual([])
     // It can be taken apart piece by piece, and stands until it is.
     expect(b.plan?.pieces.length).toBeGreaterThan(20)

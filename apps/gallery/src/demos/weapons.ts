@@ -1,4 +1,5 @@
 import { makeModel, type PropOptions, procgenModule, props, type V2, type V3, type Weapon, type WeaponOptions, weapons } from '@gf/procgen'
+import { vfxModule } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { showroom } from './lib/showroom.ts'
@@ -73,7 +74,8 @@ export default demo({
   async setup(ctx) {
     const { game, render, look } = ctx
     await game.use(procgenModule())
-    const { put, light, lamp } = showroom(ctx)
+    await game.use(vfxModule())
+    const { put, light, lamp, burn } = showroom(ctx)
     const { environment: env } = render
     const set = Number(q.get('seed') ?? 1)
     const pegs: V3[] = []
@@ -115,7 +117,7 @@ export default demo({
     })
     const plinth = 0.78
     put(hero, 0, BACK - 0.02, { y: plinth - 0.1 + hero.tip[1], yaw: PI / 2, tilt: [PI, 0] })
-    lamp(new THREE.Vector3(0, plinth + 0.75, BACK + 0.42), '#66cfff', 1.5, { reach: 4.5, glow: 0.7 })
+    lamp(new THREE.Vector3(0, plinth + 0.75, BACK + 0.42), '#66cfff', 2.4, { reach: 4.5, glow: 0.6 })
 
     // --- the room ---
     const [half, spring] = [0.8, 2.35]
@@ -177,13 +179,11 @@ export default demo({
           b.box([SIDE - 1.4, 0.16, 0.2], { at: [s * ((SIDE + 1.45) / 2), 4.0, BACK + 0.06], top: [1, 0.55], turn: [PI, 0, 0] })
         }
 
-        // Boards behind the weapons.
+        // Pale cloth behind the weapons, so their outlines read.
         for (const s of [-1, 1]) {
-          b.use({ surface: 'wood-dark', tint: '#c9a888', bevel: 0.006, even: false })
           const [w, low, high] = [2.42, 0.62, 3.72]
-          for (let i = 0; i < 11; i++)
-            b.box([w / 11 - 0.008, high - low, 0.05], { at: [s * 2.56 + (i - 5) * (w / 11), (low + high) / 2, BACK + 0.03], grain: 'y' })
-          b.use({ tint: '#8f7056', bevel: 0.012 })
+          b.box([w, high - low, 0.05], { at: [s * 2.56, (low + high) / 2, BACK + 0.03], surface: 'linen', tint: '#aebcc2' })
+          b.use({ surface: 'wood-dark', tint: '#8f7056', bevel: 0.012, even: false })
           for (const y of [low, high]) b.box([w + 0.16, 0.13, 0.11], { at: [s * 2.56, y, BACK + 0.06] })
           for (const e of [-1, 1])
             b.box([0.13, high - low + 0.13, 0.12], { at: [s * 2.56 + e * (w / 2 + 0.02), (low + high) / 2, BACK + 0.06], grain: 'y' })
@@ -196,6 +196,15 @@ export default demo({
             for (let i = 0; i <= 7; i++) b.box([0.2, 0.05, 0.05], { at: [s * (SIDE - 0.2), y, BACK + 0.22 + i * 0.4] })
           }
         }
+        for (const s of [-1, 1])
+          b.chain(
+            [
+              [s * 2.75, 4.24, BACK + 1.7],
+              [s * 2.75, 4.03, BACK + 1.7],
+            ],
+            0.004,
+            { surface: 'iron', tint: '#ffffff' },
+          )
         for (const p of pegs) b.cylinder(0.011, 0.13, { surface: 'iron', tint: '#ffffff', at: p, turn: [PI / 2, 0, 0] })
 
         // Roof beams, and a square opening for the moon.
@@ -245,7 +254,10 @@ export default demo({
     }
     for (const s of [-1, 1]) {
       const fire = thing('brazier', s * 1.62, BACK + 1.35, { variant: 'iron', yaw: s * 0.6 })
-      light(fire.model, fire.object, { gain: 0.62, reach: 9, glow: 0.35, flicker: 1 })
+      light(fire.model, fire.object, { gain: 0.9, reach: 9, glow: 0.35, flicker: 1 })
+      burn(fire.model, fire.object)
+      const hung = thing('lantern', s * 2.75, BACK + 1.7, { variant: 'hanging', y: 4.05 })
+      light(hung.model, hung.object, { gain: 2.4, reach: 6, glow: 0.3 })
       thing('banner', s * (SIDE - 0.02), BACK + 4.1, { variant: 'wall', y: 3.9, yaw: (s * PI) / 2, color: s < 0 ? '#7c2f35' : '#2f4a72' })
     }
     thing('rug', 0, -0.75, { length: 4.6, yaw: PI / 2, y: 0.003, color: '#7d2f36' })

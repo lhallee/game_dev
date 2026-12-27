@@ -3,6 +3,7 @@ import { Order, simplex2, smoothstep } from '@gf/core'
 import type { Anchor, MapOptions, Model } from '@gf/procgen'
 import { SurfaceMaterial } from '@gf/render'
 import { positionWorld } from '@gf/render/tsl'
+import type { Track } from '@gf/vfx'
 import { Grass, GrassMap, type GrassOptions, grassFloor } from '@gf/world'
 import * as THREE from 'three/webgpu'
 import type { DemoContext } from '../../demo.ts'
@@ -37,14 +38,19 @@ export function showroom({ game, render }: DemoContext) {
   const burning: { light: THREE.PointLight; power: number; flicker: number }[] = []
   game.system('update', Order.update.world, 'gallery:lamps', () => {
     const t = game.time.elapsed
+    const { exposure, exposureBias } = render.environment
+    // The camera opens up in the dark, so give each lamp what it takes to look the same at any hour.
+    const onScreen = (Math.PI * 2 ** exposureBias) / exposure
     burning.forEach(({ light, power, flicker }, i) => {
       const wave = Math.sin(t * 2.3 + i * 1.9) * 0.09 + Math.sin(t * 11.3 + i * 4.1) * 0.06 + Math.sin(t * 23.7 + i * 2.7) * 0.03
-      light.intensity = power * (1 + wave * flicker)
+      light.intensity = power * onScreen * (1 + wave * flicker)
     })
   })
 
+  /** `power` 1 makes white paper a meter away as bright as it looks in the sun. */
   const lamp = (at: THREE.Vector3, color: THREE.ColorRepresentation, power: number, o: LampOptions = {}) => {
-    const light = new THREE.PointLight(color, power, o.reach ?? 4 + Math.sqrt(power) * 4, 1.8)
+    // Fades less steeply than a point would, because a flame has a size. Otherwise whatever is closest burns out.
+    const light = new THREE.PointLight(color, power, o.reach ?? 4 + Math.sqrt(power) * 4, 1.4)
     light.position.copy(at)
     render.add(light)
     burning.push({ light, power, flicker: o.flicker ?? 0 })
@@ -74,6 +80,23 @@ export function showroom({ game, render }: DemoContext) {
       return list.map((a) =>
         lamp(new THREE.Vector3(...a.at).applyMatrix4(object.matrixWorld), a.color ?? '#ffc06a', (a.power ?? 1) * (o.gain ?? 1), o),
       )
+    },
+    /** Set a placed model's own fires burning. Needs the effects module. */
+    burn(model: Model, object: THREE.Object3D) {
+      for (const a of model.anchors) {
+        if (a.kind !== 'flame') continue
+        const tall = a.power ?? 0.3
+        const at = new THREE.Vector3(...a.at).applyMatrix4(object.matrixWorld)
+        const height: Track = [
+          [0, 0],
+          [0.5, tall * 1.25],
+          [1, 0],
+        ]
+        game
+          .service('vfx')
+          .spawn({ at, palette: 'fire', seconds: Number.POSITIVE_INFINITY })
+          .flames({ count: 9, radius: tall * 0.32, height, ground: false })
+      }
     },
     /** A flat floor of one surface. */
     floor(surface: string, width: number, depth: number, o: MapOptions & { at?: [number, number, number]; segments?: number } = {}) {
@@ -121,7 +144,8 @@ export function field({ render }: DemoContext, o: FieldOptions = {}): THREE.Mesh
     },
   })
   new Grass(render, map, grass)
-  const m = new SurfaceMaterial({ roughness: 0.95, traits: { rim: 0, wrap: 0.3 } })
+  // Soil barely shines. At full strength, a low lamp would draw its highlight across the ground with a hard edge.
+  const m = new SurfaceMaterial({ roughness: 0.95, specularIntensity: 0.15, traits: { rim: 0, wrap: 0.3 } })
   m.colorNode = grassFloor(render, map.sample(positionWorld.xz))
   const g = new THREE.PlaneGeometry(2, 2, 220, 220).rotateX(-Math.PI / 2)
   const p = g.attributes.position

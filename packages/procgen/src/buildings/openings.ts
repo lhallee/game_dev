@@ -99,6 +99,10 @@ function window(b: Builder, c: BuildContext, p: Opening, thick: number, inside: 
   const fill = style.fill ?? 'leaded'
   const arched = Boolean(style.top && style.top !== 'flat')
   b.piece(style.frame === 'stone' ? 'stone' : 'wood', () => casing(b, c, p, thick, true))
+  const roll = c.rng.float()
+  const [open, planted, set] = [c.rng.float(), c.rng.float(), c.rng.int(0, 9999)]
+  // Some rooms are dark and some have more candles than others.
+  const lamp = set % 7 === 0 ? 0 : c.lamps * (0.8 + (set % 5) * 0.08)
   const z = -Math.min(thick * 0.5, 0.11)
   if (fill !== 'none')
     b.piece(fill === 'paper' ? 'cloth' : fill === 'bars' ? 'metal' : 'glass', () => {
@@ -110,7 +114,7 @@ function window(b: Builder, c: BuildContext, p: Opening, thick: number, inside: 
         return
       }
       const pane = fill === 'paper' ? 'paper' : fill === 'leaded' ? 'window' : 'glass'
-      const glass: PartOptions = { surface: pane, bevel: 0, lamp: c.lamps, tint: fill === 'glass' ? '#dfeaea' : '#ffffff', even: true }
+      const glass: PartOptions = { surface: pane, bevel: 0, lamp, tint: fill === 'glass' ? '#dfeaea' : '#ffffff', even: true }
       if (arched) b.extrude([...outline(p)].reverse(), 0.012, { at: [0, 0, z], ...glass })
       else b.box([w, h, 0.012], { at: [0, h / 2, z], ...glass })
       const [nx, ny] = style.panes ?? [2, 2]
@@ -131,8 +135,6 @@ function window(b: Builder, c: BuildContext, p: Opening, thick: number, inside: 
       }
     })
   if (inside) b.piece('wood', () => b.box([w + 0.16, 0.035, 0.12], { at: [0, -0.01, -thick - 0.02], surface: 'wood', bevel: 0.006 }))
-  const roll = c.rng.float()
-  const [open, planted, set] = [c.rng.float(), c.rng.float(), c.rng.int(0, 9999)]
   if (roll < (style.shutters ?? 0) && !arched) {
     for (const s of [-1, 1]) {
       const swing = open < 0.12 ? 0 : s * (Math.PI - 0.06 - open * 0.25)

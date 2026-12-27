@@ -21,7 +21,7 @@ describe('props', () => {
       const label = `${name} ${variant ?? ''}`
       expect(f.broken, `${label}: vertices that aren't numbers`).toBe(0)
       expect(f.stretched, `${label}: stretched texture`).toBeLessThan(0.1)
-      expect(f.flipped, `${label}: inside out`).toBeLessThan(0.05)
+      expect(f.flipped, `${label}: inside out`).toBeLessThan(0.015)
       expect(loosePieces(m), `${label}: pieces that nothing holds`).toBe(0)
       expect(f.triangles[0], `${label}: triangles`).toBeLessThan(60_000)
       for (let i = 1; i < f.triangles.length; i++) expect(f.triangles[i], `${label}: level ${i}`).toBeLessThan(f.triangles[i - 1] * 0.86)
@@ -69,7 +69,7 @@ describe('rocks', () => {
     const m = rocks.make({ kind, seed: 3 })
     const f = inspect(m)
     expect(f.broken).toBe(0)
-    expect(f.flipped).toBeLessThan(0.05)
+    expect(f.flipped).toBeLessThan(0.015)
     expect(fingerprint(rocks.make({ kind, seed: 3 }))).toBe(fingerprint(m))
     expect(fingerprint(rocks.make({ kind, seed: 4 }))).not.toBe(fingerprint(m))
   })

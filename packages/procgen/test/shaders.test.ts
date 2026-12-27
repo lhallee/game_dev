@@ -6,7 +6,7 @@ import { type ShaderSize, shaderWriter } from '../../vfx/test/stage.ts'
 import { makeModel } from '../src/geo/model.ts'
 import { surfaceDef, surfaceNames } from '../src/surfaces/define.ts'
 import { recipeMaterial } from '../src/surfaces/library.ts'
-import { applyMaps, type MapOptions, worldNoise } from '../src/surfaces/mapping.ts'
+import { applyMaps, type MapOptions, shuffleRepeat, worldNoise, worldRepeat } from '../src/surfaces/mapping.ts'
 import { createModelMaterial } from '../src/surfaces/model.ts'
 import '../src/surfaces/recipes/index.ts'
 
@@ -61,9 +61,48 @@ describe('surface shaders', { timeout: 60_000 }, () => {
     ['ground without tiling', { mapping: 'world', breakup: 'full', scale: 1.5, snow: 0.4 }],
     ['three sides', { mapping: 'triplanar', breakup: 'full', tint: '#aabbcc' }],
     ['three sides that move along', { mapping: 'triplanar', space: 'local', scale: 0.5 }],
+    ['displaced ground without tiling', { mapping: 'world', breakup: 'full', displacement: true }],
   ])('are sound: %s', (label, o) => {
     check(new THREE.Mesh(plane, applyMaps(new SurfaceMaterial(), maps, { env, ...o })), label)
     check(new THREE.Mesh(plane, applyMaps(new SurfaceMaterial(), { stack, layer: uniform(1, 'uint') }, { env, ...o })), `${label}, stacked`)
+  })
+
+  it('say what to use where parallax cannot work', () => {
+    for (const o of [{ mapping: 'world' }, { mapping: 'triplanar' }, { breakup: 'full' }] as MapOptions[])
+      expect(() => applyMaps(new SurfaceMaterial(), maps, { env, parallax: true, ...o })).toThrow(/mapping 'uv'/)
+  })
+
+  // The bumps and the picture on them have to be reshuffled alike.
+  it('move the ground by the same reshuffle that colors it', () => {
+    const o: MapOptions = { env, mapping: 'world', breakup: 'full', displacement: true, scale: 1.5 }
+    const { vertex, fragment } = check(new THREE.Mesh(plane, applyMaps(new SurfaceMaterial(), maps, o)), 'displaced')
+    // The slide of a region, the texture's size, and the size of the regions.
+    const numbers = (code: string) => {
+      const slide = code.match(/0\.75487\d*|0\.56984\d*/g) ?? []
+      const sizes = [worldRepeat(maps.size * 1.5), shuffleRepeat(maps.size * 1.5)].map(
+        (m) => code.includes(`/ vec2<f32>( ${m.toFixed(1)}`) || code.includes(`/ vec2<f32>( ${m} `),
+      )
+      return { slide: [...new Set(slide)].sort(), sizes }
+    }
+    expect(numbers(vertex)).toEqual(numbers(fragment))
+    expect(numbers(vertex).slide).toHaveLength(2)
+    expect(numbers(vertex).sizes).toEqual([true, true])
+  })
+
+  it('shine as brightly on screen at midnight as at noon', () => {
+    const day = new Environment()
+    const { emissiveNode } = createModelMaterial(stack, day) as unknown as { emissiveNode: THREE.Node }
+    const paced: { value: number; update: (frame: unknown) => void }[] = []
+    emissiveNode.traverse((n: any) => void (n.isUniformNode && n.updateType === 'frame' && paced.push(n)))
+    expect(paced).toHaveLength(1)
+    const seen = [12, 17.5, 18.3, 0].map((hour) => {
+      day.setTimeOfDay(hour)
+      day.update(0, new THREE.Vector3())
+      paced[0].update({})
+      return { screen: paced[0].value * day.exposure, exposure: day.exposure }
+    })
+    expect(seen[3].exposure).toBeGreaterThan(seen[0].exposure * 3)
+    for (const { screen } of seen) expect(screen).toBeCloseTo(1, 5)
   })
 
   it('are sound for generated models', () => {

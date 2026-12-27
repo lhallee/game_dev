@@ -1,13 +1,17 @@
 import { type Environment, ORIGIN_TILE, type SurfaceMapStack, SurfaceMaterial, type SurfaceTraits, windAt } from '@gf/render'
 import {
   attribute,
+  luminance,
   max,
+  min,
+  mix,
   modelWorldMatrix,
   type N,
   positionLocal,
   saturate,
   sin,
   smoothstep,
+  sqrt,
   uniform,
   varying,
   vec3,
@@ -18,15 +22,22 @@ import type { Model } from '../geo/model.ts'
 import type { SurfaceLibrary } from './library.ts'
 import { applyMaps } from './mapping.ts'
 
-/** Brightness of things that shine, shared by every model. */
+/**
+ * Brightness of things that shine at full power, shared by every model. It's how
+ * they look on screen, whatever the light level: 1 is about as bright as a white
+ * wall in the sun, and everything above that blooms.
+ */
 export const lightUniforms = {
   /** Windows and lanterns. Multiplied by how dark it is outside. */
-  lamp: uniform(7),
+  lamp: uniform(4),
   /** 1 keeps lamps lit by day. */
   lampByDay: uniform(0),
   /** Magic, embers, and runes. */
-  glow: uniform(16),
+  glow: uniform(8),
 }
+
+/** The color of lamplight behind clear glass or white paper. Linear. */
+const FLAME = [1, 0.45, 0.1] as const
 
 /** Radians per meter of the ripple in cloth: whole waves in ORIGIN_TILE, so flags don't twitch when the render origin moves. */
 export const CLOTH_WAVE = (2 * Math.PI * 1956) / ORIGIN_TILE
@@ -66,17 +77,28 @@ export function createModelMaterial(stack: SurfaceMapStack, env: Environment, o:
     .mul(max(sway.mul(2), 0.3))
   m.positionNode = position.add(modelWorldMatrix.transpose().mul(vec4(drift, 0)).xyz)
 
+  // The camera opens up in the dark. Left alone, that would turn a lit window into a white blaze.
+  const onScreen: N = uniform(1).onFrameUpdate(() => 2 ** env.exposureBias / env.exposure)
   const light = attribute('shade', 'vec4').w
-  const night = max(smoothstep(0.16, -0.04, env.u.sunDir.y), lightUniforms.lampByDay)
+  const night = max(smoothstep(0.2, 0, env.u.sunDir.y), lightUniforms.lampByDay)
   // Squared, so low settings give a soft light and high ones a strong one.
   const lit = light.mul(2)
-  const lamp = light.lessThan(0.5).select(lit.mul(lit), 0).mul(night).mul(lightUniforms.lamp)
+  // Leads and frames stay dark in front of the light.
+  const lamp = light
+    .lessThan(0.5)
+    .select(lit.mul(lit), 0)
+    .mul(night)
+    .mul(lightUniforms.lamp)
+    .mul((m.metalnessNode as N).oneMinus())
   const hot = saturate(lit.sub(1))
   const glow = hot.mul(hot).mul(lightUniforms.glow)
   const tint = attribute('tint', 'vec4').rgb
-  // Glowing things keep some of their own texture; lamps are evenly bright.
-  const body = m.colorNode as N
-  m.emissiveNode = tint.mul(tint).mul(lamp).add(body.rgb.mul(glow))
+  // Pale things take the color of the flame behind them. Colored glass and screens keep their own.
+  const hue = max(tint.r, tint.g, tint.b).sub(min(tint.r, tint.g, tint.b))
+  const shine = tint.mul(mix(vec3(...FLAME), vec3(1), smoothstep(0.1, 0.45, hue)))
+  // Glowing things keep a hint of their texture, however dark it is, so coals burn as well as crystal does.
+  const grain = sqrt(saturate(luminance((m.colorNode as N).rgb).div(max(luminance(tint), 0.02))))
+  m.emissiveNode = shine.mul(lamp).add(tint.mul(grain).mul(glow)).mul(onScreen)
   return m
 }
 

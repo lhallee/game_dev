@@ -120,7 +120,7 @@ export function embers(b: Builder, radius: number, at: V3, power = 3) {
       [radius * 0.4, at[1] + radius * 0.16],
       [0, at[1] + radius * 0.19],
     ],
-    { at: [at[0], 0, at[2]], segments: 14, caps: false, surface: 'basalt', tint: '#ff5a1c', glow: 0.5 },
+    { at: [at[0], 0, at[2]], segments: 14, caps: false, surface: 'basalt', tint: '#ff5a1c', glow: 0.75 },
   )
   const n = 26
   for (let i = 0; i < n; i++) {
@@ -136,7 +136,7 @@ export function embers(b: Builder, radius: number, at: V3, power = 3) {
       rounded: 0.65,
       bevel: 0,
       // Hottest in the middle, gray at the rim.
-      glow: b.rng.range(0, 0.35) + (1 - out) * 0.35,
+      glow: b.rng.range(0, 0.35) + (1 - out) * 0.5,
       tint: b.rng.pick(['#ff7a2a', '#ff6a1f', '#c9552a', '#8a8078']),
     })
   }

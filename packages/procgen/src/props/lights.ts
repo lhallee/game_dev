@@ -212,7 +212,7 @@ defineProp({
       for (let i = 0; i < bars; i++) {
         const a = (i / bars) * Math.PI * 2
         const p = (k: number, h: number): V3 => [Math.cos(a) * k, h, Math.sin(a) * k]
-        b.sweep([p(0.05, y - 0.12), p(0.18, y - 0.1), p(0.26, y), p(r, y + 0.14)], rect(0.022, 0.007), { up: p(1, 0.4) })
+        b.sweep([p(0.05, y - 0.12), p(0.18, y - 0.1), p(0.26, y), p(r, y + 0.14)], rect(0.022, 0.007), { up: p(1, -1) })
       }
       for (const [k, h] of [
         [r, y + 0.13],

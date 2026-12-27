@@ -10,7 +10,7 @@ describe('weapons', () => {
     const f = inspect(w)
     expect(f.broken).toBe(0)
     expect(f.stretched).toBeLessThan(0.1)
-    expect(f.flipped).toBeLessThan(0.05)
+    expect(f.flipped).toBeLessThan(0.015)
     expect(f.triangles[0]).toBeLessThan(16_000)
     // The hand holds the origin, and trails run along the part that hurts.
     for (let k = 0; k < 3; k++) {

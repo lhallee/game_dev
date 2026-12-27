@@ -18,8 +18,7 @@ export default demo({
     const { game, render, look } = ctx
     await game.use(procgenModule())
     await game.use(vfxModule())
-    const vfx = game.service('vfx')
-    const { put, light, points } = showroom(ctx)
+    const { put, light, burn } = showroom(ctx)
     const { environment: env } = render
     const seed = Number(q.get('seed') ?? 0)
     const height = (x: number, z: number) => {
@@ -43,8 +42,8 @@ export default demo({
 
     // --- the fire, and somewhere to sit ---
     const pot = thing('cook-pot', 0, 0, { yaw: 0.5 })
-    light(pot.model, pot.object, { gain: 1.15, reach: 13, glow: 0.8, flicker: 1, most: 1 })
-    for (const at of points(pot.model, pot.object, 'flame')) vfx.play('campfire', { at, scale: 0.7, quiet: true })
+    light(pot.model, pot.object, { gain: 1.1, reach: 14, glow: 0.7, flicker: 1, most: 1 })
+    burn(pot.model, pot.object)
     thing('log-seat', -1.75, 0.75, { to: fire })
     thing('log-seat', -1.0, -1.75, { to: fire })
     thing('stool', 1.35, 1.35, { yaw: 0.7 })
@@ -151,6 +150,7 @@ export default demo({
     field(ctx, {
       land: height,
       reach: 45,
+      earth: '#9a7a58',
       cover: (x, z) => {
         const worn = Math.min(Math.hypot(x, z) - 2.6, Math.hypot(x - 3.3, z - 1) - 1.5, Math.hypot(x + 3, z + 1.6) - 1.4)
         return smoothstep(0, 1.5, worn + simplex2(x / 1.7, z / 1.7, 5) * 0.5)

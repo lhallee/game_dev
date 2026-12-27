@@ -634,8 +634,10 @@ export class Builder {
         const r = 0.86 + 0.16 * Math.cos(a * 3)
         return [Math.cos(a) * r, Math.sin(a) * r]
       })
-      const turns = length / (radius * 9)
-      const steps = Math.min(160, Math.max(path.length - 1, Math.round(turns * 9)))
+      const tight = length / (radius * 9)
+      const steps = Math.min(160, Math.max(path.length - 1, Math.round(tight * 9)))
+      // A long rope runs out of steps. Wind it looser then, or each step would twist so far that the sides fold over.
+      const turns = Math.min(tight, steps / 8)
       this.sweep(spline(path, steps, o.loop), lobes, {
         bevel: 0,
         crease: 180,
@@ -1392,7 +1394,9 @@ function frameAlong(path: V3[], loop: boolean, up?: V3): { t: V3; x: V3; y: V3 }
   let y: V3 = up ?? [0, 1, 0]
   for (let i = 0; i < n; i++) {
     const t = tangent(i)
-    y = flat(up ?? y, t) ?? flat(y, t) ?? flat([0, 0, 1], t) ?? flat([1, 0, 0], t) ?? [0, 1, 0]
+    const next = flat(up ?? y, t) ?? flat(y, t) ?? flat([0, 0, 1], t) ?? flat([1, 0, 0], t) ?? [0, 1, 0]
+    // Where a path turns past `up`, the section would spin half around. Carry on smoothly instead.
+    y = i > 0 && dot3(next, y) < 0 ? mul(next, -1) : next
     out.push({ t, y, x: cross3(y, t) })
   }
   if (loop && !up) {

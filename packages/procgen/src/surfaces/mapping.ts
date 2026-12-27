@@ -53,12 +53,9 @@ export interface MapOptions {
   /** Multiplies the color. A hex string or a node. */
   tint?: string | N
   normalStrength?: number
-  /**
-   * Hides tiling. `macro` adds broad color drift and is nearly free; `full` also reshuffles the pattern for twice the
-   * texture reads. Displacement doesn't follow the reshuffle, so pair it with `macro`.
-   */
+  /** Hides tiling. `macro` adds broad color drift and is nearly free; `full` also reshuffles the pattern for twice the texture reads. */
   breakup?: 'none' | 'macro' | 'full'
-  /** Makes flat surfaces look deep when seen at an angle. `true`, or a multiple of the surface's relief as a number or node. Mapping must be `uv`. */
+  /** Makes flat surfaces look deep when seen at an angle. `true`, or a multiple of the surface's relief as a number or node. For `uv` mapping, without a `full` breakup. */
   parallax?: boolean | number | N
   /** Moves vertices by the height map. `true`, or a multiple of the relief as a number or node. The mesh needs enough vertices. */
   displacement?: boolean | number | N
@@ -107,6 +104,10 @@ export function applyMaps(material: SurfaceMaterial, source: MapSource, o: MapOp
   const inWorld = mapping === 'world' || (mapping === 'triplanar' && space === 'world')
   if ((inWorld || o.snow || o.wet) && !env)
     throw new Error('applyMaps needs `env` for world mapping, snow, and wetness. Use surfaces.apply(...), or pass render.environment.')
+  if (o.parallax && (mapping !== 'uv' || breakup === 'full'))
+    throw new Error(
+      "Parallax follows the mesh's own coordinates. Use it with mapping 'uv' and breakup 'none' or 'macro', or use displacement.",
+    )
 
   const read = reader(source)
   /** Meters per repeat. */
@@ -120,20 +121,22 @@ export function applyMaps(material: SurfaceMaterial, source: MapSource, o: MapOp
 
   // Coordinates that stay fixed to the ground even when the render origin moves.
   const worldPos = env ? positionWorld.add(vec3(env.u.originTile.x, 0, env.u.originTile.z)) : positionWorld
-  const tap = (p: N): Tap => {
-    const at = st(p)
-    if (!region) {
-      return { albedo: read.albedo(at), slope: slopeOf(read.normal(at)), orm: read.orm(at) }
-    }
-    // Slide the pattern by a different amount in each soft-edged region, and fade between two of them.
-    const pick = noiseAt(p.div(region)).x.mul(8)
+  /** Reads through the reshuffle, which slides the pattern by a different amount in each soft-edged region and fades between two of them. */
+  const shuffle = (p: N, level?: number) => {
+    const pick = noiseAt(p.div(region), level).x.mul(8)
     const a = pick.floor()
     const t = smoothstep(0.25, 0.75, pick.fract())
     const shift = (i: N) => vec2(i.mul(0.7548776662).fract(), i.mul(0.5698402909).fract())
+    const [pa, pb] = [a, a.add(1)].map((i) => st(p).add(shift(i)))
+    return (f: (at: N) => N): N => mix(f(pa), f(pb), t)
+  }
+  const tap = (p: N): Tap => {
+    const at = st(p)
+    if (!region) return { albedo: read.albedo(at), slope: slopeOf(read.normal(at)), orm: read.orm(at) }
     const [dx, dy] = [dFdx(at), dFdy(at)]
-    const [pa, pb] = [at.add(shift(a)), at.add(shift(a.add(1)))]
-    const both = (f: (p: N, dx: N, dy: N) => N) => mix(f(pa, dx, dy), f(pb, dx, dy), t)
-    return { albedo: both(read.albedo), slope: slopeOf(both(read.normal)), orm: both(read.orm) }
+    const both = shuffle(p)
+    const [albedo, normal, orm] = [read.albedo, read.normal, read.orm].map((r) => both((q) => r(q, dx, dy)))
+    return { albedo, slope: slopeOf(normal), orm }
   }
 
   let albedo: N
@@ -230,7 +233,8 @@ export function applyMaps(material: SurfaceMaterial, source: MapSource, o: MapOp
         : mapping === 'world'
           ? modelWorldMatrix.mul(vec4(positionLocal, 1)).xz.add(env ? env.u.originTile.xz : vec2(0))
           : positionLocal.xz
-    const h = read.orm(st(at), undefined, undefined, 1).a
+    const height = (q: N) => read.orm(q, undefined, undefined, 1).a
+    const h = region ? shuffle(at, 0)(height) : height(st(at))
     material.positionNode = positionLocal.add(normalLocal.mul(h.sub(0.5).mul(read.relief).mul(scale).mul(k)))
   }
   material.colorNode = vec4(color, albedo.a)

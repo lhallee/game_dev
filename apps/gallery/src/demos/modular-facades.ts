@@ -181,7 +181,7 @@ export default demo({
       [3.1, -44, 1],
     ]) {
       const post = thing('lamp-post', bend(z) + x, z, { variant: 'iron', yaw: side * (Math.PI / 2) * -1 })
-      light(post.model, post.object, { gain: 1.4, reach: 11, glow: 0.8 })
+      light(post.model, post.object, { gain: 1.6, reach: 12, glow: 0.45 })
     }
     for (const [z, y, seed] of [
       [-9.5, 5.6, 1],
@@ -213,9 +213,13 @@ export default demo({
       render.add(place(flora.make(['white pine', 'oak', 'birch'][i % 3], { seed: (i % 2) + 1 }).mesh(2), x, height(x, z), z, 1.1, i))
     }
 
-    env.setTimeOfDay(Number(q.get('hour') ?? 18.15))
-    env.clouds.cover = 0.38
-    env.fog.dust = 0.004
+    env.setTimeOfDay(Number(q.get('hour') ?? 17.7))
+    // The last of the sun, straight down the street from behind the chapel.
+    if (!q.has('hour')) env.sunDirection.set(-0.2, 0.04, -1).normalize()
+    env.clouds.cover = 0.42
+    env.fog.dust = 0.002
+    env.setWeather({ wetness: 0.35 })
+    env.exposureBias = 0.4
     env.rebuildSky()
     look([0.55, 1.95, 9.4], [-0.15, 3.0, -14], 50)
     render.canvas.addEventListener('dblclick', () => {

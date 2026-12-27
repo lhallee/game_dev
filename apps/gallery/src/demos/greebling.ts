@@ -57,16 +57,9 @@ export default demo({
       cover.position.copy(object.position)
       cover.rotation.copy(object.rotation)
       render.add(cover)
-      // The brightest lamps on the near side light their surroundings. The rest only shine.
-      const lights = details.anchors
-        .filter((a) => a.kind === 'light')
-        .sort((a, b) => (b.power ?? 0) - (a.power ?? 0))
-        .map((a) => ({ a, at: new THREE.Vector3(...a.at).applyMatrix4(object.matrixWorld) }))
-        .filter((l) => l.at.z > t.z + 0.5)
-      for (const { a, at } of lights.slice(0, 2)) lamp(at, a.color ?? '#ffb66b', (a.power ?? 1) * 1.6, { reach: 8, glow: 0.5 })
     }
-    // Light from the carved seal spills onto the water and the traveler.
-    lamp(new THREE.Vector3(0, 6.2, -2.6), '#59c8ff', 9, { reach: 20, glow: 0.35 })
+    // Light from the carved seal spills onto the water and the traveler. The small lamps only shine.
+    lamp(new THREE.Vector3(0, 6.2, -2.4), '#59c8ff', 7, { reach: 18, glow: 0.25 })
 
     // --- a drowned plain ---
     pool(render, { y: 0, size: 1600, tint: '#20343c', roughness: 0.05, ripple: 0.7, height: 0.02 })
@@ -86,11 +79,13 @@ export default demo({
     render.add(place(traveler('#8a3b34', '#efe2c4'), 0.7, -0.03, 5.6, 1.05, 0.12))
     put(rocks.make({ kind: 'slab', size: 1.5, seed: 4, surface: 'stone' }), 0.7, 5.6, { y: -0.36, yaw: 0.7 })
 
-    env.setTimeOfDay(Number(q.get('hour') ?? 18.35))
-    env.clouds.cover = 0.45
-    env.fog.density = 0.0022
+    env.setTimeOfDay(17)
+    // A low sun from the side, so that every rivet throws a shadow.
+    env.sunDirection.set(-0.66, 0.27, 0.6).normalize()
+    env.clouds.cover = 0.4
+    env.fog.density = 0.0016
     env.fog.height = 60
-    env.fog.dust = 0.004
+    env.fog.dust = 0.002
     env.rebuildSky()
     look([0.4, 1.7, 20.5], [0, 5.4, -4], 46)
   },

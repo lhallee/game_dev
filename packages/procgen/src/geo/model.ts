@@ -38,7 +38,10 @@ export interface Anchor {
   size?: [number, number]
   /** Light color, sRGB hex. */
   color?: string
-  /** For lights, the `intensity` of a three.js light that looks right at dusk. For flames and smoke, their size in meters. */
+  /**
+   * For lights, how bright white paper a meter away should look at any hour: 1 is paper in the sun. A three.js
+   * light needs an `intensity` of `power * Math.PI / environment.exposure`. For flames and smoke, their size in meters.
+   */
   power?: number
   name?: string
 }
