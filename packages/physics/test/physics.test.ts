@@ -49,6 +49,26 @@ describe('queries', () => {
     s.remove()
     expect(p.raycast(new Vector3(0, 5, 0), down, 10)).toBeNull()
   })
+  it('never loses ground that was already there when more is added or removed', () => {
+    for (let i = 0; i < 4; i++) game.world.spawn(at(i * 9, 4, 3), Body({ type: 'dynamic', shape: { kind: 'sphere', radius: 0.4 } }))
+    const tile = (n: number) => ({ n, h: p.addStatic({ kind: 'box', half: [16, 1, 16] }, new Vector3(n * 32, 0, 0)) })
+    const tiles = Array.from({ length: 24 }, (_, n) => tile(n))
+    game.advance(0.1)
+    const missing: string[] = []
+    for (let n = 24; n < 84; n++) {
+      if (n % 2) tiles.push(tile(n))
+      else tiles.splice(12, 1)[0]?.h.remove()
+      // Asking twice in a row, and after a few frames, are the cases that used to fail.
+      for (let k = 0; k < 3; k++) {
+        ;(p as unknown as { stale: boolean }).stale = true
+        for (const t of tiles)
+          if (!p.raycast(new Vector3(t.n * 32 + 3, 9, 12), down, 20, { layers: Layer.static }))
+            missing.push(`tile ${t.n} at change ${n}, look ${k}`)
+      }
+      game.advance(0.1)
+    }
+    expect(missing).toEqual([])
+  })
   it('filters by layer, entity, and predicate', () => {
     const e = game.world.spawn(at(0, 0, 0), Body({ type: 'fixed', layer: Layer.character }))
     expect(p.raycast(new Vector3(0, 5, 0), down, 10)).toBeNull()

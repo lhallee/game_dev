@@ -23,7 +23,7 @@ export default demo({
   about:
     'A wrecking ball on a chain meets twenty barrels and a wooden figure. Hinges, wheels, ropes, ragdolls, and things that float all share one solver.',
   techniques: ['rigid-body-physics'],
-  shotAt: 1.78,
+  shotAt: 1.7,
   async setup({ game, render, look }) {
     await game.use(procgenModule(), physicsModule())
     await game.use(landModule({ source: shore, palette: 'summer', viewDistance: 5000 }))

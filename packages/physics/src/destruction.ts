@@ -142,7 +142,10 @@ interface Crash {
   /** Infinity for things that don't move. */
   ma: number
   mb: number
-  against: string
+  /** How fast the loose entity was going before they met. */
+  was: Vector3 | null
+  /** What each side is made of where they met. */
+  surfaces: [string, string]
 }
 
 /** All the joints between two slabs. They open together. */
@@ -274,6 +277,8 @@ export class DestructionService {
   private readonly preparing: Structure[] = []
   private readonly touched: number[] = []
   private readonly crashes: Crash[] = []
+  /** When something loose last knocked a part free, in seconds. */
+  private readonly shoved = new WeakMap<StructureNode, number>()
   private readonly shield = new Float64Array(BINS)
   private readonly chilled = new Set<StructureNode>()
   private readonly frail = new WeakMap<Structure, Frailty>()
@@ -1187,8 +1192,8 @@ export class DestructionService {
 
   // --- blows ---
 
-  /** An impact, as felt by the parts that stand or fly within its reach. */
-  private blast(s: Structure, i: Impact) {
+  /** An impact, as felt by the parts that stand or fly within its reach. Returns those it moved or cracked. */
+  private blast(s: Structure, i: Impact): StructureNode[] {
     this.wake(s)
     const near: { n: StructureNode; d: number }[] = []
     const { at, radius: R } = i
@@ -1197,7 +1202,7 @@ export class DestructionService {
       const d = Math.max(0, n.position.distanceTo(at) - n.radius * 0.6)
       if (d < R) near.push({ n, d })
     }
-    if (!near.length) return
+    if (!near.length) return []
     near.sort((a, b) => a.d - b.d || a.n.id - b.n.id)
     const { shield } = this
     shield.fill(0)
@@ -1270,6 +1275,7 @@ export class DestructionService {
       c.source = i.source ?? c.source
     }
     if (stood) this.stir(s)
+    return hit
   }
 
   /** Break every bond that the kicks of these parts would tear, and wear down the rest. */
@@ -1592,27 +1598,27 @@ export class DestructionService {
       const b = this.owners.get(touched[i + 1])
       const at = new Vector3()
       const normal = new Vector3(0, 1, 0)
-      let found = false
-      physics.world.contactPair(ca, cb, (m, flipped) => {
-        if (found || m.numSolverContacts() === 0) return
-        found = true
-        m.solverContactPoint(0, at)
-        m.normal(normal)
-        if (flipped) normal.negate()
-      })
-      if (!found) continue
-      physics.absolute(at, at)
+      if (!this.meeting(ca, cb, at, normal)) continue
       const node = (o: Owner | undefined) => o?.structure.nodes[o.block < 0 ? o.index : this.pieceAt(o.structure, o.block, at)] ?? null
-      const na = node(a)
-      const nb = node(b)
+      let na = node(a)
+      let nb = node(b)
       const ta = physics.tagOf(ca)
       const tb = physics.tagOf(cb)
       const ea = a ? null : (ta?.entity ?? null)
       const eb = b ? null : (tb?.entity ?? null)
       const va = this.speedAt(na, ea, at, new Vector3())
       const vb = this.speedAt(nb, eb, at, v2)
+      const was = ea !== null && b ? va.clone() : eb !== null && a ? vb.clone() : null
       const closing = Math.abs(va.sub(vb).dot(normal))
       if (closing < 1.6) continue
+      // The parts of an intact building have no nodes until something strikes it.
+      if (closing > 4)
+        for (const o of [a, b])
+          if (o && !o.structure.active) {
+            this.wake(o.structure)
+            if (o === a) na = node(a)
+            else nb = node(b)
+          }
       crashes.push({
         a: na,
         b: nb,
@@ -1623,13 +1629,45 @@ export class DestructionService {
         speed: closing,
         ma: this.massOf(na, ea),
         mb: this.massOf(nb, eb),
-        against: (na?.cluster ? tb?.surface : ta?.surface) ?? 'stone',
+        was,
+        surfaces: [ta?.surface ?? 'stone', tb?.surface ?? 'stone'],
       })
-      // An intact building was hit. Its parts have no nodes yet.
-      if (closing > 4) for (const o of [a, b]) if (o && !o.structure.active) this.wake(o.structure)
     }
     for (const { structure, block } of laden) this.open(structure, block)
     touched.length = 0
+  }
+
+  /** Where two colliders met, and which way is from the first to the second. False if they no longer touch. */
+  private meeting(a: RAPIER.Collider, b: RAPIER.Collider, at: Vector3, normal: Vector3): boolean {
+    let least = Infinity
+    this.physics.world.contactPair(a, b, (m, flipped) => {
+      if (least === -Infinity) return
+      if (m.numSolverContacts() > 0) {
+        least = -Infinity
+        m.solverContactPoint(0, at)
+      } else {
+        // A mesh keeps only what each of its triangles touched. Take the deepest.
+        let k = -1
+        for (let i = 0; i < m.numContacts(); i++) {
+          const d = m.contactDist(i)
+          if (d >= least) continue
+          least = d
+          k = i
+        }
+        if (k < 0) return
+        // Measure from whichever side stands still, because the other has moved on since.
+        const [one, two] = flipped ? [b, a] : [a, b]
+        const still = two.parent() ? one : two
+        if (still === one) m.localContactPoint1(k, at)
+        else m.localContactPoint2(k, at)
+        at.applyQuaternion(q1.copy(still.rotation() as Quaternion)).add(still.translation() as Vector3)
+      }
+      m.normal(normal)
+      if (flipped) normal.negate()
+    })
+    if (least === Infinity) return false
+    this.physics.absolute(at, at)
+    return true
   }
 
   /**
@@ -1770,7 +1808,9 @@ export class DestructionService {
           this.smash(n, at, crush / limit, v3.copy(normal).multiplyScalar(sign), speed)
       } else if (n && n.state === 'home' && other !== Infinity) {
         const thrown = (n === a ? b : a)?.cluster as Cluster | null | undefined
-        this.knock(n, at, v1.copy(normal).multiplyScalar(sign).clone(), x.speed * feel.crash, other, thrown)
+        const loose = n === a ? x.eb : x.ea
+        if (loose !== null) this.ram(n, loose, x, other)
+        else this.knock(n, at, v1.copy(normal).multiplyScalar(sign).clone(), x.speed * feel.crash, other, thrown)
       } else if (e !== null && mine !== Infinity) {
         const info = this.game.world.get(e, Breakable)
         const data = this.game.world.get(e, Body)
@@ -1780,26 +1820,32 @@ export class DestructionService {
         }
       }
     }
-    const main = a?.cluster ? a : b?.cluster ? b : (a ?? b)
     if (loud === Infinity || loud < 3) return
     const energy = 0.5 * loud * x.speed * x.speed
-    if (energy > 40)
+    const main = a?.cluster ? a : b?.cluster ? b : (a ?? b)
+    // Between two loose things, or one and the ground, the lighter makes the noise.
+    const first = main ? main === a : x.ma <= x.mb
+    const [own, against] = first ? x.surfaces : [x.surfaces[1], x.surfaces[0]]
+    const loose = first ? x.ea : x.eb
+    const info = loose !== null ? this.game.world.get(loose, Breakable) : undefined
+    const material = main?.material ?? info?.material ?? materialOf(own)
+    if (energy > 40 && (main || !/flesh|skin/.test(own)))
       this.game.events.emit('debris:hit', {
         at: at.clone(),
         normal: v3
           .copy(normal)
-          .multiplyScalar(main === a ? -1 : 1)
+          .multiplyScalar(first ? -1 : 1)
           .clone(),
         speed: x.speed,
         mass: loud,
-        size: main ? main.radius : 0.4,
-        material: main?.material ?? 'wood',
-        against: x.against,
+        size: main ? main.radius : 0.5 * Math.cbrt(loud / materialStrength[material].density),
+        material,
+        against,
       })
     if (energy > 6000) this.addShake(Math.min(0.8, (energy / 4e5) ** 0.6), at)
   }
 
-  /** Something struck a part that is still standing. */
+  /** Debris struck a part that is still standing. */
   private knock(n: StructureNode, at: Vector3, direction: Vector3, speed: number, mass: number, by: Cluster | null | undefined) {
     const s = n.structure
     let links = 0
@@ -1826,6 +1872,46 @@ export class DestructionService {
       this.state(s).kicked.push(...hit)
       this.stir(s)
     } else for (const p of hit) p.kick.set(0, 0, 0)
+  }
+
+  /** A loose thing ran into a building: a thrown rock, a cannonball, a cart. It strikes everything within its own width. */
+  private ram(n: StructureNode, e: Entity, x: Crash, mass: number) {
+    const s = n.structure
+    const data = this.game.world.get(e, Body)
+    if (!data?.rigid || !x.was) return
+    const press = (keep: number) => {
+      data.velocity.copy(x.was as Vector3).multiplyScalar(keep)
+      data.rigid?.setLinvel(data.velocity, true)
+    }
+    // Parts that came free leave a few at a time. Those still waiting have had their share of the push.
+    const waits = (h: StructureNode) => this.time - (this.shoved.get(h) ?? -9) < 0.4
+    if (waits(n)) {
+      press(1)
+      return
+    }
+    const speed = x.was.length()
+    const power = x.speed * feel.crash * Math.min(2, (mass / 250) ** 0.35)
+    if (power < 4) return
+    const hit = this.blast(s, {
+      at: x.at,
+      radius: Math.cbrt(volumeOf(data.shape)) * 0.62 + 0.6,
+      power,
+      element: 'physical',
+      direction: x.was.clone().normalize(),
+      source: this.loose.get(e)?.source ?? undefined,
+    })
+    // Weight breaks more, but nothing leaves faster than what struck it.
+    for (const h of hit) if (!h.cluster) h.kick.multiplyScalar(Math.min(1, speed / power))
+    // What gives way doesn't stop a heavy thing. It goes on, less the push it gave to whatever came free.
+    const struck = new Set(hit)
+    const free = hit.filter((h) => !h.bonds.some((b) => !b.broken && !struck.has(b.a === h ? b.b : b.a)))
+    if (!free.length) return
+    let push = 0
+    for (const h of free) {
+      if (!waits(h)) push += h.mass * h.kick.length()
+      this.shoved.set(h, this.time)
+    }
+    press(Math.max(0, 1 - push / (mass * speed)))
   }
 
   /** The weak joints inside a cluster, gathered into whole seams between its slabs. */
@@ -2250,6 +2336,8 @@ export class DestructionService {
 
 /** Colliders of broken pieces are this much smaller than they look, in meters, so that neighbors don't begin by pushing each other apart. */
 const SKIN = 0.006
+/** Loose things lighter than this, in kilograms, can't damage a structure by hitting it. */
+const HEFT = 15
 /** Chunks below this many cubic meters collide as boxes, and pass through each other. */
 const CRUMB = 0.02
 const layerOf = (n: StructureNode) => (n.volume < CRUMB ? Layer.crumb : Layer.debris)
@@ -2411,7 +2499,7 @@ export function destructionModule(o: DestructionOptions = {}): GameModule {
       // Components arrive one at a time, so wait until the whole entity exists.
       const fresh = new Set<Entity>()
       world.onAdd(Breakable, (e) => fresh.add(e))
-      world.onAdd(Body, (e) => world.has(e, Breakable) && fresh.add(e))
+      world.onAdd(Body, (e) => fresh.add(e))
       world.onRemove(Breakable, (_e, b) => b.structure && d.remove(b.structure))
       game.system('fixed', Order.fixed.physics - 20, 'destruction:begin', () => {
         for (const e of fresh) {
@@ -2428,6 +2516,8 @@ export function destructionModule(o: DestructionOptions = {}): GameModule {
           }
           const { rigid } = body
           if (!rigid || body.type !== 'dynamic') continue
+          // A thrown rock breaks a wall whether or not it can break itself. Lighter things only bounce off.
+          if (rigid.mass() < HEFT && !world.has(e, Breakable)) continue
           for (let i = 0; i < rigid.numColliders(); i++) {
             rigid.collider(i).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
             rigid.collider(i).setContactForceEventThreshold(rigid.mass() * 60)

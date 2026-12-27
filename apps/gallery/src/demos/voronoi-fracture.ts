@@ -1,6 +1,14 @@
 /** Six solids opened up along the cells they were cut into, each in the way its material breaks. */
 import { hash01, Order, saturate } from '@gf/core'
-import { destructionModule, physicsModule, type Shape, type StructureMaterial, type StructurePlan, volumeOf } from '@gf/physics'
+import {
+  destructionModule,
+  type FracturePattern,
+  physicsModule,
+  type Shape,
+  type StructureMaterial,
+  type StructurePlan,
+  volumeOf,
+} from '@gf/physics'
 import { type Builder, makeModel, procgenModule } from '@gf/procgen'
 import { type Dress, destructionViewModule, type Shards } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
@@ -44,6 +52,8 @@ interface Specimen {
   plan: StructurePlan
   count: number
   again?: number
+  /** How it breaks, where its material alone doesn't say. */
+  pattern?: FracturePattern
   hit: [number, number, number]
   dress?: Partial<Record<StructureMaterial, Partial<Dress>>>
   /** Half its height. */
@@ -57,12 +67,13 @@ interface Specimen {
 const lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0, 0.12))
 const specimens: Specimen[] = [
   {
-    plan: solid({ kind: 'box', half: [0.78, 0.2, 0.62] }, 'stone', new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, 0, 0.1))),
-    count: 13,
-    hit: [0.7, 0.2, 0.3],
-    half: 0.5,
+    plan: solid({ kind: 'box', half: [0.6, 0.42, 0.52] }, 'stone', new THREE.Quaternion().setFromEuler(new THREE.Euler(0.26, 0, 0.1))),
+    count: 18,
+    pattern: 'plates',
+    hit: [0.5, 0.3, 0.4],
+    half: 0.6,
     turn: 0.5,
-    open: 1.5,
+    open: 0.6,
     phase: 0.05,
     dress: { stone: { outside: 'slate', inside: 'slate', bevel: 0.02, rough: 0.35 } },
   },
@@ -83,7 +94,7 @@ const specimens: Specimen[] = [
     hit: [0.6, 0.5, 0.6],
     half: 0.78,
     turn: 0.4,
-    open: 1.05,
+    open: 0.62,
     phase: 0.12,
     dress: { stone: { outside: 'rock', inside: 'crystal', bevel: 0.03, rough: 1.25, through: 0 } },
   },
@@ -94,7 +105,7 @@ const specimens: Specimen[] = [
     hit: [0.62, 0.62, 0.62],
     half: 0.62,
     turn: 0.62,
-    open: 0.95,
+    open: 0.55,
     phase: 0,
     dress: { stone: { outside: 'marble', tints: ['#ffffff'], bevel: 0.02, inside: 'rock' } },
   },
@@ -114,7 +125,7 @@ const specimens: Specimen[] = [
     hit: [0.3, -0.2, 0.3],
     half: 1,
     turn: 0.3,
-    open: 0.95,
+    open: 0.6,
     phase: 0.4,
   },
 ]
@@ -150,7 +161,7 @@ export default demo({
     const stand = game.service('surfaces')
     const base = makeModel(plinth, { seed: 4 })
     const shown = specimens.map((s, i): { shards: Shards; spec: Specimen; group: THREE.Group } => {
-      const shards = view.shards(s.plan, { count: s.count, again: s.again, at: s.hit, seed: 7 + i, dress: s.dress })
+      const shards = view.shards(s.plan, { count: s.count, again: s.again, pattern: s.pattern, at: s.hit, seed: 7 + i, dress: s.dress })
       // An arc around the viewer.
       const a = ((i - (specimens.length - 1) / 2) / specimens.length) * 1.32
       const group = new THREE.Group()
@@ -163,7 +174,7 @@ export default demo({
       render.add(group)
       return { shards, spec: s, group }
     })
-    look([0.4, 2.5, 9.9], [0, 1.72, 0], 46)
+    look([0.35, 2.5, 10.3], [-0.12, 1.72, 0], 46)
 
     const offset = new THREE.Vector3()
     const turn = new THREE.Quaternion()

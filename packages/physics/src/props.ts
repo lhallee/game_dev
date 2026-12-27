@@ -25,12 +25,12 @@ const families: [StructureMaterial, RegExp][] = [
   ['brick', /brick|adobe|terracotta/],
   ['metal', /iron|steel|bronze|gold|metal|plate|chain/],
   ['cloth', /linen|silk|wool|cloth|leather|hide|rope|paper|fur|canvas/],
-  ['tile', /tile|scales/],
+  ['tile', /tile|scales|ceramic|porcelain|pottery/],
   ['thatch', /thatch|straw|hay/],
   ['glass', /glass|crystal/],
-  ['ice', /^ice/],
+  ['ice', /^ice|snow/],
   ['plaster', /plaster|daub|bone/],
-  ['earth', /dirt|mud|sand|clay|earth|turf|grass|moss/],
+  ['earth', /dirt|mud|sand|clay|earth|turf|grass|moss|gravel|ground|\bash\b/],
 ]
 
 /** The building material that a surface such as `planks` or `fieldstone` is made of. */

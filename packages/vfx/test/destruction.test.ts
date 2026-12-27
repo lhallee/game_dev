@@ -1,13 +1,16 @@
 import { Rng } from '@gf/core'
 import { boxSolid, fracture, housePlan, measure, type StructurePlan } from '@gf/physics'
+import { Environment } from '@gf/render'
 import { BoxGeometry, type BufferGeometry, Quaternion, Vector3 } from 'three'
+import { Mesh, Scene } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { assignPieces, Block, capChunk, type Inside, modelChannels, PartedMesh } from '../src/destruction/cut.ts'
 import { buildPlanGeometry, plainMaterial, Wardrobe } from '../src/destruction/dress.ts'
-import { FIRST } from '../src/destruction/material.ts'
+import { breakableMaterial, FIRST } from '../src/destruction/material.ts'
 import { PoseTable } from '../src/destruction/poses.ts'
 import { Ranges } from '../src/destruction/ranges.ts'
 import { Shards } from '../src/destruction/shards.ts'
+import { shaderWriter } from './stage.ts'
 
 const look: Inside = { slot: 3, across: 4, grain: 1, rough: 0, tint: [255, 255, 255], shift: [0, 0], vary: 0.5 }
 const home = { position: new Vector3(), quaternion: new Quaternion() }
@@ -202,6 +205,20 @@ describe('shards moved by hand', () => {
     expect(Math.max(...away())).toBeLessThan(1e-5)
     boulder.dispose()
     expect(poses.slots.used).toBe(0)
+  })
+})
+
+describe('the material of things that come apart', () => {
+  it('tells motion blur where a part was, and leaves it at that', () => {
+    const mesh = new Mesh(buildPlanGeometry(housePlan({ seed: 2 }), undefined), breakableMaterial(plainMaterial(), new PoseTable(8)))
+    mesh.userData[FIRST] = 0
+    const scene = new Scene()
+    scene.add(mesh)
+    const { vertex } = shaderWriter(new Environment())(mesh, scene)
+    const writes = vertex.match(/varyings\.positionPrevious = .*/g) ?? []
+    expect(writes.length).toBeGreaterThan(0)
+    // A last word of "position" would be the vertex as built, and every loose part would smear from there.
+    expect(writes[writes.length - 1]).not.toBe('varyings.positionPrevious = position;')
   })
 })
 

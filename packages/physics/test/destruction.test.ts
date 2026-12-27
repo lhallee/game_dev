@@ -55,7 +55,9 @@ async function start(quality: 'low' | 'medium' | 'high' = 'low') {
   ) => game.events.emit('world:impact', { at: new Vector3(x, y, z), radius, power, element, direction })
   return { game, d, heard, run, until, hit }
 }
-const tower = () => towerPlan({ seed: 5, height: 7, radius: 1.7 })
+// Plans are shared, as they are in a town.
+const tower = towerPlan({ seed: 5, height: 7, radius: 1.7 })
+const house = housePlan({ seed: 1 })
 const place = (d: DestructionService, plan: StructurePlan, id = '') => d.add({ plan, position: new Vector3(0, 0, 0), seed: 3, id })
 const live = (s: Structure) => s.nodes.filter((n) => n.state !== 'gone' && n.state !== 'split')
 const speedOf = (c: Cluster) => Math.max(...c.nodes.map((n) => c.velocityAt(n.position, new Vector3()).length()))
@@ -77,7 +79,7 @@ function lowest(n: StructureNode): Vector3 {
 
 describe('standing', () => {
   it.each([
-    ['tower', tower()],
+    ['tower', tower],
     ['roofed tower', towerPlan({ seed: 2, top: 'roof', height: 7, radius: 1.8 })],
     ['thatched house', housePlan({ seed: 1, roof: 'thatch' })],
     ['tiled house', housePlan({ seed: 4, roof: 'tile' })],
@@ -101,7 +103,7 @@ describe('standing', () => {
   })
 
   it('spreads weight: the bottom of a tower carries more than the top', () => {
-    const b = blueprint(tower())
+    const b = blueprint(tower)
     b.finish()
     const press = (low: number, high: number) => {
       let most = 0
@@ -119,7 +121,7 @@ describe('collision', () => {
   it('is shared by neighbors until something happens to them, and still tells pieces apart', async () => {
     const { game, d, run, hit } = await start()
     const physics = game.service('physics')
-    const s = place(d, housePlan({ seed: 1 }))
+    const s = place(d, house)
     const { blocks, blockOf } = s.blueprint
     expect(blocks.flatMap((b) => b.pieces).sort((a, b) => a - b)).toEqual(s.plan.pieces.map((_, i) => i))
     expect(physics.world.colliders.len()).toBe(blocks.length + 1)
@@ -187,7 +189,7 @@ describe('coming down', () => {
 
   it('never gains energy by falling', async () => {
     const { d, run } = await start()
-    const s = place(d, tower())
+    const s = place(d, tower)
     run(0.2)
     d.cut(new Vector3(0, 2, 0), new Vector3(0, 1, 0), 10, { slide: 1 })
     const energy = () => {
@@ -210,7 +212,7 @@ describe('coming down', () => {
 
   it('throws nothing faster than the blow that broke it', async () => {
     const { d, run, hit } = await start()
-    place(d, tower())
+    place(d, tower)
     run(0.2)
     hit(1.6, 1.6, 0, 3, 40)
     let fastest = 0
@@ -223,28 +225,25 @@ describe('coming down', () => {
 
   it('brings down a tower that has lost its base, and says so', async () => {
     const { d, run, until, hit, heard } = await start()
-    const s = place(d, tower())
+    const s = place(d, tower)
     const ruined = heard('structure:ruined')
     const broke = heard('structure:break')
     run(0.2)
     hit(1.3, 1, 0.4, 3.4, 50)
     run(1)
-    until(9, () => d.stats().bodies < 8)
+    const top = () => Math.max(...live(s).map((n) => n.position.y))
+    until(9, () => ruined.length > 0 && top() < 4)
+    run(0.5)
     expect(s.standing).toBeLessThan(0.35)
     expect(ruined).toHaveLength(1)
     expect(broke.length).toBeGreaterThan(2)
     // The tallest thing left is a heap, not a tower.
-    const top = Math.max(
-      ...live(s)
-        .filter((n) => n.state === 'settled')
-        .map((n) => n.position.y),
-    )
-    expect(top).toBeLessThan(4)
+    expect(top()).toBeLessThan(4)
   })
 
   it('makes slabs, blocks, and bits rather than gravel', async () => {
     const { d, run, hit, heard } = await start('high')
-    const s = place(d, tower())
+    const s = place(d, tower)
     const bits = heard('debris:bits')
     run(0.2)
     hit(1.3, 1, 0.4, 3.4, 50)
@@ -264,7 +263,7 @@ describe('coming down', () => {
   it('does the same thing every time', async () => {
     const once = async () => {
       const { d, run, hit } = await start()
-      const s = place(d, tower())
+      const s = place(d, tower)
       run(0.2)
       hit(1.3, 1, 0.4, 2.8, 45)
       run(1.6)
@@ -279,7 +278,7 @@ describe('coming down', () => {
 describe('budgets', () => {
   it('keeps bodies and rubble within their limits', async () => {
     const { d, run, hit } = await start('low')
-    const plan = housePlan({ seed: 1 })
+    const plan = house
     for (let i = 0; i < 2; i++) d.add({ plan, position: new Vector3(i * 12, 0, 0), seed: i + 1 })
     run(0.2)
     for (let i = 0; i < 2; i++) hit(i * 12, 1.5, 0, 6, 60)
@@ -317,7 +316,7 @@ describe('budgets', () => {
 describe('elements', () => {
   it('frost makes stone brittle and fire weakens timber', async () => {
     const { d, run, hit } = await start()
-    const s = place(d, housePlan({ seed: 1 }))
+    const s = place(d, house)
     run(0.2)
     hit(0, 1, 0, 9, 3, 'frost')
     const stone = s.nodes.find((n) => n.material === 'stone' && n.frost > 0.2) as StructureNode
@@ -335,7 +334,7 @@ describe('elements', () => {
 
   it('fire brings down a timber house in the end', async () => {
     const { d, run, until } = await start('low')
-    const s = place(d, housePlan({ seed: 1 }))
+    const s = place(d, house)
     run(0.2)
     for (const n of d.nodesNear(new Vector3(0, 1, 0), 9)) if (n.material === 'wood' && n.home.y < 2.5) d.ignite(n, 40)
     until(28, () => s.standing < 0.75)
@@ -359,7 +358,7 @@ describe('elements', () => {
 describe('fields', () => {
   it('a singularity takes stones from the near side first, holds them, and throws them at a target', async () => {
     const { d, run } = await start()
-    const s = place(d, tower())
+    const s = place(d, tower)
     run(0.2)
     const middle = new Vector3(0, 11, 0)
     const f = d.field({ kind: 'attract', at: middle, radius: 12, orbit: 4, pull: 30, strength: 60 })
@@ -416,7 +415,7 @@ describe('fields', () => {
 describe('repair', () => {
   it('puts every piece back where it was', async () => {
     const { game, d, run, hit, heard } = await start()
-    const plan = tower()
+    const plan = tower
     const s = place(d, plan)
     const mends = heard('structure:mend')
     const done = heard('structure:repair')
@@ -444,7 +443,7 @@ describe('repair', () => {
 
   it('is broken by another blow, and what was in the air falls', async () => {
     const { d, run, hit } = await start()
-    const s = place(d, tower())
+    const s = place(d, tower)
     run(0.2)
     hit(1.3, 1, 0.4, 3.2, 45)
     run(1.6)
@@ -477,6 +476,41 @@ describe('loose objects', () => {
     const long = await barrel(9)
     expect(long.game.world.exists(long.e)).toBe(false)
     expect([...long.d.structures][0].nodes.length).toBeGreaterThan(4)
+  })
+
+  it('go through the wall of a standing house if they are heavy and fast, and bounce off if not', async () => {
+    const thrown = async (density: number, speed: number) => {
+      const { game, d, run } = await start()
+      const s = place(d, house)
+      run(0.1)
+      const e = game.world.spawn(
+        at(1.2, 1.2, s.blueprint.max.z + 4),
+        Body({ shape: { kind: 'sphere', radius: 0.5 }, density, velocity: new Vector3(0, 1, -speed) }),
+      )
+      run(1.3)
+      return { s, z: game.world.need(e, Transform).position.z }
+    }
+    // 30 kg. It ends up against the wall.
+    const crate = await thrown(60, 7)
+    expect(crate.s.standing).toBe(1)
+    // 2.6 tons. It doesn't need to be breakable itself.
+    const boulder = await thrown(5000, 26)
+    expect(boulder.s.standing).toBeLessThan(0.99)
+    expect(boulder.z).toBeLessThan(crate.z - 1)
+  })
+
+  it('sound like what they are made of when they land, breakable or not', async () => {
+    const { game, run } = await start()
+    const heard: string[] = []
+    game.events.on('debris:hit', (e) => heard.push(`${e.material} on ${e.against}`))
+    const drop = (x: number, surface: string, density: number) =>
+      game.world.spawn(at(x, 2, 0), Body({ shape: { kind: 'sphere', radius: 0.3 }, density, surface }))
+    drop(0, 'fieldstone', 2400)
+    drop(4, 'ceramic', 1800)
+    // Bodies make their own sounds.
+    drop(8, 'skin', 1000)
+    run(1)
+    expect([...new Set(heard)].sort()).toEqual(['stone on earth', 'tile on earth'])
   })
 
   it('weigh as much in pieces as they did whole, whatever their shape', async () => {

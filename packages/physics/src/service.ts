@@ -524,13 +524,20 @@ export class PhysicsService {
     if (!this.stale) return
     this.stale = false
     const dt = this.world.timestep
-    this.world.timestep = 0
+    this.world.timestep = BLINK
     this.world.step()
     this.world.timestep = dt
   }
 }
 
 const scratch = new Vector3()
+
+/**
+ * Rapier only updates its search tree when it steps. The step can't be zero
+ * seconds long: that drops untouched colliders out of the tree until the next
+ * step, and characters lose the ground under their feet.
+ */
+const BLINK = 1e-5
 
 /** The Rapier description of a shape. */
 export function describe(s: Shape): RAPIER.ColliderDesc {

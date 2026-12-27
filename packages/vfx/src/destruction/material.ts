@@ -48,18 +48,21 @@ export function breakableMaterial(base: THREE.NodeMaterial, poses: PoseTable): T
 
   m.positionNode = Fn((builder: N) => {
     const p = vec3(from.positionNode ?? positionLocal).toVar()
+    // three sets a varying anew after any block that assigned it, so the value has to leave the block in a variable.
+    const before = builder.needsPreviousData() ? vec3(positionPrevious).toVar() : null
     If(first.greaterThanEqual(0), () => {
       const i = slot.toVar()
       const place = poses.node.element(i).toVar()
       const q = poses.node.element(i.add(1)).toVar()
       p.assign(turn(q, p.mul(place.w)).add(place.xyz))
       if (builder.hasGeometryAttribute('normal')) normalLocal.assign(turn(q, normalLocal))
-      if (builder.needsPreviousData()) {
+      if (before) {
         const was = poses.node.element(i.add(2)).toVar()
         const w = poses.node.element(i.add(3)).toVar()
-        positionPrevious.assign(turn(w, positionPrevious.mul(was.w)).add(was.xyz))
+        before.assign(turn(w, before.mul(was.w)).add(was.xyz))
       }
     })
+    if (before) positionPrevious.assign(before)
     return p
   })()
 
