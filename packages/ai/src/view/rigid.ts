@@ -1,0 +1,113 @@
+import type { Model } from '@gf/procgen'
+import type { SurfaceLibrary } from '@gf/procgen/surfaces/library'
+import { createModelMaterial } from '@gf/procgen/surfaces/model'
+import type { Environment, SurfaceTraits } from '@gf/render'
+import { type N, uniform, vec3 } from '@gf/render/tsl'
+import { Color, type ColorRepresentation, Vector3 } from 'three'
+import * as THREE from 'three/webgpu'
+
+/** One solid part of a machine, a statue, or a suit of armor. */
+export interface RigidPart {
+  id: string
+  /** Moves with this part. */
+  parent?: string
+  /** Where its own origin sits, measured from its parent's. */
+  at?: readonly [number, number, number]
+  /** Leave it out for a part that only carries others. */
+  model?: Model
+}
+
+export interface RigidOptions {
+  parts: readonly RigidPart[]
+  lib: SurfaceLibrary
+  env: Environment
+  traits?: SurfaceTraits
+  /** Distance from the origin that its parts never leave, in meters. */
+  reach: number
+}
+
+/**
+ * A body made of solid parts that move on their own, drawn in one call. Pose
+ * it by turning and moving the entries of `part`.
+ */
+export class RigidBody extends THREE.Group {
+  readonly mesh: THREE.SkinnedMesh
+  readonly part: Record<string, THREE.Bone> = {}
+  /** Shines all over for a moment when set. For hits and bright spells. */
+  readonly flash = uniform(new Color(0, 0, 0))
+
+  constructor(o: RigidOptions) {
+    super()
+    const bones: THREE.Bone[] = []
+    const chunks: { geometry: THREE.BufferGeometry; bone: number }[] = []
+    for (const p of o.parts) {
+      const b = new THREE.Bone()
+      b.name = p.id
+      if (p.at) b.position.set(...p.at)
+      ;(p.parent ? this.part[p.parent] : this).add(b)
+      this.part[p.id] = b
+      bones.push(b)
+      if (p.model) chunks.push({ geometry: o.lib.prepare(p.model.geometry, p.model.surfaces), bone: bones.length - 1 })
+    }
+    const geometry = join(chunks)
+    // Parts wander far from where they started, so measuring once would hide them too early.
+    geometry.boundingSphere = new THREE.Sphere(new Vector3(), o.reach)
+    geometry.boundingBox = new THREE.Box3(new Vector3().setScalar(-o.reach), new Vector3().setScalar(o.reach))
+    const material = createModelMaterial(o.lib.palette.stack, o.env, { traits: o.traits })
+    material.emissiveNode = (material.emissiveNode as N).add(vec3(this.flash))
+    this.mesh = new THREE.SkinnedMesh(geometry, material)
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+    this.mesh.boundingSphere = geometry.boundingSphere
+    // Each part's geometry is already measured from its own origin.
+    this.mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4())
+    this.add(this.mesh)
+  }
+
+  shine(color: ColorRepresentation, strength: number) {
+    this.flash.value.set(color).multiplyScalar(strength)
+  }
+
+  override dispose() {
+    this.mesh.geometry.dispose()
+    ;(this.mesh.material as THREE.Material).dispose()
+    this.mesh.skeleton.dispose()
+  }
+}
+
+const KEEP = ['position', 'normal', 'uv', 'shade', 'tint', 'slot'] as const
+
+function join(chunks: { geometry: THREE.BufferGeometry; bone: number }[]): THREE.BufferGeometry {
+  const total = chunks.reduce((n, c) => n + c.geometry.getAttribute('position').count, 0)
+  const indices = chunks.reduce((n, c) => n + (c.geometry.index?.count ?? 0), 0)
+  const out = new THREE.BufferGeometry()
+  for (const name of KEEP) {
+    const first = chunks[0].geometry.getAttribute(name) as THREE.BufferAttribute
+    const array = new (first.array.constructor as Float32ArrayConstructor)(total * first.itemSize)
+    let at = 0
+    for (const { geometry } of chunks) {
+      const a = geometry.getAttribute(name) as THREE.BufferAttribute
+      array.set(a.array as Float32Array, at)
+      at += a.array.length
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(array, first.itemSize, first.normalized))
+  }
+  const index = new Uint32Array(indices)
+  const skin = new Uint16Array(total * 4)
+  const weight = new Float32Array(total * 4)
+  let v = 0
+  let i = 0
+  for (const { geometry, bone } of chunks) {
+    const n = geometry.getAttribute('position').count
+    const from = (geometry.index as THREE.BufferAttribute).array
+    for (let k = 0; k < from.length; k++) index[i++] = from[k] + v
+    for (let k = v; k < v + n; k++) {
+      skin[k * 4] = bone
+      weight[k * 4] = 1
+    }
+    v += n
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1))
+  out.setAttribute('skinIndex', new THREE.BufferAttribute(skin, 4))
+  out.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
+  return out
+}

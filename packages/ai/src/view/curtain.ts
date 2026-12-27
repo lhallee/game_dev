@@ -1,0 +1,100 @@
+import { noiseAt } from '@gf/render'
+import { abs, cameraPosition, cos, dot, exp, Fn, float, max, mix, type N, normalize, positionGeometry, sin, smoothstep, varying, vec2, vec3, vec4 } from '@gf/render/tsl'
+import { type ShapeKind, type ShapeOptions, type Track, unpack } from '@gf/vfx'
+import { even, flat, fxMaterial } from '@gf/vfx/nodes'
+import * as THREE from 'three/webgpu'
+
+export interface CurtainOptions extends ShapeOptions {
+  /** Radius of a ring, or length of a straight wall that starts at the effect and runs forward. */
+  size: Track
+  height: Track
+  /** `ring` closes around the middle. `line` runs forward. */
+  form?: 'ring' | 'line'
+  /** Meters the top leans outward (ring) or to the right (line). */
+  lean?: Track
+  /** How ragged the top is, 0..1. */
+  torn?: number
+  /** Meters per second the light runs upward. */
+  rise?: number
+  /** Meters per second it runs along. */
+  drift?: number
+  /** How solid it is: 0 is only streaks, 1 is a sheet. */
+  body?: number
+}
+
+/**
+ * A standing sheet of light: the wall around an arena, the front of a wave
+ * that has to be jumped, a wall of shadow that sweeps the floor.
+ */
+export const curtain: ShapeKind<CurtainOptions> = {
+  name: 'curtain',
+  capacity: 48,
+  extra: 2,
+  order: 32,
+  defaults: { form: 'ring', cover: 0.35, lean: 0, torn: 0.6, rise: 1.2, drift: 0.4, body: 0.35, alpha: [[0, 0], [0.5, 1], [1, 0]], enter: 0.3, exit: 0.3 },
+  build(shade, v) {
+    const f = unpack(v)
+    const e = v(5)
+    const g = v(6)
+    const [u, w] = [positionGeometry.x, positionGeometry.y]
+    const [size, height] = [f.scale.x, f.scale.y]
+    const [line, lean] = [e.x, e.y]
+    const turn = u.mul(Math.PI * 2)
+    // Curls outward toward the top, like a wave about to break.
+    const over = w.mul(w).mul(lean)
+    const reach = size.add(over)
+    const y = w.mul(height)
+    const round = vec3(sin(turn).mul(reach), y, cos(turn).mul(reach))
+    const straight = vec3(over, y, u.mul(size).negate())
+    const local = mix(round, straight, line)
+    const position = f.turn(local).add(f.pos)
+    const out = varying(f.turn(mix(vec3(sin(turn), 0, cos(turn)), vec3(1, 0, 0), line)))
+    const toEye = varying(cameraPosition.sub(position))
+    // Meters along and up, so its texture has the same grain at any size.
+    const along = varying(mix(u.mul(size).mul(Math.PI * 2), u.mul(size), line))
+    const share = varying(w)
+    const up = varying(y)
+    const tall = flat(height)
+    const [torn, rise, drift, body] = [flat(e.z), flat(e.w), flat(g.x), flat(g.y)]
+    const ends = varying(u)
+    const straightF = flat(line)
+    const painted = Fn(() => {
+      const t = f.age
+      const x = along.add(t.mul(drift))
+      const s = f.seed.mul(13)
+      const broad = noiseAt(vec2(x.mul(0.05).add(s), up.mul(0.06).sub(t.mul(rise).mul(0.05))))
+      const fine = noiseAt(vec2(x.mul(0.21).add(s), up.mul(0.05).sub(t.mul(rise).mul(0.09))))
+      const streak = even(fine.x, 0.34, 0.72).toVar()
+      const lick = even(broad.y, 0.32, 0.7)
+      // The top burns away unevenly.
+      const top = float(1).sub(torn.mul(lick.mul(0.55).add(streak.mul(0.45))))
+      const left = smoothstep(top, top.mul(0.45), share).toVar()
+      const foot = exp(up.mul(-5)).toVar()
+      const lip = smoothstep(0.24, 0, abs(top.mul(0.8).sub(share))).mul(streak).mul(0.5)
+      const heat = mix(float(0.72), float(0.24), foot.max(left.mul(streak).mul(0.6)))
+      const amount = left.mul(body.add(streak.mul(body.oneMinus()))).mul(0.75).add(foot.mul(0.9)).add(lip.mul(left))
+      // Seen edge-on, a sheet this thin would pile up into a hard line.
+      const face = abs(dot(normalize(out.xz), normalize(toEye.xz)))
+      const thin = smoothstep(0, 0.22, face).mul(0.75).add(0.25)
+      const caps = mix(float(1), smoothstep(0, 0.03, ends).mul(smoothstep(1, 0.985, ends)), straightF)
+      // Glows where it cuts through the ground and whatever stands in it.
+      const touch = shade.soft(max(tall.mul(0.12), 0.12)).oneMinus()
+      const m = amount.mul(thin).mul(caps).add(touch.mul(left).mul(0.7)).mul(f.alpha).toVar()
+      return vec4(shade.glow(f.row, heat).mul(m).mul(f.glow), m.mul(f.cover))
+    })().toVar()
+    const geometry = new THREE.PlaneGeometry(1, 1, 128, 8)
+    geometry.translate(0.5, 0.5, 0)
+    return { geometry, material: fxMaterial(shade, { name: 'curtain', position, color: painted.rgb, alpha: painted.a }) }
+  },
+  write(d, i, o, k, s) {
+    d[i + 8] = Math.max(1e-3, s.value(o.size, 1) * k)
+    d[i + 9] = Math.max(1e-3, s.value(o.height, 1) * k)
+    d[i + 10] = 1
+    d[i + 20] = o.form === 'line' ? 1 : 0
+    d[i + 21] = s.value(o.lean, 0) * k
+    d[i + 22] = o.torn ?? 0.6
+    d[i + 23] = o.rise ?? 1.2
+    d[i + 24] = o.drift ?? 0.4
+    d[i + 25] = o.body ?? 0.35
+  },
+}

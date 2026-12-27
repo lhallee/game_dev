@@ -15,6 +15,9 @@
     "@gf/movement": "workspace:*",
     "@gf/physics": "workspace:*",
     "@gf/world": "workspace:*",
-    "@gf/magic": "workspace:*"
+    "@gf/magic": "workspace:*",
+    "@gf/render": "workspace:*",
+    "@gf/vfx": "workspace:*",
+    "@gf/procgen": "workspace:*"
   }
 }
