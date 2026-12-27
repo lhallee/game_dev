@@ -4,7 +4,8 @@ import { Object3D } from 'three'
 import { describe, expect, it } from 'vitest'
 import { animModule, CAST, defineCharacter, Look, looks } from '../src/index.ts'
 
-const start = () => new Game({ id: 'anim-test', storage: new MemoryStorage() }).use(animModule({ looks: [{ id: 'guest', body: { age: 30 } }] }))
+const start = () =>
+  new Game({ id: 'anim-test', storage: new MemoryStorage() }).use(animModule({ looks: [{ id: 'guest', body: { age: 30 } }] }))
 
 describe('animModule without a renderer', () => {
   it('loads, remembers, and draws nothing', async () => {

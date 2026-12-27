@@ -56,7 +56,8 @@ export function shell(mesh: MeshBuilder, s: Surface, o: ShellOptions) {
   // Trims are colored bands of the same surface, so they follow every fold and never flicker against it.
   const bands = (o.trims ?? []).map((t) => {
     const w = t.width ?? 0.05
-    if (t.edge === 'left' || t.edge === 'right') return { along: 'u', a: t.edge === 'left' ? 0 : 1 - w, b: t.edge === 'left' ? w : 1, paint: t.paint }
+    if (t.edge === 'left' || t.edge === 'right')
+      return { along: 'u', a: t.edge === 'left' ? 0 : 1 - w, b: t.edge === 'left' ? w : 1, paint: t.paint }
     const [a, b] = t.edge === 'top' ? [1 - w, 1] : t.edge === 'bottom' ? [0, w] : t.edge
     return { along: 'v', a, b, paint: t.paint }
   })

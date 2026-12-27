@@ -13,14 +13,18 @@ import { POSE_SIZE, restPose } from '../src/rig/pose.ts'
 export function pops(c: Clip, limit = 40): string[] {
   const n = c.frames
   const out: string[] = []
-  const pose = Array.from({ length: n }, (_, i) => Float32Array.from(c.sample(c.loop ? (i / n) * c.length : (i / (n - 1)) * c.length, restPose())))
-  const turn = (a: Float32Array, b: Float32Array, k: number) => (2 * Math.acos(Math.min(1, Math.abs(a[k] * b[k] + a[k + 1] * b[k + 1] + a[k + 2] * b[k + 2] + a[k + 3] * b[k + 3]))) * 180) / Math.PI
+  const pose = Array.from({ length: n }, (_, i) =>
+    Float32Array.from(c.sample(c.loop ? (i / n) * c.length : (i / (n - 1)) * c.length, restPose())),
+  )
+  const turn = (a: Float32Array, b: Float32Array, k: number) =>
+    (2 * Math.acos(Math.min(1, Math.abs(a[k] * b[k] + a[k + 1] * b[k + 1] + a[k + 2] * b[k + 2] + a[k + 3] * b[k + 3]))) * 180) / Math.PI
   for (let b = 0; b < BODY_BONES; b++) {
     const d: number[] = []
     for (let i = 1; i < n; i++) d.push(turn(pose[i - 1], pose[i], b * 4))
     d.forEach((v, i) => {
       const near = Math.max(d[i - 1] ?? 0, d[i + 1] ?? 0)
-      if (v > limit && v > near * 1.8 + 8) out.push(`${HUMAN_BONES[b]} turns ${v.toFixed(0)} deg at frame ${i + 1}/${n} (neighbors ${near.toFixed(0)})`)
+      if (v > limit && v > near * 1.8 + 8)
+        out.push(`${HUMAN_BONES[b]} turns ${v.toFixed(0)} deg at frame ${i + 1}/${n} (neighbors ${near.toFixed(0)})`)
     })
   }
   void POSE_SIZE

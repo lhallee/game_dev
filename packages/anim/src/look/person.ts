@@ -1,7 +1,7 @@
-import * as THREE from 'three/webgpu'
+import type * as THREE from 'three/webgpu'
 import { buildCharacter, type CharacterDef, type CharacterModel } from '../model/character.ts'
 import type { FaceData } from '../model/face.ts'
-import { bodyColliders, type BodyCollider } from '../rig/cloth.ts'
+import { type BodyCollider, bodyColliders } from '../rig/cloth.ts'
 import { humanShape, Rig, type SkeletonShape } from '../rig/skeleton.ts'
 import { getBodyMaterial, getFaceMaterial } from './materials.ts'
 import { ownFace, RigSkeleton, skinnedMesh, toGeometry } from './model.ts'
@@ -12,8 +12,10 @@ export interface CharacterAsset {
   model: CharacterModel
   shape: SkeletonShape
   colliders: BodyCollider[]
-  /** Geometry by level of detail, most detailed first. Builds it if nobody has yet, which takes a while. */
-  level(i: number): { head: THREE.BufferGeometry; rest: THREE.BufferGeometry }
+  /** Degrees the jaw bone drops when the mouth is wide open, for faces that are sculpted rather than painted. */
+  jaw?: number
+  /** Geometry by level of detail, most detailed first. Builds it if nobody has yet, which takes a while. `head` is the painted face, if there is one. */
+  level(i: number): { head: THREE.BufferGeometry | null; rest: THREE.BufferGeometry }
   built(i: number): boolean
 }
 
@@ -56,7 +58,7 @@ export function characterAsset(def: CharacterDef): CharacterAsset {
   const known = assets.get(key)
   if (known) return known
   const model = buildCharacter(def)
-  const geometry: { head: THREE.BufferGeometry; rest: THREE.BufferGeometry }[] = []
+  const geometry: { head: THREE.BufferGeometry | null; rest: THREE.BufferGeometry }[] = []
   const asset: CharacterAsset = {
     def,
     model,
@@ -81,6 +83,7 @@ characterAsset.has = (def: CharacterDef) => assets.has(keyOf(def))
 export interface PersonView {
   rig: Rig
   face: FaceData
+  /** The painted face, or the same mesh as `rest` for heads without one. */
   head: THREE.SkinnedMesh
   rest: THREE.SkinnedMesh
   /** Switch to a simpler model as soon as there is one. Call it every frame. */
@@ -95,13 +98,14 @@ export function makePerson(asset: CharacterAsset): PersonView {
   const face = ownFace(model.face)
   let level = 0
   const g = asset.level(0)
-  const head = skinnedMesh(g.head, getFaceMaterial(), skeleton, shape.height)
   const rest = skinnedMesh(g.rest, getBodyMaterial(), skeleton, shape.height)
+  const head = g.head ? skinnedMesh(g.head, getFaceMaterial(), skeleton, shape.height) : rest
   head.userData.face = face
   head.name = `${asset.def.name ?? 'person'}-head`
   rest.name = asset.def.name ?? 'person'
   rig.object.name = rest.name
-  rig.object.add(head, rest)
+  rig.object.add(rest)
+  if (head !== rest) rig.object.add(head)
   return {
     rig,
     face,
@@ -113,7 +117,7 @@ export function makePerson(asset: CharacterAsset): PersonView {
       if (!asset.built(i)) return order(asset, keyOf(asset.def), i)
       level = i
       const next = asset.level(i)
-      head.geometry = next.head
+      if (next.head) head.geometry = next.head
       rest.geometry = next.rest
     },
     dispose() {

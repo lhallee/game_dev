@@ -11,7 +11,15 @@ import { type Body, FEELINGS, nerves, type Stage } from './stage.ts'
  */
 interface Heard {
   move: MoveEvent
-  'combat:attack': { entity: Entity; move: string; anim: string; timing: { windup: number; active: number; recovery: number }; target: Entity | null; weapon: string; volumes: readonly SwingShape[] }
+  'combat:attack': {
+    entity: Entity
+    move: string
+    anim: string
+    timing: { windup: number; active: number; recovery: number }
+    target: Entity | null
+    weapon: string
+    volumes: readonly SwingShape[]
+  }
   'combat:phase': { entity: Entity; phase: 'windup' | 'active' | 'recovery' }
   'combat:attackEnd': { entity: Entity; cancelled: boolean }
   'combat:charge': { entity: Entity; holding: boolean }

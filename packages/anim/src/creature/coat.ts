@@ -85,7 +85,11 @@ export function coatOf(c: CoatDef, unit: number, points: (p: Vector3) => number 
       }
       case 'patches': {
         const k = 1 / (0.34 * s)
-        return smoothstep(1 - m.amount - 0.05, 1 - m.amount + 0.05, noise3(p.x * k + 9, p.y * k, p.z * k) * 0.75 + noise3(p.x * k * 2.3, p.y * k * 2.3, p.z * k * 2.3 + 5) * 0.25)
+        return smoothstep(
+          1 - m.amount - 0.05,
+          1 - m.amount + 0.05,
+          noise3(p.x * k + 9, p.y * k, p.z * k) * 0.75 + noise3(p.x * k * 2.3, p.y * k * 2.3, p.z * k * 2.3 + 5) * 0.25,
+        )
       }
       case 'cracks': {
         const k = 1 / (0.24 * s)

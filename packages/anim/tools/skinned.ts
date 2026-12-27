@@ -12,7 +12,7 @@ export function meshes(root: THREE.Object3D): RasterMesh[] {
   const out: RasterMesh[] = []
   root.traverseVisible((o) => {
     const m = o as THREE.SkinnedMesh
-    if (!m.isMesh || (o.parent as THREE.LOD | null)?.isLOD === true && (o.parent as THREE.LOD).levels[0].object !== o) return
+    if (!m.isMesh || ((o.parent as THREE.LOD | null)?.isLOD === true && (o.parent as THREE.LOD).levels[0].object !== o)) return
     const g = m.geometry
     const P = g.getAttribute('position')
     const N = g.getAttribute('normal')
@@ -48,7 +48,9 @@ export function meshes(root: THREE.Object3D): RasterMesh[] {
         n.set(nx, ny, nz)
       }
       p.applyMatrix4(e).toArray(position, i * 3)
-      n.applyMatrix3(nm).normalize().toArray(normal, i * 3)
+      n.applyMatrix3(nm)
+        .normalize()
+        .toArray(normal, i * 3)
       for (let c = 0; c < 3; c++) color[i * 3 + c] = tint ? tint.getComponent(i, c) : gray[c]
       ao[i] = extra ? extra.getComponent(i, 1) : 1
     }
@@ -62,6 +64,16 @@ export function floorTiles(at: THREE.Vector3, half = 3, y = 0): RasterMesh[] {
   const one = new THREE.Quaternion()
   const cx = Math.round(at.x)
   const cz = Math.round(at.z)
-  for (let x = cx - half; x <= cx + half; x++) for (let z = cz - half; z <= cz + half; z++) out.push(box(new THREE.Vector3(x, y - 0.03, z), one, [-0.5, -0.02, -0.5], [0.5, 0.03, 0.5], ((x + z) & 1) === 0 ? [0.36, 0.4, 0.38] : [0.44, 0.48, 0.46]))
+  for (let x = cx - half; x <= cx + half; x++)
+    for (let z = cz - half; z <= cz + half; z++)
+      out.push(
+        box(
+          new THREE.Vector3(x, y - 0.03, z),
+          one,
+          [-0.5, -0.02, -0.5],
+          [0.5, 0.03, 0.5],
+          ((x + z) & 1) === 0 ? [0.36, 0.4, 0.38] : [0.44, 0.48, 0.46],
+        ),
+      )
   return out
 }

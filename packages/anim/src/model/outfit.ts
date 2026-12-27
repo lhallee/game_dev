@@ -6,7 +6,7 @@ import type { HeadBuild } from './head.ts'
 import { armTube, buildFoot, legTube, torsoTube } from './limbs.ts'
 import { type MeshBuilder, mixSkin, type Paint, type PatternName, paint, rgb, type Skin, scaleRgb } from './mesh.ts'
 import { FEEL, type FeelName, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
-import { AXES, blob, facing, shell, strap, type Surface, type Trim } from './shell.ts'
+import { AXES, blob, facing, type Surface, shell, strap, type Trim } from './shell.ts'
 
 /** What cloth is made of: how it shines, how it's woven, and how it moves. */
 export const FABRICS = {
@@ -86,6 +86,8 @@ export interface Skirt extends ClothLook {
   /** Splits up the sides or front, 0..1 of the length. */
   slit?: number
   apron?: boolean
+  /** Torn hem, 0..1. */
+  ragged?: number
 }
 export interface Boots extends ClothLook {
   wear: 'boots'
@@ -207,9 +209,22 @@ export class Tailor {
   readonly body: Body
   readonly sheets: SheetSet
   readonly detail: number
-  readonly cover: Coverage = { torso: false, hem: Infinity, waist: -Infinity, arms: [-0.3, 2], legs: [-0.12, 2], feet: true, hands: null, handOffset: 0, hat: null, hood: false }
+  readonly cover: Coverage = {
+    torso: false,
+    hem: Infinity,
+    waist: -Infinity,
+    arms: [-0.3, 2],
+    legs: [-0.12, 2],
+    feet: true,
+    hands: null,
+    handOffset: 0,
+    hat: null,
+    hood: false,
+  }
   /** Thickness already worn, in meters. */
   private readonly worn = { torso: 0.0025, hips: 0.0025, arms: 0.0025, legs: 0.0025 }
+  /** Cloth already hanging from the hips. Whatever comes over it has to stay outside. */
+  private readonly hung: { yRoot: number; yHem: number; off: number; flare: number; depth: number }[] = []
   /** Heights where a later belt or waistband pulls cloth in. */
   private cinched: number[] = []
   private readonly head: HeadBuild
@@ -228,16 +243,24 @@ export class Tailor {
     this.rng = new Rng(seed)
   }
 
+  /** Leave this much room, in meters, for a body bulkier than the one that was measured. */
+  pad(room: number) {
+    for (const k of ['torso', 'hips', 'arms', 'legs'] as const) this.worn[k] += room
+  }
+
   /** Put on a whole outfit, in order from the inside out. */
   dress(outfit: readonly Garment[]) {
     const boots = outfit.find((g) => g.wear === 'boots')
     if (boots) this.bootTop = bootTop(boots.height ?? 0.8)
     // Nobody goes without underclothes, whatever the wind does to their robe.
     if (!outfit.some((g) => g.wear === 'trousers')) this.trousers({ wear: 'trousers', color: '#3a3438', fit: 0, length: 0.42 })
-    if (this.body.figure > 0.5 && this.body.age > 12 && !outfit.some((g) => g.wear === 'top')) this.top({ wear: 'top', color: '#d8cfc0', length: 'crop', fit: 0, neck: 'boat', sleeves: false })
+    if (this.body.figure > 0.5 && this.body.age > 12 && !outfit.some((g) => g.wear === 'top'))
+      this.top({ wear: 'top', color: '#d8cfc0', length: 'crop', fit: 0, neck: 'boat', sleeves: false })
     outfit.forEach((g, i) => {
       const { body } = this
-      this.cinched = outfit.slice(i + 1).flatMap((o) => (o.wear === 'belt' ? [this.beltY(o.at ?? 0.72)] : o.wear === 'skirt' ? [body.torsoY(0.24), body.torsoY(0.1)] : []))
+      this.cinched = outfit
+        .slice(i + 1)
+        .flatMap((o) => (o.wear === 'belt' ? [this.beltY(o.at ?? 0.72)] : o.wear === 'skirt' ? [body.torsoY(0.24), body.torsoY(0.1)] : []))
       this.wear(g)
     })
   }
@@ -309,7 +332,15 @@ export class Tailor {
     const b = this.body
     const j = b.joints
     const at = typeof l === 'number' ? l : LENGTHS[l]
-    const stops = [b.torsoY(0.46), b.torsoY(0.3), j[B.leftUpperLeg].y - 0.02 * b.k, lerp(j[B.leftUpperLeg].y, j[B.leftLowerLeg].y, 0.52), j[B.leftLowerLeg].y - 0.02 * b.k, lerp(j[B.leftLowerLeg].y, j[B.leftFoot].y, 0.52), j[B.leftFoot].y + 0.012 * b.k]
+    const stops = [
+      b.torsoY(0.46),
+      b.torsoY(0.3),
+      j[B.leftUpperLeg].y - 0.02 * b.k,
+      lerp(j[B.leftUpperLeg].y, j[B.leftLowerLeg].y, 0.52),
+      j[B.leftLowerLeg].y - 0.02 * b.k,
+      lerp(j[B.leftLowerLeg].y, j[B.leftFoot].y, 0.52),
+      j[B.leftFoot].y + 0.012 * b.k,
+    ]
     const i = clamp(at + 1, 0, 6)
     const i0 = Math.min(5, Math.floor(i))
     return lerp(stops[i0], stops[i0 + 1], i - i0)
@@ -319,7 +350,22 @@ export class Tailor {
    * The part of a garment below the hips: hangs from the body, spreads, folds,
    * and moves. Returns a surface where v = 0 is the hem and v = 1 is the root.
    */
-  private hanging(name: string, o: { yRoot: number; yHem: number; off: number; flare: number; folds: number; depth: number; feel: FeelName; gap?: (v: number) => number; cols?: number; hemShape?: (a: number) => number; behind?: boolean }): { surface: Surface; sheet: Sheet; crease: (u: number, v: number) => number } {
+  private hanging(
+    name: string,
+    o: {
+      yRoot: number
+      yHem: number
+      off: number
+      flare: number
+      folds: number
+      depth: number
+      feel: FeelName
+      gap?: (v: number) => number
+      cols?: number
+      hemShape?: (a: number) => number
+      behind?: boolean
+    },
+  ): { surface: Surface; sheet: Sheet; crease: (u: number, v: number) => number } {
     const { body } = this
     const k = body.k
     const wide = body.joints[B.leftUpperLeg].y - 0.01 * k
@@ -334,19 +380,36 @@ export class Tailor {
     }
     const hip = body.joints[B.rightUpperLeg]
     const knee = body.joints[B.rightLowerLeg]
-    const wave = (a: number) => Math.cos(a * o.folds + 0.7 * Math.sin(a * 2 + 1)) * 0.74 + Math.cos(a * Math.round(o.folds * 0.5) + 1.3) * 0.26
+    const wave = (a: number) =>
+      Math.cos(a * o.folds + 0.7 * Math.sin(a * 2 + 1)) * 0.74 + Math.cos(a * Math.round(o.folds * 0.5) + 1.3) * 0.26
     const grown = (down: number) => smoothstep(0.02, 0.85, down)
+    const falls = (flare: number, drop: number) => flare * drop + 0.012 * k * smoothstep(0, 0.12 * k, drop)
+    // A short hem has no room for deep folds.
+    const depth = o.depth * lerp(0.3, 1, smoothstep(0.04 * k, 0.3 * k, len))
+    const under = [...this.hung]
+    this.hung.push({ ...o, depth })
     const hang = (a: number, down: number, lift: number, fold: number, out: Vector3) => {
       const y = o.yRoot - down * len
+      const drop = Math.max(0, wide - y)
+      let spread = falls(o.flare, drop)
+      // Folds go in as well as out. Keep both this cloth's and those of the layers beneath clear of each other.
+      const inward = 0.65 * depth * grown(down)
+      let room = inward
+      for (const h of under) {
+        // Past the end of what is underneath, cloth falls straight from there.
+        const at = Math.max(y, h.yHem)
+        const folds = 1.35 * h.depth * grown((h.yRoot - at) / (h.yRoot - h.yHem))
+        room = Math.max(room, folds + inward + 0.006 * k)
+        spread = Math.max(spread, falls(h.flare, Math.max(0, wide - at)) + h.off - o.off)
+      }
+      const clear = under.length ? room * smoothstep(0, 0.04 * k, o.yRoot - y) : 0
       // Above the widest part of the hips it follows the body. Below, it falls straight and spreads.
       const c = new Vector3()
-      if (y >= wide) body.torso(y, a, o.off + lift, out)
+      if (y >= wide) body.torso(y, a, o.off + clear + lift, out)
       else {
-        body.torso(wide, a, o.off + lift, out)
+        body.torso(wide, a, o.off + clear + lift, out)
         const s = Math.sin(a)
         const cz = Math.cos(a)
-        const drop = wide - y
-        const spread = o.flare * drop + 0.012 * k * smoothstep(0, 0.12 * k, drop)
         out.x += s * spread
         out.z += cz * spread * 0.9
         out.y = y
@@ -358,9 +421,9 @@ export class Tailor {
       const t = (hip.y - y) / (hip.y - knee.y)
       if (t > -0.4) {
         const leg = body.legShape(clamp(t, 0.05, 2))
-        const room = this.worn.legs + 0.005 + lift
-        const ex = Math.abs(hip.x) + leg.x + leg.across + room
-        const ez = leg.deep + 0.006 * k + room
+        const past = this.worn.legs + 0.005 + lift + room
+        const ex = Math.abs(hip.x) + leg.x + leg.across + past
+        const ez = leg.deep + 0.006 * k + past
         const inside = (Math.abs(out.x / ex) ** 2.6 + Math.abs((out.z - leg.z) / ez) ** 2.6) ** (1 / 2.6)
         const need = smoothstep(-0.4, -0.05, t)
         if (inside < 1 && inside > 1e-3) {
@@ -368,7 +431,7 @@ export class Tailor {
           out.z = lerp(out.z, leg.z + (out.z - leg.z) / inside, need)
         }
       }
-      const push = (wave(a) + 0.35) * o.depth * grown(down) * fold
+      const push = (wave(a) + 0.35) * depth * grown(down) * fold
       out.x += Math.sin(a) * push
       out.z += Math.cos(a) * push
       if (o.hemShape) out.y += o.hemShape(a) * down * down
@@ -422,7 +485,8 @@ export class Tailor {
     const yHem = this.hem(g.length ?? 'hip')
     const root = body.joints[B.leftUpperLeg].y + 0.055 * k
     const hangs = yHem < root - 0.05 * k
-    const base = hangs ? root : yHem
+    // Overlaps the part that hangs a little, or light shows through the seam.
+    const base = hangs ? root - 0.006 * k : yHem
     const neckY = body.torsoTop
     const main = cloth(g.color, of)
     const lining = cloth(g.lining ? rgb(g.lining) : dark(g.color), of === 'fur' ? 'hide' : of)
@@ -461,12 +525,24 @@ export class Tailor {
     const tr = g.trim
     if (tr && isOpen) {
       const w = (tr.width ?? 0.022) * 1.3
-      trims.push({ edge: 'left', width: w, paint: cloth(tr.color, tr.of ?? of) }, { edge: 'right', width: w, paint: cloth(tr.color, tr.of ?? of) })
+      trims.push(
+        { edge: 'left', width: w, paint: cloth(tr.color, tr.of ?? of) },
+        { edge: 'right', width: w, paint: cloth(tr.color, tr.of ?? of) },
+      )
     }
     if (tr && !isOpen) trims.push({ edge: 'top', width: 0.05, paint: cloth(tr.color, tr.of ?? of) })
     if (tr && !hangs) trims.push({ edge: 'bottom', width: 0.06, paint: cloth(tr.color, tr.of ?? of) })
     const start = mesh.count
-    shell(mesh, bodySurface, { cols, us: isOpen ? undefined : frontal(cols), rows: this.n(18, 7), paint: main, lining, thickness: thick, rims: hangs ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right'], trims })
+    shell(mesh, bodySurface, {
+      cols,
+      us: isOpen ? undefined : frontal(cols),
+      rows: this.n(18, 7),
+      paint: main,
+      lining,
+      thickness: thick,
+      rims: hangs ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right'],
+      trims,
+    })
     if (hangs) {
       const folds = g.folds ?? Math.round(lerp(6, 11, clamp(g.flare ?? 0.2, 0, 1)))
       const { surface, crease } = this.hanging(`${g.wear}-skirt`, {
@@ -479,10 +555,20 @@ export class Tailor {
         feel: fabric.feel,
         gap: isOpen ? (v) => gapAt(lerp(yHem, root, v)) : undefined,
       })
-      const bands: Trim[] = tr ? [{ edge: 'bottom', width: ((tr.width ?? 0.022) * 1.6) / (root - yHem), paint: cloth(tr.color, tr.of ?? of) }] : []
+      const bands: Trim[] = tr
+        ? [{ edge: 'bottom', width: ((tr.width ?? 0.022) * 1.6) / (root - yHem), paint: cloth(tr.color, tr.of ?? of) }]
+        : []
       if (tr && isOpen) bands.push(...trims.filter((t) => t.edge === 'left' || t.edge === 'right'))
       const rows = this.n(clamp((root - yHem) / 0.045, 5, 20), 3)
-      shell(mesh, surface, { cols: this.n(Math.max(44, folds * 5), 12), rows, paint: (u, v) => folded(main, crease(u, v)), lining, thickness: thick, rims: ['bottom', 'left', 'right'], trims: bands })
+      shell(mesh, surface, {
+        cols: this.n(Math.max(44, folds * 5), 12),
+        rows,
+        paint: (u, v) => folded(main, crease(u, v)),
+        lining,
+        thickness: thick,
+        rims: ['bottom', 'left', 'right'],
+        trims: bands,
+      })
     }
     const torsoEnd = mesh.count
 
@@ -510,21 +596,42 @@ export class Tailor {
       const weldParts: [number, number][] = [[start, torsoEnd]]
       const lift0 = (t: number) => {
         const along = smoothstep(0.1, 2, t)
-        return armOff + sfit * (0.004 + 0.012 * Math.sin(Math.min(1, along) * Math.PI) ** 0.7) * k + flare * 0.075 * k * smoothstep(0.75, 2, t) ** 1.6 + puff * 0.035 * k * Math.exp(-(((t - 0.22) / 0.26) ** 2)) * smoothstep(-0.1, 0.1, t)
+        return (
+          armOff +
+          sfit * (0.004 + 0.012 * Math.sin(Math.min(1, along) * Math.PI) ** 0.7) * k +
+          flare * 0.075 * k * smoothstep(0.75, 2, t) ** 1.6 +
+          puff * 0.035 * k * Math.exp(-(((t - 0.22) / 0.26) ** 2)) * smoothstep(-0.1, 0.1, t)
+        )
       }
       for (const side of SIDES) {
         const s: Surface = (u, v, lift, out) => {
           const t = lerp(t0, end, v)
           const a = u * TAU
           // Folds gather inside the elbow and above the cuff.
-          const fold = sfit * 0.0035 * k * Math.sin(t * 34 + Math.sin(a) * 2.2) * smoothstep(0.75, 1, t) * smoothstep(1.35, 1.05, t) * (0.6 - 0.4 * Math.sin(a))
+          const fold =
+            sfit *
+            0.0035 *
+            k *
+            Math.sin(t * 34 + Math.sin(a) * 2.2) *
+            smoothstep(0.75, 1, t) *
+            smoothstep(1.35, 1.05, t) *
+            (0.6 - 0.4 * Math.sin(a))
           body.arm(side, t, a, lift0(t) + lift + fold, out)
           // A wide sleeve hangs below the wrist.
           if (flare > 0.4) out.y -= (flare - 0.4) * 0.05 * k * smoothstep(1, 2, t) * Math.max(0, Math.cos(a))
           return body.armSkin(side, Math.min(t, 1.93))
         }
         const from2 = mesh.count
-        shell(mesh, s, { cols: this.n(16, 7), rows: this.n(end > 1 ? 24 : 12, 6), paint: sleevePaint, lining, thickness: thick, rims: ['top'], flip: side === 'left', trims: tr && !sl.cuff && end > 0.4 ? [{ edge: 'top', width: 0.045, paint: cloth(tr.color, tr.of ?? of) }] : [] })
+        shell(mesh, s, {
+          cols: this.n(16, 7),
+          rows: this.n(end > 1 ? 24 : 12, 6),
+          paint: sleevePaint,
+          lining,
+          thickness: thick,
+          rims: ['top'],
+          flip: side === 'left',
+          trims: tr && !sl.cuff && end > 0.4 ? [{ edge: 'top', width: 0.045, paint: cloth(tr.color, tr.of ?? of) }] : [],
+        })
         weldParts.push([from2, mesh.count])
         if (sl.cuff) {
           const cw = (sl.cuff.width ?? 0.06) / body.joints[B.rightLowerArm].distanceTo(body.joints[B.rightHand])
@@ -532,10 +639,24 @@ export class Tailor {
           const turned = sl.cuff.turned ?? false
           const cuff: Surface = (u, v, lift, out) => {
             const t = lerp(end - cw, end + 0.015, v)
-            body.arm(side, t, u * TAU, lift0(t) + 0.004 * k + (turned ? 0.007 * k * (1 - v) : 0.0025 * k * Math.sin(v * Math.PI)) + lift, out)
+            body.arm(
+              side,
+              t,
+              u * TAU,
+              lift0(t) + 0.004 * k + (turned ? 0.007 * k * (1 - v) : 0.0025 * k * Math.sin(v * Math.PI)) + lift,
+              out,
+            )
             return body.armSkin(side, Math.min(t, 1.93))
           }
-          shell(mesh, cuff, { cols: this.n(16, 7), rows: 4, paint: cp, lining, thickness: 0.006, rims: ['top', 'bottom'], flip: side === 'left' })
+          shell(mesh, cuff, {
+            cols: this.n(16, 7),
+            rows: 4,
+            paint: cp,
+            lining,
+            thickness: 0.006,
+            rims: ['top', 'bottom'],
+            flip: side === 'left',
+          })
         }
       }
       mesh.weld(weldParts, 0.034 * k)
@@ -563,7 +684,14 @@ export class Tailor {
             [B.upperChest, 1 - 0.45 * Math.max(0, rise)],
           ]
         }
-        shell(mesh, s, { cols: this.n(24, 8), rows: collar === 'stand' ? 3 : 6, paint: cp, lining: collar === 'stand' ? lining : cp, thickness: 0.004, rims: ['top', 'left', 'right'] })
+        shell(mesh, s, {
+          cols: this.n(24, 8),
+          rows: collar === 'stand' ? 3 : 6,
+          paint: cp,
+          lining: collar === 'stand' ? lining : cp,
+          thickness: 0.004,
+          rims: ['top', 'left', 'right'],
+        })
       }
     }
 
@@ -610,18 +738,27 @@ export class Tailor {
     const start = mesh.count
     const first = mesh.index.length
     const c = new Vector3()
-    mesh.grid(this.n(30, 10), 9, (u, v) => {
-      const a = lerp(Math.PI + gap, Math.PI * 3 - gap, u)
-      const front = Math.max(0, -Math.cos(a))
-      body.torso(y - 0.012 * k, a, off, c)
-      const r = size * k * (1 + 0.16 * Math.sin(u * 61) * Math.sin(v * 17)) * smoothstep(0, 0.07, Math.min(u, 1 - u) + 0.012)
-      const q = v * TAU
-      const p = new Vector3(c.x + Math.sin(a) * Math.cos(q) * r * 1.15, c.y + 0.006 * k + Math.sin(q) * r - front * 0.028 * k, c.z + Math.cos(a) * Math.cos(q) * r * 1.15)
-      return mesh.vertex(p, u * 6, v * 2, cp, [
-        [B.upperChest, 0.75],
-        [B.neck, 0.25],
-      ])
-    }, true)
+    mesh.grid(
+      this.n(30, 10),
+      9,
+      (u, v) => {
+        const a = lerp(Math.PI + gap, Math.PI * 3 - gap, u)
+        const front = Math.max(0, -Math.cos(a))
+        body.torso(y - 0.012 * k, a, off, c)
+        const r = size * k * (1 + 0.16 * Math.sin(u * 61) * Math.sin(v * 17)) * smoothstep(0, 0.07, Math.min(u, 1 - u) + 0.012)
+        const q = v * TAU
+        const p = new Vector3(
+          c.x + Math.sin(a) * Math.cos(q) * r * 1.15,
+          c.y + 0.006 * k + Math.sin(q) * r - front * 0.028 * k,
+          c.z + Math.cos(a) * Math.cos(q) * r * 1.15,
+        )
+        return mesh.vertex(p, u * 6, v * 2, cp, [
+          [B.upperChest, 0.75],
+          [B.neck, 0.25],
+        ])
+      },
+      true,
+    )
     mesh.outward(start, first)
     mesh.smooth(start, first)
   }
@@ -637,7 +774,12 @@ export class Tailor {
     const base = this.worn.legs + 0.003
     const parts: [number, number][] = []
     let from = mesh.count
-    torsoTube(mesh, body, body.torsoBottom, body.torsoY(0.3), { offset: base + fit * 0.004 * k, paint: main, cols: this.n(26, 10), rows: this.n(9, 5) })
+    torsoTube(mesh, body, body.torsoBottom, body.torsoY(0.3), {
+      offset: base + fit * 0.004 * k,
+      paint: main,
+      cols: this.n(26, 10),
+      rows: this.n(9, 5),
+    })
     parts.push([from, mesh.count])
     const lift = (t: number) => {
       const loose = fit * (0.006 + 0.02 * smoothstep(0.1, 0.7, t)) * k
@@ -649,11 +791,25 @@ export class Tailor {
       const s: Surface = (u, v, l, out) => {
         const t = lerp(-0.14, end, v)
         const a = u * TAU
-        const fold = fit * 0.004 * k * Math.sin(t * 30 + Math.cos(a) * 2) * (smoothstep(0.7, 0.95, t) * smoothstep(1.4, 1.05, t) + smoothstep(1.55, 1.85, t))
+        const fold =
+          fit *
+          0.004 *
+          k *
+          Math.sin(t * 30 + Math.cos(a) * 2) *
+          (smoothstep(0.7, 0.95, t) * smoothstep(1.4, 1.05, t) + smoothstep(1.55, 1.85, t))
         body.leg(side, t, a, lift(t) + l + fold, out)
         return body.legSkin(side, Math.min(t, 1.9))
       }
-      shell(mesh, s, { cols: this.n(18, 8), rows: this.n(28, 8), paint: main, lining: cloth(dark(g.color), of), thickness: 0.003, rims: ['top'], flip: side === 'left', trims: g.trim ? [{ edge: 'top', width: 0.04, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [] })
+      shell(mesh, s, {
+        cols: this.n(18, 8),
+        rows: this.n(28, 8),
+        paint: main,
+        lining: cloth(dark(g.color), of),
+        thickness: 0.003,
+        rims: ['top'],
+        flip: side === 'left',
+        trims: g.trim ? [{ edge: 'top', width: 0.04, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [],
+      })
       parts.push([from, mesh.count])
     }
     mesh.weld(parts, 0.04 * k)
@@ -692,10 +848,31 @@ export class Tailor {
       cols: g.apron ? 5 : undefined,
     })
     const tr = g.trim
-    shell(mesh, surface, { cols: this.n(g.apron ? 20 : Math.max(48, folds * 5), 14), rows: this.n(clamp((root - yHem) / 0.045, 5, 20), 3), paint: (u, v) => folded(main, crease(u, v)), lining, thickness: 0.004, rims: ['bottom', 'left', 'right'], trims: tr ? [{ edge: 'bottom', width: ((tr.width ?? 0.022) * 1.6) / (root - yHem), paint: cloth(tr.color, tr.of ?? of) }] : [] })
+    const rag = g.ragged ?? 0
+    const torn = Array.from({ length: rag > 0 ? 40 : 0 }, () => this.rng.float())
+    const hem: Surface = (u, v, lift, p) => {
+      const skin = surface(u, v, lift, p)
+      const i = Math.floor(u * 39)
+      if (rag > 0) p.y += smoothstep(0.45, 0, v) * rag * (root - yHem) * 0.5 * lerp(torn[i], torn[i + 1] ?? 0, u * 39 - i) ** 1.5
+      return skin
+    }
+    shell(mesh, hem, {
+      cols: this.n(g.apron ? 20 : Math.max(48, folds * 5), 14),
+      rows: this.n(clamp((root - yHem) / 0.045, 5, 20), 3),
+      paint: (u, v) => folded(main, crease(u, v)),
+      lining,
+      thickness: 0.004,
+      rims: ['bottom', 'left', 'right'],
+      trims: tr ? [{ edge: 'bottom', width: ((tr.width ?? 0.022) * 1.6) / (root - yHem), paint: cloth(tr.color, tr.of ?? of) }] : [],
+    })
     torsoTube(mesh, body, root - 0.004, waist, { offset: off + 0.001, paint: main, cols: this.n(28, 10), rows: 5 })
     const band = cloth(tr?.color ?? g.color, tr?.of ?? of)
-    torsoTube(mesh, body, waist - 0.028 * k, waist, { offset: (v) => off + 0.004 * k * Math.sin(v * Math.PI) ** 0.4, paint: band, cols: this.n(28, 10), rows: 4 })
+    torsoTube(mesh, body, waist - 0.028 * k, waist, {
+      offset: (v) => off + 0.004 * k * Math.sin(v * Math.PI) ** 0.4,
+      paint: band,
+      cols: this.n(28, 10),
+      rows: 4,
+    })
     if (!g.apron) this.cover.waist = Math.max(this.cover.waist, waist)
     this.worn.torso = Math.max(this.worn.torso, off + 0.004)
   }
@@ -708,7 +885,7 @@ export class Tailor {
     const height = g.height ?? 0.8
     const sole = g.sole ? cloth(g.sole, 'leather') : { ...cloth(dark(g.color, 0.4), 'leather') }
     const top = bootTop(height)
-    const off = Math.max(0.0065, height > 0.2 ? this.worn.legs * 0.55 + 0.004 : 0) 
+    const off = Math.max(0.0065, height > 0.2 ? this.worn.legs * 0.55 + 0.004 : 0)
     for (const side of SIDES) {
       const from = mesh.count
       buildFoot(mesh, body, side, main, { offset: 0.0055, sole, heel: g.heel ?? 0.008, point: g.point ?? 0, detail: this.detail })
@@ -722,7 +899,16 @@ export class Tailor {
           if (t > 2) out.y -= (t - 2) * 0.3 * k
           return body.legSkin(side, Math.min(t, 1.985))
         }
-        shell(mesh, s, { cols: this.n(18, 8), rows: this.n(16, 5), paint: main, lining: cloth(dark(g.color, 0.35), 'hide'), thickness: 0.005, rims: ['bottom'], flip: side === 'left', trims: g.trim ? [{ edge: 'bottom', width: 0.05, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [] })
+        shell(mesh, s, {
+          cols: this.n(18, 8),
+          rows: this.n(16, 5),
+          paint: main,
+          lining: cloth(dark(g.color, 0.35), 'hide'),
+          thickness: 0.005,
+          rims: ['bottom'],
+          flip: side === 'left',
+          trims: g.trim ? [{ edge: 'bottom', width: 0.05, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [],
+        })
         mesh.weld(
           [
             [from, footEnd],
@@ -776,7 +962,16 @@ export class Tailor {
         body.arm(side, Math.min(2, t), u * TAU, off * lerp(1, 0.7, v) + flare * 0.028 * k * (1 - v) ** 1.5 + lift, out)
         return body.armSkin(side, Math.min(t, 1.93))
       }
-      shell(mesh, s, { cols: this.n(16, 7), rows: this.n(7, 3), paint: cloth(g.color, of), lining: cloth(dark(g.color, 0.4), 'hide'), thickness: 0.004, rims: ['bottom', 'top'], flip: side === 'left', trims: g.trim ? [{ edge: 'bottom', width: 0.16, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [] })
+      shell(mesh, s, {
+        cols: this.n(16, 7),
+        rows: this.n(7, 3),
+        paint: cloth(g.color, of),
+        lining: cloth(dark(g.color, 0.4), 'hide'),
+        thickness: 0.004,
+        rims: ['bottom', 'top'],
+        flip: side === 'left',
+        trims: g.trim ? [{ edge: 'bottom', width: 0.16, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [],
+      })
     }
     this.cover.arms[1] = Math.min(this.cover.arms[1], 2 - len * 0.9 + 0.12)
   }
@@ -807,7 +1002,17 @@ export class Tailor {
     if (g.sash) {
       const knot = path[Math.round(path.length * 0.6)]
       blob(mesh, knot.p.clone().addScaledVector(knot.out, 0.012 * k), [0.026 * k, 0.03 * k, 0.016 * k], facing(knot.out), main, knot.skin)
-      for (const d of [0, 1]) this.ribbon(`sash-${d}`, knot.p.clone().addScaledVector(knot.out, 0.014 * k).add(new Vector3((d - 0.5) * 0.02, -0.01, 0)), knot.out, knot.skin, { length: (d ? 0.34 : 0.42) * k, width: 0.052 * k, paint: main, feel: 'cloth', avoid: ['legs'] })
+      for (const d of [0, 1])
+        this.ribbon(
+          `sash-${d}`,
+          knot.p
+            .clone()
+            .addScaledVector(knot.out, 0.014 * k)
+            .add(new Vector3((d - 0.5) * 0.02, -0.01, 0)),
+          knot.out,
+          knot.skin,
+          { length: (d ? 0.34 : 0.42) * k, width: 0.052 * k, paint: main, feel: 'cloth', avoid: ['legs'] },
+        )
     } else {
       const b = cloth(g.buckle ?? '#c7a75a', 'gold')
       const f = facing(front.out)
@@ -819,7 +1024,18 @@ export class Tailor {
         [-0.5, 0, 0.09, 0.56],
         [0, 0, 0.06, 0.45],
       ])
-        blob(mesh, c.clone().addScaledVector(f.x, x * w * 1.05).addScaledVector(f.y, y * w * 1.1), [sx * w * 1.05, sy * w * 1.1, 0.0045 * k], f, b, front.skin, { square: 0.5, cols: 8, rows: 6 })
+        blob(
+          mesh,
+          c
+            .clone()
+            .addScaledVector(f.x, x * w * 1.05)
+            .addScaledVector(f.y, y * w * 1.1),
+          [sx * w * 1.05, sy * w * 1.1, 0.0045 * k],
+          f,
+          b,
+          front.skin,
+          { square: 0.5, cols: 8, rows: 6 },
+        )
     }
     for (let i = 0; i < (g.pouches ?? 0); i++) {
       const at2 = path[Math.round(path.length * [0.27, 0.36, 0.7, 0.8][i % 4])]
@@ -830,15 +1046,56 @@ export class Tailor {
 
   private pouch(at: { p: Vector3; out: Vector3; skin: Skin }, color: [number, number, number], r: number) {
     const f = facing(at.out)
-    const c = at.p.clone().addScaledVector(at.out, r * 0.55).add(new Vector3(0, -r * 0.75, 0))
+    const c = at.p
+      .clone()
+      .addScaledVector(at.out, r * 0.55)
+      .add(new Vector3(0, -r * 0.75, 0))
     const leather = cloth(color, 'leather')
     blob(this.mesh, c, [r, r * 1.05, r * 0.6], f, leather, at.skin, { square: 0.62, cols: 12, rows: 8 })
-    blob(this.mesh, c.clone().add(new Vector3(0, r * 0.45, 0)).addScaledVector(at.out, r * 0.12), [r * 1.04, r * 0.62, r * 0.58], f, cloth(scaleRgb(color, 0.8), 'leather'), at.skin, { square: 0.62, cols: 12, rows: 8 })
-    blob(this.mesh, c.clone().addScaledVector(at.out, r * 0.7).add(new Vector3(0, r * 0.02, 0)), [r * 0.12, r * 0.12, r * 0.08], f, cloth('#c7a75a', 'gold'), at.skin, { cols: 6, rows: 4 })
+    blob(
+      this.mesh,
+      c
+        .clone()
+        .add(new Vector3(0, r * 0.45, 0))
+        .addScaledVector(at.out, r * 0.12),
+      [r * 1.04, r * 0.62, r * 0.58],
+      f,
+      cloth(scaleRgb(color, 0.8), 'leather'),
+      at.skin,
+      { square: 0.62, cols: 12, rows: 8 },
+    )
+    blob(
+      this.mesh,
+      c
+        .clone()
+        .addScaledVector(at.out, r * 0.7)
+        .add(new Vector3(0, r * 0.02, 0)),
+      [r * 0.12, r * 0.12, r * 0.08],
+      f,
+      cloth('#c7a75a', 'gold'),
+      at.skin,
+      { cols: 6, rows: 4 },
+    )
   }
 
   /** A free-hanging strip: sash ends, scarf tails, hair ribbons. */
-  ribbon(name: string, top: Vector3, out: Vector3, anchor: Skin, o: { length: number; width: number; paint: Paint; feel: FeelName; avoid?: Sheet['avoid']; ends?: Paint; thick?: number; spread?: number; curve?: number }) {
+  ribbon(
+    name: string,
+    top: Vector3,
+    out: Vector3,
+    anchor: Skin,
+    o: {
+      length: number
+      width: number
+      paint: Paint
+      feel: FeelName
+      avoid?: Sheet['avoid']
+      ends?: Paint
+      thick?: number
+      spread?: number
+      curve?: number
+    },
+  ) {
     const rows = clamp(Math.round(o.length / 0.09), 2, 6)
     const f = facing(new Vector3(out.x, 0, out.z))
     const at = (u: number, d: number, p: Vector3) =>
@@ -849,13 +1106,34 @@ export class Tailor {
         .add(new Vector3(0, -d * o.length, 0))
     const points: Vector3[] = []
     for (let r = 0; r <= rows; r++) for (let c = 0; c < 2; c++) points.push(at(c, r / rows, new Vector3()))
-    const sheet = this.sheets.add({ name, cols: 2, rows, closed: false, points, anchor: [anchor, anchor], feel: FEEL[o.feel], avoid: o.avoid ?? ['torso', 'legs'] })
+    const sheet = this.sheets.add({
+      name,
+      cols: 2,
+      rows,
+      closed: false,
+      points,
+      anchor: [anchor, anchor],
+      feel: FEEL[o.feel],
+      avoid: o.avoid ?? ['torso', 'legs'],
+    })
     const s: Surface = (u, v, lift, p) => {
       const d = 1 - v
       at(u, d, p).addScaledVector(f.z, lift)
       return mixSkin(anchor, sheetSkin(sheet, u, d * rows), smoothstep(0, 0.3, d * rows))
     }
-    shell(this.mesh, s, { cols: this.n(5), rows: this.n(rows * 4, 4), paint: o.paint, lining: o.paint, thickness: o.thick ?? 0.004, trims: o.ends ? [{ edge: [0, 0.12], paint: o.ends }, { edge: [0.2, 0.26], paint: o.ends }] : [] })
+    shell(this.mesh, s, {
+      cols: this.n(5),
+      rows: this.n(rows * 4, 4),
+      paint: o.paint,
+      lining: o.paint,
+      thickness: o.thick ?? 0.004,
+      trims: o.ends
+        ? [
+            { edge: [0, 0.12], paint: o.ends },
+            { edge: [0.2, 0.26], paint: o.ends },
+          ]
+        : [],
+    })
     return sheet
   }
 
@@ -945,7 +1223,16 @@ export class Tailor {
         points.push(p)
         if (r === 0) anchor.push(shoulderSkin(p))
       }
-    const sheet = this.sheets.add({ name: 'cloak', cols, rows, closed: false, points, anchor, feel: FEEL[fabric.feel], avoid: ['torso', 'legs', 'arms'] })
+    const sheet = this.sheets.add({
+      name: 'cloak',
+      cols,
+      rows,
+      closed: false,
+      points,
+      anchor,
+      feel: FEEL[fabric.feel],
+      avoid: ['torso', 'legs', 'arms'],
+    })
     const s: Surface = (u, v, lift, p) => {
       at(u, v, lift, 1, p)
       const r = (1 - v / (1 - top)) * rows
@@ -965,8 +1252,18 @@ export class Tailor {
     const nt = this.n(9, 4)
     for (let i = 0; i <= nd; i++) vs.push(((1 - top) * i) / nd)
     for (let i = 1; i <= nt; i++) vs.push(1 - top + (top * i) / nt)
-    const shade = (u: number, v: number) => folded(main, clamp(-wave(lerp(-half, half, u)) * 0.75 + 0.05, 0, 1) * smoothstep(1 - top, 0.2, v))
-    shell(mesh, s, { cols: this.n(Math.max(54, folds * 5), 14), rows: vs.length - 1, vs, paint: shade, lining, thickness: 0.006, trims: rag > 0 ? [] : trims, rims: ['top', 'bottom', 'left', 'right'] })
+    const shade = (u: number, v: number) =>
+      folded(main, clamp(-wave(lerp(-half, half, u)) * 0.75 + 0.05, 0, 1) * smoothstep(1 - top, 0.2, v))
+    shell(mesh, s, {
+      cols: this.n(Math.max(54, folds * 5), 14),
+      rows: vs.length - 1,
+      vs,
+      paint: shade,
+      lining,
+      thickness: 0.006,
+      trims: rag > 0 ? [] : trims,
+      rims: ['top', 'bottom', 'left', 'right'],
+    })
 
     const collar = g.collar ?? 'none'
     const gap = Math.max(0.25, Math.PI - half)
@@ -997,7 +1294,16 @@ export class Tailor {
         return { p, out: new Vector3(Math.sin(a), 0, Math.cos(a)), skin: [[B.upperChest, 1]] as Skin }
       })
       strap(mesh, path, { width: 0.009 * k, thick: 0.005 * k, paint: c, segments: 6 })
-      for (const i of [1, 9]) blob(mesh, path[i].p.clone().addScaledVector(path[i].out, 0.006 * k), [0.017 * k, 0.017 * k, 0.008 * k], facing(path[i].out), c, path[i].skin, { cols: 10, rows: 6 })
+      for (const i of [1, 9])
+        blob(
+          mesh,
+          path[i].p.clone().addScaledVector(path[i].out, 0.006 * k),
+          [0.017 * k, 0.017 * k, 0.008 * k],
+          facing(path[i].out),
+          c,
+          path[i].skin,
+          { cols: 10, rows: 6 },
+        )
     }
   }
 
@@ -1019,15 +1325,20 @@ export class Tailor {
       const tall = lerp(0.53, 0.42, v ** 1.6) + 0.07 * Math.sin(v * 2.4) + l
       const cy = lerp(0.52, 0.5, v)
       const close = Math.sqrt(Math.max(0, 1 - Math.max(0, (v - 0.55) / 0.45) ** 2.6))
-      const z = lerp(-0.36, 0.47, v ** 0.85) + 0.1 * Math.cos(q) * (1 - v) * -1 + l * v
+      const z = lerp(-0.36, 0.57, v ** 0.85) + 0.1 * Math.cos(q) * (1 - v) * -1 + l * v
       const side = Math.sin(q)
-      p.set(side * wide * (Math.abs(q) > Math.PI / 2 ? lerp(1, 0.78, (Math.abs(q) - Math.PI / 2) / 0.8) : 1) * close, cy + Math.cos(q) * tall * lerp(0.5, 1, close), z)
+      p.set(
+        side * wide * (Math.abs(q) > Math.PI / 2 ? lerp(1, 0.78, (Math.abs(q) - Math.PI / 2) / 0.8) : 1) * close,
+        cy + Math.cos(q) * tall * lerp(0.5, 1, close),
+        z,
+      )
       // Soft pleats where the cloth gathers at the back.
       p.x += 0.012 * Math.sin(v * 17 + side * 3) * side * smoothstep(0.3, 0.8, v)
       p.multiplyScalar(s).add(o)
       // The lower edge spreads onto the shoulders.
       const down = smoothstep(1.45, rim, Math.abs(q))
-      const a = Math.atan2(side * 0.9, lerp(-0.75, 1, v))
+      // Both sides meet in the middle of the back.
+      const a = Math.atan2(side * 0.9 * close, lerp(-0.75, 1, v))
       body.torso(body.torsoTop, a, off + 0.022 * k + lift, base)
       base.y = (neckY - 0.03) * s + o.y
       p.lerp(base, down * 0.92)
@@ -1038,7 +1349,16 @@ export class Tailor {
         [B.upperChest, 0.65 * down],
       ]
     }
-    shell(mesh, srf, { cols: this.n(40, 14), rows: this.n(16, 7), paint: cp, lining, thickness: 0.007, rims: ['bottom', 'top', 'left', 'right'], trims: trim ? [{ edge: [0, 0.07], paint: trim }] : [], flip: true })
+    shell(mesh, srf, {
+      cols: this.n(40, 14),
+      rows: this.n(16, 7),
+      paint: cp,
+      lining,
+      thickness: 0.007,
+      rims: ['bottom', 'top', 'left', 'right'],
+      trims: trim ? [{ edge: [0, 0.07], paint: trim }] : [],
+      flip: true,
+    })
   }
 
   /** A hood resting on the shoulders. */
@@ -1076,21 +1396,30 @@ export class Tailor {
       const start = mesh.count
       const first = mesh.index.length
       const c = new Vector3()
-      mesh.grid(this.n(32, 12), 10, (u, v) => {
-        const a = u * TAU
-        const q = v * TAU
-        const front = Math.max(0, -Math.cos(a))
-        body.torso(neckY, a, off * 0.6 + r * (0.55 + w * 0.2), c)
-        const wob = 1 + 0.09 * Math.sin(a * 3 + w * 2) + 0.05 * Math.sin(a * 7 + w)
-        const rr = r * wob * (w ? 0.92 : 1)
-        const folds = 1 + 0.1 * Math.sin(q * 4 + a * 2)
-        const y = neckY + (w * 0.034 - 0.004) * k - front * (0.028 - w * 0.016) * k + 0.006 * k * Math.sin(a * 2 + w * 1.7)
-        const p = new Vector3(c.x + Math.sin(a) * Math.cos(q) * rr * 0.78 * folds, y + Math.sin(q) * rr * 0.86 * folds, c.z + Math.cos(a) * Math.cos(q) * rr * 0.78 * folds)
-        return mesh.vertex(p, u * 8, v, main, [
-          [B.upperChest, 0.45 - w * 0.2],
-          [B.neck, 0.55 + w * 0.2],
-        ])
-      }, true)
+      mesh.grid(
+        this.n(32, 12),
+        10,
+        (u, v) => {
+          const a = u * TAU
+          const q = v * TAU
+          const front = Math.max(0, -Math.cos(a))
+          body.torso(neckY, a, off * 0.6 + r * (0.55 + w * 0.2), c)
+          const wob = 1 + 0.09 * Math.sin(a * 3 + w * 2) + 0.05 * Math.sin(a * 7 + w)
+          const rr = r * wob * (w ? 0.92 : 1)
+          const folds = 1 + 0.1 * Math.sin(q * 4 + a * 2)
+          const y = neckY + (w * 0.034 - 0.004) * k - front * (0.028 - w * 0.016) * k + 0.006 * k * Math.sin(a * 2 + w * 1.7)
+          const p = new Vector3(
+            c.x + Math.sin(a) * Math.cos(q) * rr * 0.78 * folds,
+            y + Math.sin(q) * rr * 0.86 * folds,
+            c.z + Math.cos(a) * Math.cos(q) * rr * 0.78 * folds,
+          )
+          return mesh.vertex(p, u * 8, v, main, [
+            [B.upperChest, 0.45 - w * 0.2],
+            [B.neck, 0.55 + w * 0.2],
+          ])
+        },
+        true,
+      )
       mesh.outward(start, first)
       mesh.smooth(start, first)
     }
@@ -1102,8 +1431,28 @@ export class Tailor {
       const out = new Vector3(Math.sin(a), 0, Math.cos(a))
       const skin: Skin = [[B.upperChest, 1]]
       const chest = g.side === 'back' ? 0.02 : 0.045
-      this.ribbon('scarf-a', p, out, skin, { length: tail * k, width: 0.085 * k, paint: main, ends: g.stripes ? stripe : undefined, feel: FABRICS[of].feel === 'silk' ? 'silk' : 'cloth', avoid: ['torso', 'legs'], thick: 0.007, spread: 0.12, curve: chest * k })
-      this.ribbon('scarf-b', p.clone().add(new Vector3(0.028 * k, -0.004, 0.006)), out, skin, { length: tail * 0.72 * k, width: 0.08 * k, paint: main, ends: g.stripes ? stripe : undefined, feel: FABRICS[of].feel === 'silk' ? 'silk' : 'cloth', avoid: ['torso', 'legs'], thick: 0.007, spread: 0.12, curve: (chest + 0.012) * k })
+      this.ribbon('scarf-a', p, out, skin, {
+        length: tail * k,
+        width: 0.085 * k,
+        paint: main,
+        ends: g.stripes ? stripe : undefined,
+        feel: FABRICS[of].feel === 'silk' ? 'silk' : 'cloth',
+        avoid: ['torso', 'legs'],
+        thick: 0.007,
+        spread: 0.12,
+        curve: chest * k,
+      })
+      this.ribbon('scarf-b', p.clone().add(new Vector3(0.028 * k, -0.004, 0.006)), out, skin, {
+        length: tail * 0.72 * k,
+        width: 0.08 * k,
+        paint: main,
+        ends: g.stripes ? stripe : undefined,
+        feel: FABRICS[of].feel === 'silk' ? 'silk' : 'cloth',
+        avoid: ['torso', 'legs'],
+        thick: 0.007,
+        spread: 0.12,
+        curve: (chest + 0.012) * k,
+      })
     }
   }
 
@@ -1114,7 +1463,13 @@ export class Tailor {
     const main = cloth(g.color, of)
     const inside = cloth(dark(g.color, 0.3), 'leather')
     const edge = g.trim ? cloth(g.trim.color, g.trim.of ?? 'gold') : null
-    const trims = (w: number): Trim[] => (edge ? [{ edge: 'top', width: w, paint: edge }, { edge: 'bottom', width: w, paint: edge }] : [])
+    const trims = (w: number): Trim[] =>
+      edge
+        ? [
+            { edge: 'top', width: w, paint: edge },
+            { edge: 'bottom', width: w, paint: edge },
+          ]
+        : []
     if (g.chest ?? true) {
       const off = this.worn.torso + 0.006
       const lo = body.torsoY(0.27)
@@ -1129,7 +1484,15 @@ export class Tailor {
         const f: Skin = body.torsoSkin(y, out.x * 0.5)
         return f
       }
-      shell(mesh, s, { cols: this.n(36, 12), rows: this.n(14, 6), paint: main, lining: inside, thickness: 0.005, trims: trims(0.06), rims: ['top', 'bottom'] })
+      shell(mesh, s, {
+        cols: this.n(36, 12),
+        rows: this.n(14, 6),
+        paint: main,
+        lining: inside,
+        thickness: 0.005,
+        trims: trims(0.06),
+        rims: ['top', 'bottom'],
+      })
       this.worn.torso = off + 0.008 * k
     }
     const which = g.shoulders ?? 'both'
@@ -1153,7 +1516,15 @@ export class Tailor {
               [bone(side, 'UpperArm'), w],
             ]
           }
-          shell(mesh, s, { cols: this.n(16, 6), rows: this.n(i === 0 ? 8 : 4, 3), paint: main, lining: inside, thickness: 0.004, flip: side === 'left', trims: edge ? [{ edge: 'top', width: i === 0 ? 0.12 : 0.2, paint: edge }] : [] })
+          shell(mesh, s, {
+            cols: this.n(16, 6),
+            rows: this.n(i === 0 ? 8 : 4, 3),
+            paint: main,
+            lining: inside,
+            thickness: 0.004,
+            flip: side === 'left',
+            trims: edge ? [{ edge: 'top', width: i === 0 ? 0.12 : 0.2, paint: edge }] : [],
+          })
         }
       }
       if (g.arms) {
@@ -1162,7 +1533,15 @@ export class Tailor {
           body.arm(side, t, u * TAU, this.worn.arms + (0.007 + 0.007 * (1 - v) ** 2) * k + lift, out)
           return body.armSkin(side, Math.min(1.85, t))
         }
-        shell(mesh, s, { cols: this.n(16, 7), rows: this.n(7, 3), paint: main, lining: inside, thickness: 0.004, flip: side === 'left', trims: trims(0.09) })
+        shell(mesh, s, {
+          cols: this.n(16, 7),
+          rows: this.n(7, 3),
+          paint: main,
+          lining: inside,
+          thickness: 0.004,
+          flip: side === 'left',
+          trims: trims(0.09),
+        })
       }
       if (g.legs) {
         const s: Surface = (u, v, lift, out) => {
@@ -1173,7 +1552,15 @@ export class Tailor {
           out.y += front ** 2 * (1 - v) * 0.035 * k
           return [[bone(side, 'LowerLeg'), 1]]
         }
-        shell(mesh, s, { cols: this.n(16, 7), rows: this.n(8, 4), paint: main, lining: inside, thickness: 0.004, flip: side === 'left', trims: trims(0.08) })
+        shell(mesh, s, {
+          cols: this.n(16, 7),
+          rows: this.n(8, 4),
+          paint: main,
+          lining: inside,
+          thickness: 0.004,
+          flip: side === 'left',
+          trims: trims(0.08),
+        })
       }
       if (g.hips) {
         const x = sideSign(side)
@@ -1226,7 +1613,12 @@ export class Tailor {
       this.skull(y, a, off, p)
       return seat(p)
     }
-    const turn = (profile: [y: number, r: number][], base: number, col: Paint, o2: { bend?: (t: number, a: number, p: Vector3) => void; rows?: number; lining?: Paint } = {}) => {
+    const turn = (
+      profile: [y: number, r: number][],
+      base: number,
+      col: Paint,
+      o2: { bend?: (t: number, a: number, p: Vector3) => void; rows?: number; lining?: Paint } = {},
+    ) => {
       // Spin a profile around the head. `r` is a multiple of the head's outline at `base`.
       const c = new Vector3()
       const srf: Surface = (u, v, lift, p) => {
@@ -1243,13 +1635,23 @@ export class Tailor {
         seat(p)
         return skin
       }
-      shell(mesh, srf, { cols: this.n(34, 12), rows: o2.rows ?? profile.length - 1, paint: col, lining: o2.lining, thickness: 0.004, rims: ['top', 'bottom'] })
+      shell(mesh, srf, {
+        cols: this.n(34, 12),
+        rows: o2.rows ?? profile.length - 1,
+        paint: col,
+        lining: o2.lining,
+        thickness: 0.004,
+        rims: ['top', 'bottom'],
+      })
     }
     const crown = (h: number, r0: number, r1: number, round: number, n = 9): [number, number][] =>
       Array.from({ length: n + 1 }, (_, i) => {
         const t = i / n
         const edge = Math.max(0, (t - (1 - round)) / round)
-        return [0.74 + h * (round > 0 ? (t < 1 - round ? t : 1 - round + round * Math.sin(edge * Math.PI * 0.5)) : t), lerp(r0, r1, t) * Math.sqrt(Math.max(0, 1 - edge ** 2.2))]
+        return [
+          0.74 + h * (round > 0 ? (t < 1 - round ? t : 1 - round + round * Math.sin(edge * Math.PI * 0.5)) : t),
+          lerp(r0, r1, t) * Math.sqrt(Math.max(0, 1 - edge ** 2.2)),
+        ]
       })
     const band = g.band ? cloth(g.band, 'leather') : cloth(dark(g.color, 0.5), of)
     const hatBand = () =>
@@ -1263,11 +1665,16 @@ export class Tailor {
         0.74,
         band,
       )
-    const brim = (wide: number, curl: (a: number, t: number) => number, col = main) => {
+    const brim = (
+      wide: number,
+      curl: (a: number, t: number) => number,
+      col = main,
+      reach: (a: number, t: number) => number = (_a, t) => t,
+    ) => {
       const srf: Surface = (u, v, lift, p) => {
         const a = u * TAU
         const t = 1 - v
-        this.skull(0.74, a, hair - 0.01 + t * wide, p)
+        this.skull(0.74, a, hair - 0.01 + reach(a, t) * wide, p)
         p.y += curl(a, t) * s + lift
         seat(p)
         return skin
@@ -1285,7 +1692,16 @@ export class Tailor {
       }
       case 'tricorn': {
         turn(crown(g.tall ?? 0.3, 1.0, 0.9, 0.5), 0.74, main)
-        brim(g.brim ?? 0.26, (a, t) => 0.21 * t ** 1.4 * (0.5 - 0.5 * Math.cos(3 * (a - Math.PI))) ** 1.2 - 0.02 * t)
+        const wide = g.brim ?? 0.34
+        // Three sides folded up against the crown leave three corners, one of them in front.
+        const fold = (a: number) => (0.5 - 0.5 * Math.cos(3 * (a - Math.PI))) ** 0.55 * 1.32
+        const bend = (a: number, t: number) => fold(a) * smoothstep(0.04, 0.4, t)
+        brim(
+          wide,
+          (a, t) => wide * t * (0.82 * Math.sin(bend(a, t)) + 0.1 * (1 - Math.sin(fold(a)))),
+          main,
+          (a, t) => t * Math.max(0.16, Math.cos(bend(a, t))),
+        )
         break
       }
       case 'pointed': {
@@ -1339,8 +1755,13 @@ export class Tailor {
           const front = Math.max(0, -Math.cos(a))
           const y0 = low + front * (g.style === 'helm' ? 0.12 : 0.1)
           const y = lerp(y0, 1.004, Math.sin(v * Math.PI * 0.5))
-          this.skull(Math.min(y, 1.0045), a, hair * 0.7 + puff * 0.4 + lift / s, p)
-          if (v > 0.98) p.y += 0.02 * s
+          const off = hair * 0.7 + puff * 0.4
+          this.skull(Math.min(y, 1.0045), a, off + lift / s, p)
+          // As far above the crown as it is out from the sides, or hair comes through on top.
+          p.y += off * 1.15 * s * smoothstep(0.72, 1, y)
+          const shut = Math.sqrt(Math.max(0, 1 - smoothstep(0.86, 1.002, y) ** 4))
+          p.x = o.x + (p.x - o.x) * shut
+          p.z = lerp(o.z + 0.05 * s, p.z, shut)
           return skin
         }
         shell(mesh, srf, { cols: this.n(34, 12), rows: this.n(12, 6), paint: main, lining, thickness: 0.006, rims: ['bottom'] })
@@ -1381,7 +1802,15 @@ export class Tailor {
         shell(mesh, srf, { cols: this.n(64, 18), rows: 4, paint: metal, lining: metal, thickness: 0.003, rims: ['top', 'bottom'] })
         if (g.gem) {
           const p = ring(base + 0.045 - (g.style === 'circlet' ? 0.035 : 0), Math.PI, off + 0.02, new Vector3())
-          blob(mesh, p, [0.028 * s, 0.04 * s, 0.018 * s], facing(new Vector3(0, 0.1, -1)), paint(g.gem, { roughness: 0.08, glow: 0.5 }), skin, { cols: 8, rows: 6 })
+          blob(
+            mesh,
+            p,
+            [0.028 * s, 0.04 * s, 0.018 * s],
+            facing(new Vector3(0, 0.1, -1)),
+            paint(g.gem, { roughness: 0.08, glow: 0.5 }),
+            skin,
+            { cols: 8, rows: 6 },
+          )
         }
         break
       }
@@ -1394,10 +1823,26 @@ export class Tailor {
           this.skull(Math.min(y, 1.003), a, 0.045 + 0.012 * Math.sin(a * 9) * (1 - v) * (1 - front) + lift / s, p)
           return skin
         }
-        shell(mesh, srf, { cols: this.n(34, 12), rows: this.n(12, 6), paint: main, lining, thickness: 0.004, rims: ['bottom'], trims: g.trim ? [{ edge: 'bottom', width: 0.08, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [] })
+        shell(mesh, srf, {
+          cols: this.n(34, 12),
+          rows: this.n(12, 6),
+          paint: main,
+          lining,
+          thickness: 0.004,
+          rims: ['bottom'],
+          trims: g.trim ? [{ edge: 'bottom', width: 0.08, paint: cloth(g.trim.color, g.trim.of ?? of) }] : [],
+        })
         const knot = this.skull(0.42, 0, 0.05, new Vector3())
         blob(mesh, knot, [0.05 * s, 0.045 * s, 0.035 * s], AXES, main, skin)
-        for (const d of [-1, 1]) this.ribbon(`kerchief-${d}`, knot.clone().add(new Vector3(d * 0.03 * s, -0.01, 0.01)), AXES.z, skin, { length: 0.42 * s, width: 0.13 * s, paint: main, feel: 'silk', avoid: ['torso'], spread: 0.5 })
+        for (const d of [-1, 1])
+          this.ribbon(`kerchief-${d}`, knot.clone().add(new Vector3(d * 0.03 * s, -0.01, 0.01)), AXES.z, skin, {
+            length: 0.42 * s,
+            width: 0.13 * s,
+            paint: main,
+            feel: 'silk',
+            avoid: ['torso'],
+            spread: 0.5,
+          })
         break
       }
     }
@@ -1435,16 +1880,29 @@ export class Tailor {
         const p = top(z)
         return { p, out: new Vector3(sx * 1.5, 0.9, z * 4).normalize(), skin: body.torsoSkin(p.y - 0.03 * k, p.x) }
       })
-      const side2 = (front: boolean) => down(top(front ? zf : zb), front).map(({ p, a }) => ({ p, out: new Vector3(Math.sin(a), 0.05, Math.cos(a)), skin: p.y < body.joints[B.spine].y ? this.hipSkin(p) : body.torsoSkin(p.y, p.x * 0.5) }))
+      const side2 = (front: boolean) =>
+        down(top(front ? zf : zb), front).map(({ p, a }) => ({
+          p,
+          out: new Vector3(Math.sin(a), 0.05, Math.cos(a)),
+          skin: p.y < body.joints[B.spine].y ? this.hipSkin(p) : body.torsoSkin(p.y, p.x * 0.5),
+        }))
       const f = side2(true).reverse()
       return [...f, ...over, ...side2(false)]
     }
-    if (g.style === 'satchel' || g.style === 'quiver' || g.style === 'scroll') strap(mesh, cross(off), { width: 0.026 * k, thick: 0.0045 * k, paint: strapPaint, closed: true, segments: 6 })
+    if (g.style === 'satchel' || g.style === 'quiver' || g.style === 'scroll')
+      strap(mesh, cross(off), { width: 0.026 * k, thick: 0.0045 * k, paint: strapPaint, closed: true, segments: 6 })
     if (g.style === 'satchel') {
       const a = Math.PI / 2 - 0.12
       const p = body.torso(body.joints[B.leftUpperLeg].y + 0.0 * k, a, off + 0.032 * k, new Vector3())
       p.x *= x
-      const at = { p, out: new Vector3(x, 0, 0.1).normalize(), skin: [[B.hips, 0.8], [bone(side, 'UpperLeg'), 0.2]] as Skin }
+      const at = {
+        p,
+        out: new Vector3(x, 0, 0.1).normalize(),
+        skin: [
+          [B.hips, 0.8],
+          [bone(side, 'UpperLeg'), 0.2],
+        ] as Skin,
+      }
       this.pouch({ ...at, p: p.clone().add(new Vector3(0, 0.055 * k, 0)) }, rgb(g.color), 0.088 * k)
     }
     if (g.style === 'backpack' || g.style === 'bedroll') {
@@ -1456,10 +1914,23 @@ export class Tailor {
       if (g.style === 'backpack') {
         const c = back.clone().add(new Vector3(0, -0.02 * k, 0.07 * k))
         blob(mesh, c, [0.125 * k, 0.17 * k, 0.078 * k], AXES, main, skin, { square: 0.6, cols: 18, rows: 12 })
-        blob(mesh, c.clone().add(new Vector3(0, 0.1 * k, 0.006 * k)), [0.132 * k, 0.085 * k, 0.084 * k], AXES, cloth(dark(g.color, 0.75), of), skin, { square: 0.62, cols: 18, rows: 10 })
-        for (const dx of [-0.055, 0.055]) blob(mesh, c.clone().add(new Vector3(dx * k, 0.0, 0.08 * k)), [0.01 * k, 0.09 * k, 0.006 * k], AXES, strapPaint, skin, { square: 0.5 })
+        blob(
+          mesh,
+          c.clone().add(new Vector3(0, 0.1 * k, 0.006 * k)),
+          [0.132 * k, 0.085 * k, 0.084 * k],
+          AXES,
+          cloth(dark(g.color, 0.75), of),
+          skin,
+          { square: 0.62, cols: 18, rows: 10 },
+        )
+        for (const dx of [-0.055, 0.055])
+          blob(mesh, c.clone().add(new Vector3(dx * k, 0.0, 0.08 * k)), [0.01 * k, 0.09 * k, 0.006 * k], AXES, strapPaint, skin, {
+            square: 0.5,
+          })
       }
-      const roll = back.clone().add(new Vector3(0, g.style === 'backpack' ? 0.2 * k : 0.02 * k, g.style === 'backpack' ? 0.06 * k : 0.055 * k))
+      const roll = back
+        .clone()
+        .add(new Vector3(0, g.style === 'backpack' ? 0.2 * k : 0.02 * k, g.style === 'backpack' ? 0.06 * k : 0.055 * k))
       const start = mesh.count
       const first = mesh.index.length
       const rp = cloth(g.style === 'backpack' ? '#8a7a5c' : g.color, 'wool')
@@ -1481,7 +1952,11 @@ export class Tailor {
           const a0 = Math.asin(clamp(want / w, -1, 1))
           const a = t < 0.5 ? Math.PI - a0 : a0
           const p = body.torso(y, a, off, new Vector3())
-          return { p, out: new Vector3(Math.sin(a) * 0.4, Math.sin(t * Math.PI) ** 6, Math.cos(a)).normalize(), skin: body.torsoSkin(Math.min(y, body.torsoTop - 0.06 * k), p.x * 0.5) }
+          return {
+            p,
+            out: new Vector3(Math.sin(a) * 0.4, Math.sin(t * Math.PI) ** 6, Math.cos(a)).normalize(),
+            skin: body.torsoSkin(Math.min(y, body.torsoTop - 0.06 * k), p.x * 0.5),
+          }
         })
         strap(mesh, path, { width: 0.026 * k, thick: 0.006 * k, paint: strapPaint, segments: 6 })
       }
@@ -1502,16 +1977,38 @@ export class Tailor {
       mesh.grid(14, 6, (u, _v, _i, j) => {
         const q = u * TAU
         const t = [0, 0.02, 0.35, 0.7, 1, 1, 0.96][j]
-        return mesh.vertex(c.clone().addScaledVector(f.y, (t - 0.5) * L).addScaledVector(f.x, -Math.cos(q) * prof[j] * k).addScaledVector(f.z, -Math.sin(q) * prof[j] * k), u, t, main, skin)
+        return mesh.vertex(
+          c
+            .clone()
+            .addScaledVector(f.y, (t - 0.5) * L)
+            .addScaledVector(f.x, -Math.cos(q) * prof[j] * k)
+            .addScaledVector(f.z, -Math.sin(q) * prof[j] * k),
+          u,
+          t,
+          main,
+          skin,
+        )
       })
       mesh.outward(start, first)
       mesh.smooth(start, first, 60)
       if (g.style === 'quiver')
         for (let i = 0; i < 6; i++) {
           const q = (i / 6) * TAU
-          const at = c.clone().addScaledVector(f.y, 0.5 * L + 0.045 * k).addScaledVector(f.x, Math.cos(q) * 0.022 * k).addScaledVector(f.z, Math.sin(q) * 0.022 * k)
+          const at = c
+            .clone()
+            .addScaledVector(f.y, 0.5 * L + 0.045 * k)
+            .addScaledVector(f.x, Math.cos(q) * 0.022 * k)
+            .addScaledVector(f.z, Math.sin(q) * 0.022 * k)
           blob(mesh, at, [0.003 * k, 0.06 * k, 0.003 * k], f, paint('#b99a6a'), skin, { cols: 5, rows: 3 })
-          blob(mesh, at.clone().addScaledVector(f.y, 0.035 * k), [0.011 * k, 0.028 * k, 0.0015 * k], f, paint(g.trim?.color ?? '#e8e2d4', { thin: 0.5 }), skin, { cols: 6, rows: 3, square: 0.7 })
+          blob(
+            mesh,
+            at.clone().addScaledVector(f.y, 0.035 * k),
+            [0.011 * k, 0.028 * k, 0.0015 * k],
+            f,
+            paint(g.trim?.color ?? '#e8e2d4', { thin: 0.5 }),
+            skin,
+            { cols: 6, rows: 3, square: 0.7 },
+          )
         }
     }
   }
@@ -1533,43 +2030,119 @@ export class Tailor {
           const path = Array.from({ length: 14 }, (_, i) => {
             const q = (i / 14) * TAU
             const out = new Vector3(0, Math.cos(q), Math.sin(q))
-            return { p: p.clone().add(new Vector3(x * 0.004, -0.055 * s, 0)).addScaledVector(out, 0.05 * s), out, skin: head }
+            return {
+              p: p
+                .clone()
+                .add(new Vector3(x * 0.004, -0.055 * s, 0))
+                .addScaledVector(out, 0.05 * s),
+              out,
+              skin: head,
+            }
           })
           strap(mesh, path, { width: 0.012 * s, thick: 0.012 * s, paint: metal, closed: true, segments: 6 })
         } else {
           const long = (g.earrings === 'feather' ? 0.42 : 0.3) * s
           const points = [p.clone(), p.clone().add(new Vector3(x * 0.004, -long * 0.5, 0)), p.clone().add(new Vector3(x * 0.006, -long, 0))]
-          const sheet = this.sheets.add({ name: `earring-${side}`, cols: 1, rows: 2, closed: false, points, anchor: [head], feel: FEEL.strap, avoid: [] })
+          const sheet = this.sheets.add({
+            name: `earring-${side}`,
+            cols: 1,
+            rows: 2,
+            closed: false,
+            points,
+            anchor: [head],
+            feel: FEEL.strap,
+            avoid: [],
+          })
           const hang = (t: number): Skin => (t < 0.05 ? head : sheetSkin(sheet, 0, t * 2))
           if (g.earrings === 'feather') {
             for (const [t, w, h, c] of [
               [0.2, 0.012, 0.03, metal],
               [0.62, 0.034, 0.15, paint(g.gem ?? '#e9e4d8', { thin: 0.6 })],
             ] as const)
-              blob(mesh, p.clone().add(new Vector3(x * 0.004, -long * t, 0)), [0.006 * s, h * s, w * s * 1.3], AXES, c, hang(t), { cols: 8, rows: 6 })
+              blob(mesh, p.clone().add(new Vector3(x * 0.004, -long * t, 0)), [0.006 * s, h * s, w * s * 1.3], AXES, c, hang(t), {
+                cols: 8,
+                rows: 6,
+              })
           } else {
-            blob(mesh, p.clone().add(new Vector3(x * 0.003, -long * 0.3, 0)), [0.006 * s, 0.1 * s, 0.006 * s], AXES, metal, hang(0.3), { cols: 6, rows: 4 })
-            blob(mesh, p.clone().add(new Vector3(x * 0.004, -long * 0.75, 0)), [0.02 * s, 0.052 * s, 0.02 * s], AXES, gem, hang(0.75), { cols: 8, rows: 6 })
+            blob(mesh, p.clone().add(new Vector3(x * 0.003, -long * 0.3, 0)), [0.006 * s, 0.1 * s, 0.006 * s], AXES, metal, hang(0.3), {
+              cols: 6,
+              rows: 4,
+            })
+            blob(mesh, p.clone().add(new Vector3(x * 0.004, -long * 0.75, 0)), [0.02 * s, 0.052 * s, 0.02 * s], AXES, gem, hang(0.75), {
+              cols: 8,
+              rows: 6,
+            })
           }
         }
       }
     }
     if (g.necklace) {
       const y = body.torsoTop - 0.008 * k
-      const low = g.necklace === 'choker' ? 0 : g.necklace === 'beads' ? 0.085 : 0.075
+      const low = (g.necklace === 'choker' ? 0 : g.necklace === 'beads' ? 0.1 : 0.088) * k
       const off = g.necklace === 'choker' ? 0.003 : this.worn.torso + 0.003
       const n = g.necklace === 'beads' ? 34 : 40
+      const nape = body.torsoTop + 0.004 * k
+      const bare = 0.004 * k
+      const reach = body.torso(nape, Math.PI / 2, bare, new Vector3()).x
+      /** The chain rests around the neck behind and hangs down the chest in front, always on the surface. */
+      const hung = (a: number) => {
+        const p = new Vector3()
+        const front = Math.max(0, -Math.cos(a))
+        // Skin behind and beside the neck, cloth on the chest.
+        const out = lerp(bare, off, smoothstep(0.05, 0.45, front))
+        if (front <= 0) return body.torso(nape, a, out, p)
+        const side = Math.abs(Math.sin(a))
+        const x = reach * side ** 0.6 * (1 + 0.6 * side * front)
+        const yy = nape - low * front ** 1.1
+        // Find the spot on the chest that far to the side.
+        let [lo, hi] = [Math.PI / 2, Math.PI]
+        for (let j = 0; j < 16; j++) {
+          const mid = (lo + hi) / 2
+          if (body.torso(yy, mid, out, p).x > x) lo = mid
+          else hi = mid
+        }
+        p.x *= Math.sign(Math.sin(a)) || 1
+        return p
+      }
       const at = (i: number) => {
         const a = (i / n) * TAU
-        const front = Math.max(0, -Math.cos(a))
-        const yy = y + (g.necklace === 'choker' ? 0.03 * k : 0) - front ** 2.2 * low * k
-        const p = g.necklace === 'choker' ? new Vector3(Math.sin(a) * body.neckRadius(0.2) * 1.06, yy, body.torso(body.torsoTop, 0).z * 0.05 + Math.cos(a) * body.neckRadius(0.2) * 1.1) : body.torso(yy, a, off, new Vector3())
-        return { p, out: new Vector3(Math.sin(a), 0, Math.cos(a)), skin: [[B.upperChest, g.necklace === 'choker' ? 0.3 : 0.9], [B.neck, g.necklace === 'choker' ? 0.7 : 0.1]] as Skin }
+        const p =
+          g.necklace === 'choker'
+            ? new Vector3(
+                Math.sin(a) * body.neckRadius(0.2) * 1.06,
+                y + 0.03 * k,
+                body.torso(body.torsoTop, 0).z * 0.05 + Math.cos(a) * body.neckRadius(0.2) * 1.1,
+              )
+            : hung(a)
+        return {
+          p,
+          out: new Vector3(Math.sin(a), 0, Math.cos(a)),
+          skin: [
+            [B.upperChest, g.necklace === 'choker' ? 0.3 : 0.9],
+            [B.neck, g.necklace === 'choker' ? 0.7 : 0.1],
+          ] as Skin,
+        }
       }
       const path = Array.from({ length: n }, (_, i) => at(i))
-      if (g.necklace === 'beads') for (const q of path) blob(mesh, q.p.clone().addScaledVector(q.out, 0.005 * k), [0.0085 * k, 0.0085 * k, 0.0085 * k], AXES, g.gem ? gem : cloth('#e6dcc6', 'bone'), q.skin, { cols: 6, rows: 4 })
+      if (g.necklace === 'beads')
+        for (const q of path)
+          blob(
+            mesh,
+            q.p.clone().addScaledVector(q.out, 0.005 * k),
+            [0.0085 * k, 0.0085 * k, 0.0085 * k],
+            AXES,
+            g.gem ? gem : cloth('#e6dcc6', 'bone'),
+            q.skin,
+            { cols: 6, rows: 4 },
+          )
       else {
-        strap(mesh, path, { width: (g.necklace === 'choker' ? 0.016 : 0.004) * k, thick: 0.003 * k, paint: metal, closed: true, segments: 5 })
+        strap(mesh, path, {
+          width: (g.necklace === 'choker' ? 0.016 : 0.004) * k,
+          thick: 0.003 * k,
+          paint: metal,
+          closed: true,
+          segments: 5,
+        })
         const front = path[n / 2]
         const f = facing(new Vector3(0, 0, -1))
         blob(mesh, front.p.clone().add(new Vector3(0, -0.012 * k, -0.006 * k)), [0.0115 * k, 0.017 * k, 0.006 * k], f, metal, front.skin)

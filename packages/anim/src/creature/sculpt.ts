@@ -1,6 +1,6 @@
 import { clamp, lerp, Rng, smoothstep, TAU } from '@gf/core'
 import { Vector3 } from 'three'
-import { MeshBuilder, mixRgb, type Paint, paint, type PatternName, type Skin } from '../model/mesh.ts'
+import { MeshBuilder, mixRgb, type Paint, type PatternName, paint, type Skin } from '../model/mesh.ts'
 import { ellipsoid, gradient, limb, type Sdf, smin, surfaceNets } from '../model/sdf.ts'
 import { type Sheet, type SheetFeel, SheetSet } from '../model/sheet.ts'
 
@@ -12,6 +12,8 @@ export class Frame {
   readonly names: string[] = []
   readonly parent: number[] = []
   readonly at: Vector3[] = []
+  /** Other names for bones, for parts that were made for a different skeleton. */
+  readonly alias = new Map<string, string>()
 
   add(name: string, parent: string | null, at: P3 | Vector3): number {
     if (this.names.includes(name)) throw new Error(`Two bones are called "${name}"`)
@@ -31,10 +33,10 @@ export class Frame {
     })
   }
   has(name: string) {
-    return this.names.includes(name)
+    return this.names.includes(this.alias.get(name) ?? name)
   }
   id(name: string): number {
-    const i = this.names.indexOf(name)
+    const i = this.names.indexOf(this.alias.get(name) ?? name)
     if (i < 0) throw new Error(`No bone "${name}" yet. So far: ${this.names.join(', ')}`)
     return i
   }
@@ -95,11 +97,14 @@ export function oval(c: P3 | Vector3, r: P3, skin: Skin, o: LumpOptions & { pitc
   const big = Math.max(r[1], r[2])
   return {
     // Rotation about X that lifts -Z for positive pitch.
-    f: t === 0 ? (x, y, z) => e(x - p.x, y - p.y, z - p.z) : (x, y, z) => {
-      const dy = y - p.y
-      const dz = z - p.z
-      return e(x - p.x, dy * cs + dz * sn, dz * cs - dy * sn)
-    },
+    f:
+      t === 0
+        ? (x, y, z) => e(x - p.x, y - p.y, z - p.z)
+        : (x, y, z) => {
+            const dy = y - p.y
+            const dz = z - p.z
+            return e(x - p.x, dy * cs + dz * sn, dz * cs - dy * sn)
+          },
     lo: new Vector3(p.x - r[0], p.y - (t ? big : r[1]), p.z - (t ? big : r[2])),
     hi: new Vector3(p.x + r[0], p.y + (t ? big : r[1]), p.z + (t ? big : r[2])),
     skin,
@@ -237,7 +242,13 @@ export class Sculptor {
    * A tapering, curving solid through `path`: horns, claws, teeth, spines,
    * tentacles, branches. `radius` runs along its length, 0..1.
    */
-  spike(path: readonly Vector3[], radius: (t: number) => number, p: Paint | ((t: number, around: number) => Paint), skin: Skin | ((t: number) => Skin), o: { sides?: number; flat?: number; facing?: Vector3; smooth?: number; blunt?: boolean } = {}) {
+  spike(
+    path: readonly Vector3[],
+    radius: (t: number) => number,
+    p: Paint | ((t: number, around: number) => Paint),
+    skin: Skin | ((t: number) => Skin),
+    o: { sides?: number; flat?: number; facing?: Vector3; smooth?: number; blunt?: boolean } = {},
+  ) {
     const m = this.mesh
     const sides = Math.max(4, Math.round((o.sides ?? 8) * Math.sqrt(this.detail)))
     const start = m.count
@@ -285,7 +296,25 @@ export class Sculptor {
   }
 
   /** One pointed clump of fur or one feather: a curved blade with a ridge down its middle. */
-  tuft(root: Vector3, dir: Vector3, up: Vector3, length: number, width: number, colors: readonly [Rgb, Rgb], skin: Skin | ((t: number) => Skin), o: { droop?: number; thick?: number; rows?: number; pattern?: PatternName; full?: number; thin?: number; curl?: number; rough?: number } = {}) {
+  tuft(
+    root: Vector3,
+    dir: Vector3,
+    up: Vector3,
+    length: number,
+    width: number,
+    colors: readonly [Rgb, Rgb],
+    skin: Skin | ((t: number) => Skin),
+    o: {
+      droop?: number
+      thick?: number
+      rows?: number
+      pattern?: PatternName
+      full?: number
+      thin?: number
+      curl?: number
+      rough?: number
+    } = {},
+  ) {
     const m = this.mesh
     const rows = o.rows ?? Math.max(3, Math.round(4 * Math.sqrt(this.detail)))
     const side = new Vector3().crossVectors(dir, up).normalize()
@@ -295,7 +324,8 @@ export class Sculptor {
     const thick = o.thick ?? width * 0.3
     const full = o.full ?? 0.35
     const q = new Vector3()
-    const profile = (t: number) => (t < full ? lerp(0.72, 1, Math.sin((t / full) * Math.PI * 0.5)) : Math.cos(((t - full) / (1 - full)) * Math.PI * 0.5) ** 0.85)
+    const profile = (t: number) =>
+      t < full ? lerp(0.72, 1, Math.sin((t / full) * Math.PI * 0.5)) : Math.cos(((t - full) / (1 - full)) * Math.PI * 0.5) ** 0.85
     m.grid(4, rows, (u, t) => {
       const wide = profile(t) * width * 0.5
       const s = u * 2 - 1
@@ -306,7 +336,13 @@ export class Sculptor {
         .addScaledVector(n, (1 - s * s) * thick * profile(t))
       q.y -= (o.droop ?? 0) * length * t * t
       const c = mixRgb(colors[0], colors[1], t)
-      return m.vertex(q, u, t, paint(c, { roughness: o.rough ?? 0.85, pattern: o.pattern ?? 'fur', thin: (o.thin ?? 0.3) * t }), typeof skin === 'function' ? skin(t) : skin)
+      return m.vertex(
+        q,
+        u,
+        t,
+        paint(c, { roughness: o.rough ?? 0.85, pattern: o.pattern ?? 'fur', thin: (o.thin ?? 0.3) * t }),
+        typeof skin === 'function' ? skin(t) : skin,
+      )
     })
     m.smooth(start, first)
     // The underside, so it is solid from every angle.
@@ -325,7 +361,13 @@ export class Sculptor {
           .addScaledVector(n, -(1 - s * s) * thick * 0.35 * profile(t))
         q.y -= (o.droop ?? 0) * length * t * t
         const c = mixRgb(colors[0], colors[1], t * 0.8)
-        return m.vertex(q, u, t, paint([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], { roughness: 0.9, pattern: o.pattern ?? 'fur' }), typeof skin === 'function' ? skin(t) : skin)
+        return m.vertex(
+          q,
+          u,
+          t,
+          paint([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], { roughness: 0.9, pattern: o.pattern ?? 'fur' }),
+          typeof skin === 'function' ? skin(t) : skin,
+        )
       },
       true,
     )
@@ -336,7 +378,26 @@ export class Sculptor {
    * A painted eye that lies on the skin: dark rim, iris, pupil, and a glint.
    * It hangs from its own bone, which squeezes it shut to blink.
    */
-  eye(center: Vector3, face: Vector3, o: { width: number; height: number; tilt?: number; iris: Rgb; rim?: Rgb; white?: Rgb | null; pupil?: 'round' | 'slit' | 'bar' | 'none'; size?: number; glow?: number; glint?: number; lift?: number; angry?: number }, skin: Skin, f: Sdf = this.surface) {
+  eye(
+    center: Vector3,
+    face: Vector3,
+    o: {
+      width: number
+      height: number
+      tilt?: number
+      iris: Rgb
+      rim?: Rgb
+      white?: Rgb | null
+      pupil?: 'round' | 'slit' | 'bar' | 'none'
+      size?: number
+      glow?: number
+      glint?: number
+      lift?: number
+      angry?: number
+    },
+    skin: Skin,
+    f: Sdf = this.surface,
+  ) {
     const n = this.settle(center, 0, f)
     if (face.lengthSq() > 0) n.lerp(face, 0.35).normalize()
     const up = new Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize()
@@ -350,7 +411,19 @@ export class Sculptor {
     const q = new Vector3()
     // Upper lid lower than it is round, and slanting when angry.
     const lid = (x: number, y: number) => (y > 0 ? y * (1 - 0.32 * (o.angry ?? 0) * (0.5 - x * 0.5)) : y * 0.92)
-    const disc = (r0: number, r1: number, color: Rgb, glow: number, h: number, cx = 0, cy = 0, sx = 1, sy = 1, rough = 0.12, almond = true) => {
+    const disc = (
+      r0: number,
+      r1: number,
+      color: Rgb,
+      glow: number,
+      h: number,
+      cx = 0,
+      cy = 0,
+      sx = 1,
+      sy = 1,
+      rough = 0.12,
+      almond = true,
+    ) => {
       const seg = Math.max(12, Math.round(20 * Math.sqrt(this.detail)))
       const start = m.count
       const first = m.index.length
@@ -402,7 +475,18 @@ export class Sculptor {
     const dark: Rgb = [0.006, 0.005, 0.008]
     if (o.pupil !== 'none') {
       const p = o.pupil ?? 'round'
-      disc(0, p === 'round' ? size * 0.5 : size * 0.82, dark, 0, lift * 2.2, 0, 0, p === 'slit' ? 0.2 / ratio : p === 'bar' ? 0.95 / ratio : 1 / ratio, p === 'bar' ? 0.32 : 1, 0.06)
+      disc(
+        0,
+        p === 'round' ? size * 0.5 : size * 0.82,
+        dark,
+        0,
+        lift * 2.2,
+        0,
+        0,
+        p === 'slit' ? 0.2 / ratio : p === 'bar' ? 0.95 / ratio : 1 / ratio,
+        p === 'bar' ? 0.32 : 1,
+        0.06,
+      )
     }
     if ((o.glint ?? 1) > 0) disc(0, 0.24 * (o.glint ?? 1), [1, 1, 1], 1.4, lift * 2.9, -0.24 / ratio, 0.34, 1 / ratio, 1, 0.05, false)
   }
@@ -425,7 +509,13 @@ function skinOf(lumps: readonly Lump[], near: ArrayLike<number>, best: number, s
 }
 
 function paintOf(c: Coat, color: Rgb, p: Vector3): Paint {
-  return paint(color, { roughness: c.roughness ?? 0.85, pattern: c.pattern ?? 'fur', metalness: c.metalness ?? 0, thin: c.thin ?? 0, glow: c.glow?.(p) ?? 0 })
+  return paint(color, {
+    roughness: c.roughness ?? 0.85,
+    pattern: c.pattern ?? 'fur',
+    metalness: c.metalness ?? 0,
+    thin: c.thin ?? 0,
+    glow: c.glow?.(p) ?? 0,
+  })
 }
 
 /** A smooth curve through points. */
@@ -459,4 +549,3 @@ export const narrow =
 
 /** Mirror a shape across the middle, blending where the halves meet. */
 export const both = (f: Sdf, k = 0): Sdf => (k > 0 ? (x, y, z) => smin(f(x, y, z), f(-x, y, z), k) : (x, y, z) => f(Math.abs(x), y, z))
-

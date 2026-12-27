@@ -23,7 +23,17 @@ const LOW: PoseDef = {
   legR: { at: [0.13, 0, -0.17], foot: [30, 14, 0], knee: [0.25, 0, 1] },
   legL: { at: [0.11, 0, 0.17], foot: [0, 8, 0], knee: [0.3, 0, 1] },
 }
-defineClip({ name: 'crouch', length: 3, loop: true, cycle: (t) => ({ ...LOW, hips: [0.008 * wave(t), -0.33 + 0.006 * wave(t, 0.1), -0.06], spine: [20 - 1.5 * wave(t), 6, 0], head: [6 + wave(t, -0.1), 4 * wave(t), 0] }) })
+defineClip({
+  name: 'crouch',
+  length: 3,
+  loop: true,
+  cycle: (t) => ({
+    ...LOW,
+    hips: [0.008 * wave(t), -0.33 + 0.006 * wave(t, 0.1), -0.06],
+    spine: [20 - 1.5 * wave(t), 6, 0],
+    head: [6 + wave(t, -0.1), 4 * wave(t), 0],
+  }),
+})
 defineClip({
   name: 'crouch-walk',
   length: 1.1,
@@ -50,14 +60,28 @@ defineClip({
   name: 'slide',
   length: 0.7,
   loop: true,
-  cycle: (t) => ({ ...SLIDE, hips: [0.02, -0.6 + 0.008 * wave(t * 3), -0.02], turn: [-26 + wave(t), -24, -10 + 1.5 * wave(t, 0.2)], armL: { ...SLIDE.armL, fore: [0.35, 0.4 + 0.08 * wave(t), 0.85] } }),
+  cycle: (t) => ({
+    ...SLIDE,
+    hips: [0.02, -0.6 + 0.008 * wave(t * 3), -0.02],
+    turn: [-26 + wave(t), -24, -10 + 1.5 * wave(t, 0.2)],
+    armL: { ...SLIDE.armL, fore: [0.35, 0.4 + 0.08 * wave(t), 0.85] },
+  }),
 })
 defineClip({
   name: 'slide-start',
   length: 0.26,
   lead: 0.03,
   keys: [
-    [0, { hips: [0, -0.2, 0.05], turn: [8, 10, 0], legR: { at: [0.1, 0, -0.35], foot: [45, 0, 0] }, legL: { at: [0.1, 0.12, 0.35], foot: [-10, 0, 0] } }, 'quadOut'],
+    [
+      0,
+      {
+        hips: [0, -0.2, 0.05],
+        turn: [8, 10, 0],
+        legR: { at: [0.1, 0, -0.35], foot: [45, 0, 0] },
+        legL: { at: [0.1, 0.12, 0.35], foot: [-10, 0, 0] },
+      },
+      'quadOut',
+    ],
     [0.26, SLIDE],
   ],
 })
@@ -71,12 +95,78 @@ defineClip({
   lead: 0.01,
   plant: 0,
   keys: [
-    [0, { hips: [0, -0.24, 0.1], turn: [38, 0, 0], spine: [22, 0, 0], head: [48, 0, 0], arms: { upper: [0.3, -0.7, 0.9], fore: [0, -0.7, 0.8], hand: 'open' }, legR: { at: [0.1, 0, -0.32], foot: [50, 0, 0] }, legL: { at: [0.1, 0, 0.14], foot: [16, 0, 0] } }, 'linear'],
-    [0.1, { hips: [0, -0.52, 0.12], turn: [118, 0, 0], spine: [44, 0, 0], head: [168, 0, 0], arms: { upper: [0.35, -0.1, 1], fore: [-0.15, -0.6, 0.7], hand: 'open' }, legs: { thigh: [0.1, -0.5, 1], shin: [0.04, -1, -0.5], foot: [40, 0, 0] } }, 'linear'],
-    [0.22, { hips: [0, -0.62, 0.02], turn: [215, 0, 0], spine: [52, 0, 0], head: [262, 0, 0], legs: { thigh: [0.12, 0.3, 1], shin: [0.04, -1, -0.5], foot: [40, 0, 0] } }, 'linear'],
-    [0.34, { hips: [0, -0.62, -0.06], turn: [305, 0, 0], spine: [46, 0, 0], head: [346, 0, 0], legs: { thigh: [0.12, 0.35, 1], shin: [0.05, -1, -0.6], foot: [30, 0, 0] } }, 'linear'],
-    [0.45, { hips: [0, -0.4, -0.02], turn: [388, 0, 0], spine: [26, 0, 0], head: [374, 0, 0], arms: { upper: [0.6, -0.6, 0.3], fore: [0.3, -0.3, 0.9], hand: 'open' }, legR: { at: [0.11, 0, -0.22], foot: [44, 0, 0] }, legL: { at: [0.11, 0, 0.12], foot: [4, 0, 0] } }, 'quadOut'],
-    [0.62, { hips: [0, -0.08, 0], turn: [370, 0, 0], spine: [6, 0, 0], head: [362, 0, 0], arms: { upper: [0.3, -0.95, 0], fore: [0.1, -0.6, 0.7], hand: 'relaxed' }, legR: { at: [0.1, 0, -0.1], foot: [8, 8, 0] }, legL: { at: [0.1, 0, 0.1], foot: [0, 8, 0] } }],
+    [
+      0,
+      {
+        hips: [0, -0.24, 0.1],
+        turn: [38, 0, 0],
+        spine: [22, 0, 0],
+        head: [48, 0, 0],
+        arms: { upper: [0.3, -0.7, 0.9], fore: [0, -0.7, 0.8], hand: 'open' },
+        legR: { at: [0.1, 0, -0.32], foot: [50, 0, 0] },
+        legL: { at: [0.1, 0, 0.14], foot: [16, 0, 0] },
+      },
+      'linear',
+    ],
+    [
+      0.1,
+      {
+        hips: [0, -0.52, 0.12],
+        turn: [118, 0, 0],
+        spine: [44, 0, 0],
+        head: [168, 0, 0],
+        arms: { upper: [0.35, -0.1, 1], fore: [-0.15, -0.6, 0.7], hand: 'open' },
+        legs: { thigh: [0.1, -0.5, 1], shin: [0.04, -1, -0.5], foot: [40, 0, 0] },
+      },
+      'linear',
+    ],
+    [
+      0.22,
+      {
+        hips: [0, -0.62, 0.02],
+        turn: [215, 0, 0],
+        spine: [52, 0, 0],
+        head: [262, 0, 0],
+        legs: { thigh: [0.12, 0.3, 1], shin: [0.04, -1, -0.5], foot: [40, 0, 0] },
+      },
+      'linear',
+    ],
+    [
+      0.34,
+      {
+        hips: [0, -0.62, -0.06],
+        turn: [305, 0, 0],
+        spine: [46, 0, 0],
+        head: [346, 0, 0],
+        legs: { thigh: [0.12, 0.35, 1], shin: [0.05, -1, -0.6], foot: [30, 0, 0] },
+      },
+      'linear',
+    ],
+    [
+      0.45,
+      {
+        hips: [0, -0.4, -0.02],
+        turn: [388, 0, 0],
+        spine: [26, 0, 0],
+        head: [374, 0, 0],
+        arms: { upper: [0.6, -0.6, 0.3], fore: [0.3, -0.3, 0.9], hand: 'open' },
+        legR: { at: [0.11, 0, -0.22], foot: [44, 0, 0] },
+        legL: { at: [0.11, 0, 0.12], foot: [4, 0, 0] },
+      },
+      'quadOut',
+    ],
+    [
+      0.62,
+      {
+        hips: [0, -0.08, 0],
+        turn: [370, 0, 0],
+        spine: [6, 0, 0],
+        head: [362, 0, 0],
+        arms: { upper: [0.3, -0.95, 0], fore: [0.1, -0.6, 0.7], hand: 'relaxed' },
+        legR: { at: [0.1, 0, -0.1], foot: [8, 8, 0] },
+        legL: { at: [0.1, 0, 0.1], foot: [0, 8, 0] },
+      },
+    ],
   ],
 })
 
@@ -88,9 +178,42 @@ defineClip({
   plant: 0,
   keys: [
     [0, { hips: [0, -0.14, -0.05], turn: [16, 0, 0], spine: [12, 0, 0], legs: { at: [0.11, 0, 0.05], foot: [14, 0, 0] } }, 'quadOut'],
-    [0.1, { hips: [0, -0.05, -0.12], turn: [-8, -14, 0], spine: [26, 8, 0], head: [4, 0, 0], arms: { upper: [0.7, -0.45, 0.55], fore: [0.3, 0.05, 1], hand: 'open' }, legR: { at: [0.12, 0.12, 0.02], foot: [30, 6, 0] }, legL: { at: [0.12, 0.14, 0.4], foot: [22, 0, 0] } }, 'sineInOut'],
-    [0.26, { hips: [0, -0.24, 0.02], turn: [22, -22, 0], spine: [12, 12, 0], legR: { at: [0.14, 0, -0.32], foot: [26, 24, 0] }, legL: { at: [0.12, 0, 0.24], foot: [0, 6, 0] }, armR: { upper: [0.55, -0.8, -0.35], fore: [0.3, -0.6, 0.6], hand: 'relaxed' }, armL: { upper: [0.5, -0.6, 0.5], fore: [0, 0.05, 1], hand: 'open' } }, 'quadOut'],
-    [0.45, { hips: [0, -0.1, 0], turn: [6, -20, 0], spine: [6, 10, 0], legR: { at: [0.11, 0, -0.2], foot: [6, 20, 0] }, legL: { at: [0.09, 0, 0.16], foot: [0, 6, 0] } }],
+    [
+      0.1,
+      {
+        hips: [0, -0.05, -0.12],
+        turn: [-8, -14, 0],
+        spine: [26, 8, 0],
+        head: [4, 0, 0],
+        arms: { upper: [0.7, -0.45, 0.55], fore: [0.3, 0.05, 1], hand: 'open' },
+        legR: { at: [0.12, 0.12, 0.02], foot: [30, 6, 0] },
+        legL: { at: [0.12, 0.14, 0.4], foot: [22, 0, 0] },
+      },
+      'sineInOut',
+    ],
+    [
+      0.26,
+      {
+        hips: [0, -0.24, 0.02],
+        turn: [22, -22, 0],
+        spine: [12, 12, 0],
+        legR: { at: [0.14, 0, -0.32], foot: [26, 24, 0] },
+        legL: { at: [0.12, 0, 0.24], foot: [0, 6, 0] },
+        armR: { upper: [0.55, -0.8, -0.35], fore: [0.3, -0.6, 0.6], hand: 'relaxed' },
+        armL: { upper: [0.5, -0.6, 0.5], fore: [0, 0.05, 1], hand: 'open' },
+      },
+      'quadOut',
+    ],
+    [
+      0.45,
+      {
+        hips: [0, -0.1, 0],
+        turn: [6, -20, 0],
+        spine: [6, 10, 0],
+        legR: { at: [0.11, 0, -0.2], foot: [6, 20, 0] },
+        legL: { at: [0.09, 0, 0.16], foot: [0, 6, 0] },
+      },
+    ],
   ],
 })
 
@@ -102,9 +225,45 @@ defineClip({
   plant: 0,
   keys: [
     [0, { hips: [0.05, -0.16, 0], turn: [12, 6, 6], legs: { at: [0.12, 0, 0], foot: [10, 0, 0] } }, 'quadOut'],
-    [0.09, { hips: [-0.06, -0.13, 0], turn: [14, 26, -20], spine: [8, -14, 8], head: [4, 4, -4], armR: { upper: [0.75, 0, 0.35], fore: [0.45, 0.35, 0.85], hand: 'open' }, armL: { upper: [0.5, -0.9, -0.3], fore: [0.3, -0.6, 0.5], hand: 'open' }, legR: { at: [0.42, 0.04, -0.04], foot: [36, 20, 0], knee: [0.2, 0, 1] }, legL: { at: [0.22, 0.12, 0.1], foot: [14, 10, 0], knee: [0.5, 0, 1] } }, 'sineInOut'],
-    [0.23, { hips: [0.02, -0.27, 0], turn: [16, 12, 10], spine: [10, -6, -8], head: [4, 0, 2], legL: { at: [0.32, 0, 0.06], foot: [0, 16, 0], knee: [0.5, 0, 1] }, legR: { at: [0.1, 0, -0.08], foot: [24, 14, 0] }, armR: { upper: [0.6, -0.7, 0.3], fore: [0.1, -0.2, 1], hand: 'relaxed' }, armL: { upper: [0.75, -0.55, 0], fore: [0.5, 0, 0.7], hand: 'open' } }, 'quadOut'],
-    [0.42, { hips: [0, -0.1, 0], turn: [6, 0, 0], spine: [6, 0, 0], head: [0, 0, 0], legs: { at: [0.11, 0, 0], foot: [0, 8, 0] }, arms: { upper: [0.4, -0.95, 0.1], fore: [0.1, -0.5, 0.8], hand: 'relaxed' } }],
+    [
+      0.09,
+      {
+        hips: [-0.06, -0.13, 0],
+        turn: [14, 26, -20],
+        spine: [8, -14, 8],
+        head: [4, 4, -4],
+        armR: { upper: [0.75, 0, 0.35], fore: [0.45, 0.35, 0.85], hand: 'open' },
+        armL: { upper: [0.5, -0.9, -0.3], fore: [0.3, -0.6, 0.5], hand: 'open' },
+        legR: { at: [0.42, 0.04, -0.04], foot: [36, 20, 0], knee: [0.2, 0, 1] },
+        legL: { at: [0.22, 0.12, 0.1], foot: [14, 10, 0], knee: [0.5, 0, 1] },
+      },
+      'sineInOut',
+    ],
+    [
+      0.23,
+      {
+        hips: [0.02, -0.27, 0],
+        turn: [16, 12, 10],
+        spine: [10, -6, -8],
+        head: [4, 0, 2],
+        legL: { at: [0.32, 0, 0.06], foot: [0, 16, 0], knee: [0.5, 0, 1] },
+        legR: { at: [0.1, 0, -0.08], foot: [24, 14, 0] },
+        armR: { upper: [0.6, -0.7, 0.3], fore: [0.1, -0.2, 1], hand: 'relaxed' },
+        armL: { upper: [0.75, -0.55, 0], fore: [0.5, 0, 0.7], hand: 'open' },
+      },
+      'quadOut',
+    ],
+    [
+      0.42,
+      {
+        hips: [0, -0.1, 0],
+        turn: [6, 0, 0],
+        spine: [6, 0, 0],
+        head: [0, 0, 0],
+        legs: { at: [0.11, 0, 0], foot: [0, 8, 0] },
+        arms: { upper: [0.4, -0.95, 0.1], fore: [0.1, -0.5, 0.8], hand: 'relaxed' },
+      },
+    ],
   ],
 })
 
@@ -115,8 +274,32 @@ defineClip({
   lead: 0.015,
   plant: 0,
   keys: [
-    [0, { hips: [0, -0.2, 0.02], turn: [34, -16, 0], spine: [16, 10, 0], head: [6, 0, 0], legR: { at: [0.1, 0, -0.5], foot: [58, 0, 0] }, legL: { at: [0.1, 0.16, 0.16], foot: [30, 0, 0] } }, 'quadOut'],
-    [0.08, { hips: [0, -0.2, 0.06], turn: [58, -10, 0], spine: [4, 6, 0], head: [2, 0, 0], armR: { upper: [0.4, -0.75, -0.8], fore: [0.25, -0.7, -0.75], wrist: [-10, 0, 0], hand: 'open' }, armL: { upper: [0.4, -0.75, -0.8], fore: [0.25, -0.7, -0.75], wrist: [-10, 0, 0], hand: 'open' }, legR: { thigh: [0.05, -1, -0.12], shin: [0.02, -1, -0.12], foot: [62, 0, 0] }, legL: { thigh: [0.06, -0.8, 0.8], shin: [0.02, -1, -0.65], foot: [45, 0, 0] } }, 'sineInOut'],
+    [
+      0,
+      {
+        hips: [0, -0.2, 0.02],
+        turn: [34, -16, 0],
+        spine: [16, 10, 0],
+        head: [6, 0, 0],
+        legR: { at: [0.1, 0, -0.5], foot: [58, 0, 0] },
+        legL: { at: [0.1, 0.16, 0.16], foot: [30, 0, 0] },
+      },
+      'quadOut',
+    ],
+    [
+      0.08,
+      {
+        hips: [0, -0.2, 0.06],
+        turn: [58, -10, 0],
+        spine: [4, 6, 0],
+        head: [2, 0, 0],
+        armR: { upper: [0.4, -0.75, -0.8], fore: [0.25, -0.7, -0.75], wrist: [-10, 0, 0], hand: 'open' },
+        armL: { upper: [0.4, -0.75, -0.8], fore: [0.25, -0.7, -0.75], wrist: [-10, 0, 0], hand: 'open' },
+        legR: { thigh: [0.05, -1, -0.12], shin: [0.02, -1, -0.12], foot: [62, 0, 0] },
+        legL: { thigh: [0.06, -0.8, 0.8], shin: [0.02, -1, -0.65], foot: [45, 0, 0] },
+      },
+      'sineInOut',
+    ],
     [0.36, { turn: [52, -6, 0], hips: [0, -0.16, 0.04] }],
   ],
 })
@@ -129,8 +312,31 @@ defineClip({
   lead: 0.03,
   plant: 0.5,
   keys: [
-    [0, { hips: [0, -0.1, 0.02], turn: [14, 0, 0], spine: [10, 0, 0], legR: { at: [0.08, 0, -0.1], foot: [16, 0, 0] }, legL: { at: [0.08, 0, 0.04], foot: [0, 0, 0] } }, 'quadOut'],
-    [0.14, { hips: [0, -0.13, 0.08], turn: [26, 12, 0], spine: [12, -16, 0], head: [2, 0, 0], legR: { at: [0.08, 0, -0.52], foot: [56, 0, 0] }, legL: { at: [0.07, 0.24, 0.2], foot: [24, 0, 0] }, armR: { upper: [0.25, -0.6, 0.8], fore: [-0.1, 0.3, 1], hand: 'fist' }, armL: { upper: [0.35, -0.6, -0.85], fore: [0.2, -0.9, 0.2], hand: 'fist' } }, 'sineInOut'],
+    [
+      0,
+      {
+        hips: [0, -0.1, 0.02],
+        turn: [14, 0, 0],
+        spine: [10, 0, 0],
+        legR: { at: [0.08, 0, -0.1], foot: [16, 0, 0] },
+        legL: { at: [0.08, 0, 0.04], foot: [0, 0, 0] },
+      },
+      'quadOut',
+    ],
+    [
+      0.14,
+      {
+        hips: [0, -0.13, 0.08],
+        turn: [26, 12, 0],
+        spine: [12, -16, 0],
+        head: [2, 0, 0],
+        legR: { at: [0.08, 0, -0.52], foot: [56, 0, 0] },
+        legL: { at: [0.07, 0.24, 0.2], foot: [24, 0, 0] },
+        armR: { upper: [0.25, -0.6, 0.8], fore: [-0.1, 0.3, 1], hand: 'fist' },
+        armL: { upper: [0.35, -0.6, -0.85], fore: [0.2, -0.9, 0.2], hand: 'fist' },
+      },
+      'sineInOut',
+    ],
     [0.3, gaitPose(5.6, 0.48)],
   ],
 })
@@ -141,9 +347,44 @@ defineClip({
   lead: 0.03,
   keys: [
     [0, gaitPose(5.6, 0.95), 'quadOut'],
-    [0.11, { hips: [0, -0.2, -0.16], turn: [-14, -22, 0], spine: [16, 14, 0], head: [6, 0, 0], legR: { at: [0.1, 0, 0.42], foot: [-14, 12, 0] }, legL: { at: [0.13, 0, -0.14], foot: [26, 24, 0] }, armR: { upper: [0.65, -0.65, -0.2], fore: [0.4, -0.2, 0.8], hand: 'open' }, armL: { upper: [0.75, -0.3, 0.4], fore: [0.4, 0.1, 0.9], hand: 'open' } }, 'cubicOut'],
-    [0.34, { hips: [0, -0.08, 0.04], turn: [6, -8, 0], spine: [6, 6, 0], legR: { at: [0.09, 0, 0.12], foot: [0, 8, 0] }, legL: { at: [0.1, 0, -0.06], foot: [6, 10, 0] }, arms: { upper: [0.35, -0.95, 0.1], fore: [0.15, -0.8, 0.55], hand: 'relaxed' } }, 'cubicInOut'],
-    [0.62, { hips: [0, -0.014, 0], turn: [0, 0, 0], spine: [2, 0, 0], head: [0, 0, 0], arms: { upper: [0.26, -1, -0.05], fore: [0.1, -1, 0.26], hand: 'relaxed' }, legR: { at: [0.085, 0, 0.02], foot: [0, 7, 0] }, legL: { at: [0.09, 0, -0.02], foot: [0, 9, 0] } }],
+    [
+      0.11,
+      {
+        hips: [0, -0.2, -0.16],
+        turn: [-14, -22, 0],
+        spine: [16, 14, 0],
+        head: [6, 0, 0],
+        legR: { at: [0.1, 0, 0.42], foot: [-14, 12, 0] },
+        legL: { at: [0.13, 0, -0.14], foot: [26, 24, 0] },
+        armR: { upper: [0.65, -0.65, -0.2], fore: [0.4, -0.2, 0.8], hand: 'open' },
+        armL: { upper: [0.75, -0.3, 0.4], fore: [0.4, 0.1, 0.9], hand: 'open' },
+      },
+      'cubicOut',
+    ],
+    [
+      0.34,
+      {
+        hips: [0, -0.08, 0.04],
+        turn: [6, -8, 0],
+        spine: [6, 6, 0],
+        legR: { at: [0.09, 0, 0.12], foot: [0, 8, 0] },
+        legL: { at: [0.1, 0, -0.06], foot: [6, 10, 0] },
+        arms: { upper: [0.35, -0.95, 0.1], fore: [0.15, -0.8, 0.55], hand: 'relaxed' },
+      },
+      'cubicInOut',
+    ],
+    [
+      0.62,
+      {
+        hips: [0, -0.014, 0],
+        turn: [0, 0, 0],
+        spine: [2, 0, 0],
+        head: [0, 0, 0],
+        arms: { upper: [0.26, -1, -0.05], fore: [0.1, -1, 0.26], hand: 'relaxed' },
+        legR: { at: [0.085, 0, 0.02], foot: [0, 7, 0] },
+        legL: { at: [0.09, 0, -0.02], foot: [0, 9, 0] },
+      },
+    ],
   ],
 })
 /** Plant and pivot half a turn to the left at a run. */
@@ -158,8 +399,29 @@ defineClip({
     [0.42, 0, 0, 0, 180],
   ],
   keys: [
-    [0, { hips: [0, -0.2, -0.1], turn: [-10, 26, -6], spine: [14, 12, 4], legR: { at: [0.12, 0, 0.32], foot: [0, -20, 0] }, legL: { at: [0.12, 0.06, -0.08], foot: [20, 20, 0] }, arms: { upper: [0.7, -0.5, 0.2], fore: [0.4, -0.1, 0.9], hand: 'open' } }, 'quadOut'],
-    [0.2, { hips: [0, -0.24, 0], turn: [12, 10, -8], spine: [12, 16, 4], legR: { at: [0.16, 0, -0.18], foot: [34, 10, 0] }, legL: { at: [0.12, 0, 0.1], foot: [0, 10, 0] } }, 'sineInOut'],
+    [
+      0,
+      {
+        hips: [0, -0.2, -0.1],
+        turn: [-10, 26, -6],
+        spine: [14, 12, 4],
+        legR: { at: [0.12, 0, 0.32], foot: [0, -20, 0] },
+        legL: { at: [0.12, 0.06, -0.08], foot: [20, 20, 0] },
+        arms: { upper: [0.7, -0.5, 0.2], fore: [0.4, -0.1, 0.9], hand: 'open' },
+      },
+      'quadOut',
+    ],
+    [
+      0.2,
+      {
+        hips: [0, -0.24, 0],
+        turn: [12, 10, -8],
+        spine: [12, 16, 4],
+        legR: { at: [0.16, 0, -0.18], foot: [34, 10, 0] },
+        legL: { at: [0.12, 0, 0.1], foot: [0, 10, 0] },
+      },
+      'sineInOut',
+    ],
     [0.42, gaitPose(5.6, 0.45)],
   ],
 })
@@ -208,10 +470,56 @@ defineClip({
   lead: 0.03,
   plant: 0,
   keys: [
-    [0, { hips: [0, -0.05, -0.05], turn: [4, 0, 0], head: [-26, 0, 0], arms: { reach: [0.2, 1.72, 0.34], elbow: [1, -0.6, 0], wrist: [-40, 0, 0], hand: 'flat' }, legR: { at: [0.13, 0.36, 0.2], foot: [20, 14, 0], knee: [0.7, 0, 1] }, legL: { at: [0.12, 0.02, 0.12], foot: [34, 6, 0] } }, 'cubicOut'],
-    [0.2, { hips: [0, 0.02, 0.04], turn: [28, -10, 0], spine: [18, 0, 0], head: [6, 0, 0], arms: { reach: [0.24, 0.86, 0.34], elbow: [0.8, 0.2, -0.8], wrist: [-70, 0, 0], hand: 'flat' }, legR: { thigh: [0.4, -0.3, 1], shin: [0.1, -1, -0.45], foot: [20, 0, 0] }, legL: { thigh: [0.06, -1, 0], shin: [0.02, -1, -0.3], foot: [50, 0, 0] } }, 'sineInOut'],
-    [0.38, { hips: [0, -0.28, 0.08], turn: [34, -6, 0], spine: [18, 0, 0], head: [2, 0, 0], arms: { reach: [0.26, 0.6, 0.28], elbow: [0.9, 0.2, -0.6], wrist: [-50, 0, 0], hand: 'flat' }, legR: { at: [0.12, 0, 0.22], foot: [0, 8, 0] }, legL: { at: [0.1, 0.12, -0.3], foot: [52, 0, 0] } }, 'sineInOut'],
-    [0.6, { hips: [0, -0.03, 0], turn: [6, 0, 0], spine: [4, 0, 0], head: [0, 0, 0], arms: { upper: [0.3, -0.98, 0], fore: [0.12, -0.9, 0.4], wrist: [6, 0, 10], hand: 'relaxed' }, legR: { at: [0.09, 0, 0.08], foot: [0, 7, 0] }, legL: { at: [0.09, 0, -0.06], foot: [8, 7, 0] } }],
+    [
+      0,
+      {
+        hips: [0, -0.05, -0.05],
+        turn: [4, 0, 0],
+        head: [-26, 0, 0],
+        arms: { reach: [0.2, 1.72, 0.34], elbow: [1, -0.6, 0], wrist: [-40, 0, 0], hand: 'flat' },
+        legR: { at: [0.13, 0.36, 0.2], foot: [20, 14, 0], knee: [0.7, 0, 1] },
+        legL: { at: [0.12, 0.02, 0.12], foot: [34, 6, 0] },
+      },
+      'cubicOut',
+    ],
+    [
+      0.2,
+      {
+        hips: [0, 0.02, 0.04],
+        turn: [28, -10, 0],
+        spine: [18, 0, 0],
+        head: [6, 0, 0],
+        arms: { reach: [0.24, 0.86, 0.34], elbow: [0.8, 0.2, -0.8], wrist: [-70, 0, 0], hand: 'flat' },
+        legR: { thigh: [0.4, -0.3, 1], shin: [0.1, -1, -0.45], foot: [20, 0, 0] },
+        legL: { thigh: [0.06, -1, 0], shin: [0.02, -1, -0.3], foot: [50, 0, 0] },
+      },
+      'sineInOut',
+    ],
+    [
+      0.38,
+      {
+        hips: [0, -0.28, 0.08],
+        turn: [34, -6, 0],
+        spine: [18, 0, 0],
+        head: [2, 0, 0],
+        arms: { reach: [0.26, 0.6, 0.28], elbow: [0.9, 0.2, -0.6], wrist: [-50, 0, 0], hand: 'flat' },
+        legR: { at: [0.12, 0, 0.22], foot: [0, 8, 0] },
+        legL: { at: [0.1, 0.12, -0.3], foot: [52, 0, 0] },
+      },
+      'sineInOut',
+    ],
+    [
+      0.6,
+      {
+        hips: [0, -0.03, 0],
+        turn: [6, 0, 0],
+        spine: [4, 0, 0],
+        head: [0, 0, 0],
+        arms: { upper: [0.3, -0.98, 0], fore: [0.12, -0.9, 0.4], wrist: [6, 0, 10], hand: 'relaxed' },
+        legR: { at: [0.09, 0, 0.08], foot: [0, 7, 0] },
+        legL: { at: [0.09, 0, -0.06], foot: [8, 7, 0] },
+      },
+    ],
   ],
 })
 
@@ -226,7 +534,10 @@ defineClip({
   ],
   cycle: (t) => {
     const g = gaitPose(7.5, t, 0, { arms: 0.75 })
-    const shift = (l: PoseDef['legR'], side: number): PoseDef['legR'] => ({ ...l, at: [(l?.at?.[0] ?? 0) + side * 0.16, l?.at?.[1] ?? 0, l?.at?.[2] ?? 0] as V3 })
+    const shift = (l: PoseDef['legR'], side: number): PoseDef['legR'] => ({
+      ...l,
+      at: [(l?.at?.[0] ?? 0) + side * 0.16, l?.at?.[1] ?? 0, l?.at?.[2] ?? 0] as V3,
+    })
     return {
       ...g,
       turn: [(g.turn as V3)[0] * 0.7, (g.turn as V3)[1], -24],
@@ -257,8 +568,17 @@ defineClip({
       turn: [66 - 12 * pull, 0, 0],
       spine: [-14 - 12 * pull, 0, 0],
       head: [10 - 18 * pull, 0, 0],
-      arms: { upper: [0.25 + 0.75 * pull, 0.95 * a - 0.35 * (1 - a), 0.45 + 0.1 * a], fore: [0.02 + 0.5 * pull - 0.45 * (1 - a) * (1 - pull), 1 * a - 0.1 * (1 - a), 0.5 + 0.5 * (1 - a)], wrist: [10 * pull, 0, 20], hand: 'flat' },
-      legs: { thigh: [0.08 + 0.4 * fold + 0.22 * kick, -1, 0.05 + 0.75 * fold], shin: [0.03 + 0.25 * kick - 0.05 * fold, -1, -0.1 - 0.95 * fold], foot: [60 - 60 * fold, 20 * fold, 0] },
+      arms: {
+        upper: [0.25 + 0.75 * pull, 0.95 * a - 0.35 * (1 - a), 0.45 + 0.1 * a],
+        fore: [0.02 + 0.5 * pull - 0.45 * (1 - a) * (1 - pull), 1 * a - 0.1 * (1 - a), 0.5 + 0.5 * (1 - a)],
+        wrist: [10 * pull, 0, 20],
+        hand: 'flat',
+      },
+      legs: {
+        thigh: [0.08 + 0.4 * fold + 0.22 * kick, -1, 0.05 + 0.75 * fold],
+        shin: [0.03 + 0.25 * kick - 0.05 * fold, -1, -0.1 - 0.95 * fold],
+        foot: [60 - 60 * fold, 20 * fold, 0],
+      },
     }
   },
 })

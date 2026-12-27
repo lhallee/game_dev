@@ -15,7 +15,9 @@ export function findLook(id: string): LookDef {
   if (def) return def
   if (!warned.has(id)) {
     warned.add(id)
-    console.warn(`Nobody looks like "${id}", so a stand-in plays the part. Make one with defineCharacter({ id: '${id}', ... }) or defineCreature, or use one of: ${[...looks.keys()].sort().join(', ')}`)
+    console.warn(
+      `Nobody looks like "${id}", so a stand-in plays the part. Make one with defineCharacter({ id: '${id}', ... }) or defineCreature, or use one of: ${[...looks.keys()].sort().join(', ')}`,
+    )
   }
   return looks.get('traveler') as LookDef
 }

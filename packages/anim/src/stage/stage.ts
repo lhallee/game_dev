@@ -4,12 +4,12 @@ import { type RenderService, windAtCpu } from '@gf/render'
 import type { Object3D } from 'three'
 import { Vector3 } from 'three'
 import { holdOf, holds } from '../clip/swing.ts'
-import { isCreature, type LookDef, lookId, looks } from '../looks.ts'
 import { fillOrder } from '../look/person.ts'
+import { isCreature, type LookDef, lookId, looks } from '../looks.ts'
 import { type CastLike, castCue, type WardLike } from '../play/casting.ts'
 import { type MoveState, moveState } from '../play/locomotion.ts'
 import type { Ending, Performer, Surroundings } from '../play/performer.ts'
-import { type Arms, Armory } from './armory.ts'
+import { Armory, type Arms } from './armory.ts'
 import { Look, type LookData } from './look.ts'
 import { buildAll, findLook, isBuilt, perform } from './make.ts'
 
@@ -491,7 +491,8 @@ export class Stage {
     b.gazeFor = 0.4
     const who = world.first(Player, Transform)
     if (who === undefined || who === b.entity || !this.head(who, b.gaze)) return
-    if (b.gaze.distanceTo(p.position) < nerves.notice + p.height && this.before(p, b.gaze, 0.25)) b.gazing = 1.6 + 2.6 * hash01(b.entity, this.frame, 3)
+    if (b.gaze.distanceTo(p.position) < nerves.notice + p.height && this.before(p, b.gaze, 0.25))
+      b.gazing = 1.6 + 2.6 * hash01(b.entity, this.frame, 3)
   }
   private before(p: Performer, at: Vector3, limit: number) {
     v.subVectors(at, p.position).setY(0).normalize()

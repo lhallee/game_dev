@@ -52,6 +52,7 @@ export interface Plan {
   spine: readonly number[]
   neck: readonly number[]
   head: number
+  /** -1 for mouths made of `petals`. */
   jaw: number
   /** Degrees the mouth can open. */
   gape: number
@@ -69,4 +70,14 @@ export interface Plan {
   /** For serpents: how many bones are raised off the ground, and whether the rest is under it. */
   raised?: number
   buried?: boolean
+  /** Degrees it stands nose up. Birds are built level, as they fly, and tip up to stand. */
+  tilt?: number
+  /** Parts of a mouth that open sideways or like a flower, each about its own axis. */
+  petals?: readonly Hinge[]
+  /** Wing cases and lids that lift when the body swells. */
+  lids?: readonly Hinge[]
+}
+export interface Hinge {
+  bone: number
+  axis: readonly [number, number, number]
 }

@@ -25,7 +25,18 @@ export interface GaitStyle {
   slump: number
 }
 
-export const GAIT_STYLE: GaitStyle = { lean: 0, bounce: 1, sway: 1, arms: 1, elbows: 95, streaming: 0, width: 1, stride: 1, knees: 1, slump: 0 }
+export const GAIT_STYLE: GaitStyle = {
+  lean: 0,
+  bounce: 1,
+  sway: 1,
+  arms: 1,
+  elbows: 95,
+  streaming: 0,
+  width: 1,
+  stride: 1,
+  knees: 1,
+  slump: 0,
+}
 
 /** Ways of moving, by name. A character's `manner` picks one. */
 export const MOVE_STYLES: Record<string, Partial<GaitStyle>> = {
@@ -94,7 +105,8 @@ export function gaitPose(speed: number, t: number, angle = 0, style: Partial<Gai
       along = lerp(from, to, e) + reach * Math.sin(smoothstep(0.5, 1, u) * Math.PI)
       const lift = lerp(0.095 * s.knees, lerp(0.36, 0.5, sprint) * lerp(1, s.knees, 0.4), run) * (1 - back * 0.5)
       const peak = lerp(0.36, 0.34, run)
-      const bump = u < peak ? Math.sin((u / peak) * (Math.PI / 2)) : Math.cos(((u - peak) / (1 - peak)) * (Math.PI / 2)) ** lerp(1.2, 1.35, run)
+      const bump =
+        u < peak ? Math.sin((u / peak) * (Math.PI / 2)) : Math.cos(((u - peak) / (1 - peak)) * (Math.PI / 2)) ** lerp(1.2, 1.35, run)
       up = lift * bump + 0.012 * Math.sin(u * Math.PI)
       // Drive the knee forward and up at speed.
       along += run * lerp(0.02, 0.1, sprint) * Math.sin(smoothstep(0.3, 0.85, u) * Math.PI) * (1 - back)
@@ -105,7 +117,10 @@ export function gaitPose(speed: number, t: number, angle = 0, style: Partial<Gai
       toe = -8 * smoothstep(0.5, 0.8, u) * (1 - run)
     }
     const at: V3 = [wide + along * fx * side, up, along * fz]
-    return { at, leg: { at, foot: [pitch, lerp(7, 2, run) * s.width, 0], knee: [0.1 + 0.1 * (s.width - 1), 0, 1], toe, plant: q < duty ? 1 : 0 } }
+    return {
+      at,
+      leg: { at, foot: [pitch, lerp(7, 2, run) * s.width, 0], knee: [0.1 + 0.1 * (s.width - 1), 0, 1], toe, plant: q < duty ? 1 : 0 },
+    }
   }
   const R = foot(1)
   const L = foot(-1)
@@ -135,7 +150,12 @@ export function gaitPose(speed: number, t: number, angle = 0, style: Partial<Gai
     // Hands cross toward the middle in front.
     const inward = lerp(0.03, 0.3, run) * smoothstep(-0.4, 1, c)
     const fore: V3 = [spread * lerp(0.6, 0.35, run) - inward, -Math.cos(b), Math.sin(b)]
-    const out: ArmPose = { upper, fore, wrist: [lerp(6, 4, run) - 10 * run * c, 0, lerp(12, 34, run)], hand: run > 0.5 ? [0.5, 0.52, 0.6, 0.66, 0.7, 0] : 'relaxed' }
+    const out: ArmPose = {
+      upper,
+      fore,
+      wrist: [lerp(6, 4, run) - 10 * run * c, 0, lerp(12, 34, run)],
+      hand: run > 0.5 ? [0.5, 0.52, 0.6, 0.66, 0.7, 0] : 'relaxed',
+    }
     const st = s.streaming * run * smoothstep(4, 7, speed)
     if (st > 0) {
       const mixv = (p: V3, q: V3): V3 => [lerp(p[0], q[0], st), lerp(p[1], q[1], st), lerp(p[2], q[2], st)]

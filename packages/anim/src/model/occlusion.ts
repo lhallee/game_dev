@@ -27,7 +27,8 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
   const ny = Math.ceil((y1 + pad - y0) / cell) + 1
   const nz = Math.ceil((z1 + pad - z0) / cell) + 1
   const solid = new Uint8Array(nx * ny * nz)
-  const at = (x: number, y: number, z: number) => Math.floor((x - x0) / cell) + nx * (Math.floor((y - y0) / cell) + ny * Math.floor((z - z0) / cell))
+  const at = (x: number, y: number, z: number) =>
+    Math.floor((x - x0) / cell) + nx * (Math.floor((y - y0) / cell) + ny * Math.floor((z - z0) / cell))
   for (const m of meshes) {
     const p = m.position
     for (let t = 0; t < m.index.length; t += 3) {
@@ -42,7 +43,8 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
         [0.33, 0.33],
       ]) {
         const w = 1 - u - v
-        solid[at(p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v)] = 1
+        solid[at(p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v)] =
+          1
       }
     }
   }
@@ -75,7 +77,11 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
         const dz = nz1 * c + (tz * Math.cos(q) + bz * Math.sin(q)) * s
         for (let k = 0; k < steps.length; k++) {
           const d = steps[k] * cell
-          if (solid[at(p[i * 3] + nx1 * cell * 0.5 + dx * d, p[i * 3 + 1] + ny1 * cell * 0.5 + dy * d, p[i * 3 + 2] + nz1 * cell * 0.5 + dz * d)]) {
+          if (
+            solid[
+              at(p[i * 3] + nx1 * cell * 0.5 + dx * d, p[i * 3 + 1] + ny1 * cell * 0.5 + dy * d, p[i * 3 + 2] + nz1 * cell * 0.5 + dz * d)
+            ]
+          ) {
             hit += 1 - k * 0.2
             break
           }

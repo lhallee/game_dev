@@ -1,3 +1,4 @@
+import { smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 
 /** Up to four bones and how much each one moves a vertex. */
@@ -221,8 +222,12 @@ export class MeshBuilder {
             for (const j of cells.get(key(x + a * radius, y + b * radius, z + c * radius)) ?? []) {
               const d = Math.hypot(p[j * 3] - x, p[j * 3 + 1] - y, p[j * 3 + 2] - z)
               if (d >= radius) continue
-              const w = (1 - d / radius) ** 2
               const q = partOf.get(j) as number
+              // Only surfaces that face the same way belong together: not the far side of a leg inside the hips.
+              const facing =
+                q === part ? 1 : smoothstep(0.1, 0.7, n[i * 3] * n[j * 3] + n[i * 3 + 1] * n[j * 3 + 1] + n[i * 3 + 2] * n[j * 3 + 2])
+              if (facing <= 0) continue
+              const w = (1 - d / radius) ** 2 * facing
               const s = sum.get(q) ?? [0, 0, 0, 0]
               s[0] += n[j * 3] * w
               s[1] += n[j * 3 + 1] * w
@@ -312,7 +317,10 @@ export const mixRgb = (a: readonly number[], b: readonly number[], t: number): [
 ]
 export const scaleRgb = (a: readonly number[], k: number): [number, number, number] => [a[0] * k, a[1] * k, a[2] * k]
 
-export const paint = (color: string | readonly [number, number, number], o: Partial<Omit<Paint, 'color' | 'pattern'>> & { pattern?: PatternName } = {}): Paint => ({
+export const paint = (
+  color: string | readonly [number, number, number],
+  o: Partial<Omit<Paint, 'color' | 'pattern'>> & { pattern?: PatternName } = {},
+): Paint => ({
   color: typeof color === 'string' ? rgb(color) : color,
   roughness: o.roughness ?? 0.8,
   metalness: o.metalness ?? 0,

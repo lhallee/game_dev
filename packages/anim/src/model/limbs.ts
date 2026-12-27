@@ -18,13 +18,31 @@ export interface TubeOptions {
 }
 
 export function armTube(mesh: MeshBuilder, body: Body, side: Side, o: TubeOptions) {
-  tube(mesh, o, side, (t, a, off, out) => body.arm(side, t, a, off, out), (t) => body.armSkin(side, t))
+  tube(
+    mesh,
+    o,
+    side,
+    (t, a, off, out) => body.arm(side, t, a, off, out),
+    (t) => body.armSkin(side, t),
+  )
 }
 export function legTube(mesh: MeshBuilder, body: Body, side: Side, o: TubeOptions) {
-  tube(mesh, o, side, (t, a, off, out) => body.leg(side, t, a, off, out), (t) => body.legSkin(side, t))
+  tube(
+    mesh,
+    o,
+    side,
+    (t, a, off, out) => body.leg(side, t, a, off, out),
+    (t) => body.legSkin(side, t),
+  )
 }
 
-function tube(mesh: MeshBuilder, o: TubeOptions, side: Side, at: (t: number, a: number, off: number, out: Vector3) => Vector3, skin: (t: number) => Skin) {
+function tube(
+  mesh: MeshBuilder,
+  o: TubeOptions,
+  side: Side,
+  at: (t: number, a: number, off: number, out: Vector3) => Vector3,
+  skin: (t: number) => Skin,
+) {
   const { offset = 0, cols = 14, rows = 10 } = o
   const start = mesh.count
   const first = mesh.index.length
@@ -38,7 +56,7 @@ function tube(mesh: MeshBuilder, o: TubeOptions, side: Side, at: (t: number, a: 
       at(t, a, typeof offset === 'number' ? offset : offset(v, a), p)
       return mesh.vertex(p, u, v, typeof o.paint === 'function' ? o.paint(v, a) : o.paint, skin(t))
     },
-    side === 'left' !== !!o.inside,
+    (side === 'left') !== !!o.inside,
   )
   mesh.smooth(start, first)
 }
@@ -49,7 +67,13 @@ export function torsoTube(
   body: Body,
   y0: number,
   y1: number,
-  o: { offset?: number | ((v: number, a: number) => number); cols?: number; rows?: number; paint: Paint | ((v: number, a: number) => Paint); inside?: boolean },
+  o: {
+    offset?: number | ((v: number, a: number) => number)
+    cols?: number
+    rows?: number
+    paint: Paint | ((v: number, a: number) => Paint)
+    inside?: boolean
+  },
 ) {
   const { offset = 0, cols = 28, rows = 16 } = o
   const start = mesh.count
@@ -73,7 +97,13 @@ const FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const
 const FINGER_R: Record<string, number> = { Index: 0.0077, Middle: 0.008, Ring: 0.0076, Little: 0.0066, Thumb: 0.0092 }
 
 /** A hand, modelled flat with the palm down and fingers straight, as the zero pose expects. */
-export function buildHand(mesh: MeshBuilder, body: Body, side: Side, skin: Paint, o: { offset?: number; detail?: number; nails?: boolean } = {}) {
+export function buildHand(
+  mesh: MeshBuilder,
+  body: Body,
+  side: Side,
+  skin: Paint,
+  o: { offset?: number; detail?: number; nails?: boolean } = {},
+) {
   const { offset = 0, detail = 1 } = o
   const hand = bone(side, 'Hand')
   const s = sideSign(side)
@@ -82,7 +112,10 @@ export function buildHand(mesh: MeshBuilder, body: Body, side: Side, skin: Paint
   const q = body.bind[hand]
   const o3 = body.joints[hand]
   const place = (v: Vector3) => v.multiplyScalar(f).applyQuaternion(q).add(o3)
-  const warm = (k: number): Paint => ({ ...skin, color: mixRgb(skin.color, [skin.color[0], skin.color[1] * 0.78, skin.color[2] * 0.74], k) })
+  const warm = (k: number): Paint => ({
+    ...skin,
+    color: mixRgb(skin.color, [skin.color[0], skin.color[1] * 0.78, skin.color[2] * 0.74], k),
+  })
   const flip = s < 0
   const start = mesh.count
   const first = mesh.index.length
@@ -295,7 +328,9 @@ export function buildFoot(
     (_u, _v, i, j) => {
       const q = outline[i % n]
       const isHeel = q.z > ankle.z - 0.012 * k
-      const y = [soleHeight, soleHeight * 0.55, 0, 0][j] * k + heel * k * smoothstep(-0.07, 0.03, (q.z - ankle.z) / k) * (j < 2 ? 0.5 : isHeel ? 0 : 0.5)
+      const y =
+        [soleHeight, soleHeight * 0.55, 0, 0][j] * k +
+        heel * k * smoothstep(-0.07, 0.03, (q.z - ankle.z) / k) * (j < 2 ? 0.5 : isHeel ? 0 : 0.5)
       const inset = j === 3 ? 0.4 : 1
       p.set(ankle.x + (q.x - ankle.x) * inset, y, lerp(ankle.z - 0.05 * k, q.z, inset))
       return mesh.vertex(p, i / n, j / 3, sole, skin(p.z))
@@ -307,11 +342,32 @@ export function buildFoot(
 }
 
 /** Bare limbs and torso, for whatever the outfit leaves uncovered. */
-export function buildBareBody(mesh: MeshBuilder, body: Body, skin: Paint, show: { torso?: boolean; arms?: [number, number]; legs?: [number, number]; feet?: boolean; hands?: boolean }, detail = 1) {
-  if (show.torso) torsoTube(mesh, body, body.torsoBottom, body.torsoTop, { paint: skin, cols: Math.round(32 * detail), rows: Math.round(22 * detail) })
+export function buildBareBody(
+  mesh: MeshBuilder,
+  body: Body,
+  skin: Paint,
+  show: { torso?: boolean; arms?: [number, number]; legs?: [number, number]; feet?: boolean; hands?: boolean },
+  detail = 1,
+) {
+  if (show.torso)
+    torsoTube(mesh, body, body.torsoBottom, body.torsoTop, { paint: skin, cols: Math.round(32 * detail), rows: Math.round(22 * detail) })
   for (const side of SIDES) {
-    if (show.arms) armTube(mesh, body, side, { from: show.arms[0], to: show.arms[1], paint: skin, cols: Math.round(14 * detail), rows: Math.round(14 * detail) })
-    if (show.legs) legTube(mesh, body, side, { from: show.legs[0], to: show.legs[1], paint: skin, cols: Math.round(16 * detail), rows: Math.round(18 * detail) })
+    if (show.arms)
+      armTube(mesh, body, side, {
+        from: show.arms[0],
+        to: show.arms[1],
+        paint: skin,
+        cols: Math.round(14 * detail),
+        rows: Math.round(14 * detail),
+      })
+    if (show.legs)
+      legTube(mesh, body, side, {
+        from: show.legs[0],
+        to: show.legs[1],
+        paint: skin,
+        cols: Math.round(16 * detail),
+        rows: Math.round(18 * detail),
+      })
     if (show.hands !== false) buildHand(mesh, body, side, skin, { detail })
     if (show.feet) buildFoot(mesh, body, side, skin, { detail })
   }

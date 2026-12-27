@@ -5,9 +5,13 @@ import { type CharacterAsset, LEVELS } from '../look/person.ts'
 import { bakeOcclusion } from '../model/occlusion.ts'
 import type { SkeletonShape } from '../rig/skeleton.ts'
 import { buildBeast } from './beast.ts'
+import { buildBird } from './bird.ts'
+import { buildCrawler } from './crawler.ts'
 import type { CreatureDef } from './define.ts'
+import { buildFiend } from './fiend.ts'
 import type { Plan } from './plan.ts'
 import { type Full, resolve } from './resolve.ts'
+import { buildSerpent } from './serpent.ts'
 
 /** What copies of an animal share. */
 export interface BeastAsset {
@@ -63,7 +67,9 @@ export function shapeOf(plan: Plan): SkeletonShape {
 
 /** Shape a creature's body at a level of polygon detail. */
 export function buildPlan(def: Full, detail = 1): Plan {
-  const plan = buildBeast(def, detail)
+  const build = { beast: buildBeast, bird: buildBird, serpent: buildSerpent, crawler: buildCrawler }[def.plan as 'beast']
+  if (!build) throw new Error(`Creature "${def.id}" has the plan "${def.plan}", which has no body of its own to build`)
+  const plan = build(def, detail)
   bakeOcclusion([plan.mesh], 0.05 * plan.size, 0.75)
   return plan
 }
@@ -74,6 +80,11 @@ export function creatureAsset(def: CreatureDef): CreatureAsset {
   const done = assets.get(key)
   if (done) return done
   const full = resolve(def)
+  if (full.plan === 'fiend') {
+    const asset: CreatureAsset = { kind: 'person', person: buildFiend(full) }
+    assets.set(key, asset)
+    return asset
+  }
   const plan = buildPlan(full)
   const levels: BufferGeometry[] = []
   const asset: BeastAsset = {

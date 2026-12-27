@@ -139,4 +139,9 @@ defineClip({
 
 /** Ready for a fight, one per kind of weapon: `ready-sword`, `ready-greatsword`... */
 for (const [name, pose] of Object.entries(STANCES))
-  defineClip({ name: `ready-${name}`, length: 2.4, loop: true, cycle: alive(pose, { breaths: 1, sway: 0.8, bob: name === 'unarmed' || name === 'dual' ? 1 : 0.4 }) })
+  defineClip({
+    name: `ready-${name}`,
+    length: 2.4,
+    loop: true,
+    cycle: alive(pose, { breaths: 1, sway: 0.8, bob: name === 'unarmed' || name === 'dual' ? 1 : 0.4 }),
+  })

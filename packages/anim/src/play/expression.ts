@@ -1,11 +1,47 @@
 import { clamp, Rng, smoothstep } from '@gf/core'
-import { applyExpression, EXPRESSIONS, type Expression, type ExpressionName, type FaceData, neutral, VISEMES, type Viseme } from '../model/face.ts'
+import {
+  applyExpression,
+  EXPRESSIONS,
+  type Expression,
+  type ExpressionName,
+  type FaceData,
+  neutral,
+  VISEMES,
+  type Viseme,
+} from '../model/face.ts'
 import { toward } from '../rig/smooth.ts'
 
 const KEYS = Object.keys(neutral()) as (keyof Expression)[]
 
 /** Mouth shape for each letter, near enough for any language written with these letters. */
-const LETTERS: Record<string, Viseme> = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i', w: 'u', m: 'm', b: 'm', p: 'm', f: 'm', v: 'm', s: 'i', z: 'i', c: 'i', t: 'e', d: 'e', n: 'e', l: 'a', r: 'o', g: 'e', k: 'e', h: 'a', j: 'u', q: 'u', x: 'i' }
+const LETTERS: Record<string, Viseme> = {
+  a: 'a',
+  e: 'e',
+  i: 'i',
+  o: 'o',
+  u: 'u',
+  y: 'i',
+  w: 'u',
+  m: 'm',
+  b: 'm',
+  p: 'm',
+  f: 'm',
+  v: 'm',
+  s: 'i',
+  z: 'i',
+  c: 'i',
+  t: 'e',
+  d: 'e',
+  n: 'e',
+  l: 'a',
+  r: 'o',
+  g: 'e',
+  k: 'e',
+  h: 'a',
+  j: 'u',
+  q: 'u',
+  x: 'i',
+}
 
 /**
  * Brings a face to life: expressions that ease in and out, blinks at natural

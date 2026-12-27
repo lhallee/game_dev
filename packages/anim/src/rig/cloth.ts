@@ -30,7 +30,15 @@ export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
   const hh = body.headHeight
   const top = body.height
   out.push(
-    { group: 'head', a: B.head, ao: rel(B.head, 0, top - hh * 0.42, 0.012 * k), b: B.head, bo: rel(B.head, 0, top - hh * 0.36, 0.022 * k), ra: hh * 0.385, rb: hh * 0.385 },
+    {
+      group: 'head',
+      a: B.head,
+      ao: rel(B.head, 0, top - hh * 0.42, 0.012 * k),
+      b: B.head,
+      bo: rel(B.head, 0, top - hh * 0.36, 0.022 * k),
+      ra: hh * 0.385,
+      rb: hh * 0.385,
+    },
     { group: 'torso', a: B.neck, ao: [0, 0, 0], b: B.head, bo: [0, 0, 0], ra: body.neckRadius(0.2), rb: body.neckRadius(1) },
   )
   // Two rounded columns side by side make the flat, wide shape of a chest.
@@ -46,8 +54,24 @@ export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
   const chest = slice(body.torsoY(0.76))
   for (const s of [-1, 1]) {
     out.push(
-      { group: 'torso', a: B.hips, ao: rel(B.hips, s * hip.x, body.torsoY(0.02), hip.z), b: B.spine, bo: rel(B.spine, s * mid.x, body.torsoY(0.36), mid.z), ra: hip.r, rb: mid.r },
-      { group: 'torso', a: B.spine, ao: rel(B.spine, s * mid.x, body.torsoY(0.36), mid.z), b: B.upperChest, bo: rel(B.upperChest, s * chest.x, body.torsoY(0.78), chest.z), ra: mid.r, rb: chest.r },
+      {
+        group: 'torso',
+        a: B.hips,
+        ao: rel(B.hips, s * hip.x, body.torsoY(0.02), hip.z),
+        b: B.spine,
+        bo: rel(B.spine, s * mid.x, body.torsoY(0.36), mid.z),
+        ra: hip.r,
+        rb: mid.r,
+      },
+      {
+        group: 'torso',
+        a: B.spine,
+        ao: rel(B.spine, s * mid.x, body.torsoY(0.36), mid.z),
+        b: B.upperChest,
+        bo: rel(B.upperChest, s * chest.x, body.torsoY(0.78), chest.z),
+        ra: mid.r,
+        rb: chest.r,
+      },
     )
   }
   for (const s of SIDES) {
@@ -58,7 +82,15 @@ export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
       { group: 'torso', a: bone(s, 'Shoulder'), ao: [0, 0, 0], b: bone(s, 'UpperArm'), bo: [0, 0, 0], ra: arm(0.1) * 0.9, rb: arm(0.1) },
       { group: 'arms', a: bone(s, 'UpperArm'), ao: [0, 0, 0], b: bone(s, 'LowerArm'), bo: [0, 0, 0], ra: arm(0.1), rb: arm(1) },
       { group: 'arms', a: bone(s, 'LowerArm'), ao: [0, 0, 0], b: bone(s, 'Hand'), bo: [0, 0, 0], ra: arm(1), rb: arm(1.9) },
-      { group: 'legs', a: bone(s, 'UpperLeg'), ao: [0, -0.02 * k, 0], b: bone(s, 'LowerLeg'), bo: [0, 0, 0], ra: leg(0.1) + 0.014 * k, rb: leg(0.95) },
+      {
+        group: 'legs',
+        a: bone(s, 'UpperLeg'),
+        ao: [0, -0.02 * k, 0],
+        b: bone(s, 'LowerLeg'),
+        bo: [0, 0, 0],
+        ra: leg(0.1) + 0.014 * k,
+        rb: leg(0.95),
+      },
       { group: 'legs', a: bone(s, 'LowerLeg'), ao: [0, 0, 0], b: bone(s, 'Foot'), bo: [0, 0, 0], ra: leg(1.1), rb: leg(1.95) },
     )
   }
@@ -127,7 +159,16 @@ export class Cloth {
   constructor(sheets: readonly Sheet[], colliders: readonly BodyCollider[], center: { x: number; z: number } = { x: 0, z: 0 }) {
     let n = 0
     sheets.forEach((s, i) => {
-      this.strips.push({ start: n, cols: s.cols, rows: s.rows, closed: s.closed, sheet: s, mask: s.avoid.reduce((m, g) => m | (1 << GROUPS.indexOf(g)), 0), phase: i * 1.7, drapes: s.cols > 2 && s.avoid.includes('legs') && strongest(s.anchor[0])[0][0] === B.hips })
+      this.strips.push({
+        start: n,
+        cols: s.cols,
+        rows: s.rows,
+        closed: s.closed,
+        sheet: s,
+        mask: s.avoid.reduce((m, g) => m | (1 << GROUPS.indexOf(g)), 0),
+        phase: i * 1.7,
+        drapes: s.cols > 2 && s.avoid.includes('legs') && strongest(s.anchor[0])[0][0] === B.hips,
+      })
       n += s.points.length
     })
     this.n = n
@@ -148,12 +189,17 @@ export class Cloth {
     let columns = 0
     for (const { start, cols, rows, closed, sheet } of this.strips) {
       columns += cols
-      sheet.points.forEach((p, i) => p.toArray(this.bind as unknown as number[], (start + i) * 3))
+      for (const [i, p] of sheet.points.entries()) p.toArray(this.bind as unknown as number[], (start + i) * 3)
       const b = this.bind
       for (let r = 0; r <= rows; r++)
         for (let c = 0; c < cols; c++) {
           const i = start + r * cols + c
-          if (r > 0) this.len[i] = Math.hypot(b[i * 3] - b[(i - cols) * 3], b[i * 3 + 1] - b[(i - cols) * 3 + 1], b[i * 3 + 2] - b[(i - cols) * 3 + 2])
+          if (r > 0)
+            this.len[i] = Math.hypot(
+              b[i * 3] - b[(i - cols) * 3],
+              b[i * 3 + 1] - b[(i - cols) * 3 + 1],
+              b[i * 3 + 2] - b[(i - cols) * 3 + 2],
+            )
           // Which way is out: across the cloth for sheets, away from the body's axis for a lock of hair.
           let nx = b[i * 3] - center.x
           let ny = 0
@@ -354,7 +400,22 @@ export class Cloth {
           for (let k = 0; k < colliders.length; k++) {
             if (colliders[k].group !== 'legs') continue
             const a = k * 6
-            const go = this.clear(goal, i, capsules[a], capsules[a + 1], capsules[a + 2], capsules[a + 3], capsules[a + 4], capsules[a + 5], colliders[k], sheet.feel.radius, gap[id], swung, k * 4, normal)
+            const go = this.clear(
+              goal,
+              i,
+              capsules[a],
+              capsules[a + 1],
+              capsules[a + 2],
+              capsules[a + 3],
+              capsules[a + 4],
+              capsules[a + 5],
+              colliders[k],
+              sheet.feel.radius,
+              gap[id],
+              swung,
+              k * 4,
+              normal,
+            )
             pushed[id] += go
           }
           this.length(i, u, len[id], goal)
@@ -391,7 +452,22 @@ export class Cloth {
    * apart than a leg is thick, so one could slip out between two of them;
    * this moves a whole stretch of cloth as wide as `w`. Returns how far.
    */
-  private clear(o: Float64Array, i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, col: BodyCollider, radius: number, w: number, turn: Float64Array, ti: number, normal: Float64Array): number {
+  private clear(
+    o: Float64Array,
+    i: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    col: BodyCollider,
+    radius: number,
+    w: number,
+    turn: Float64Array,
+    ti: number,
+    normal: Float64Array,
+  ): number {
     bx -= ax
     by -= ay
     bz -= az
@@ -475,7 +551,12 @@ export class Cloth {
           const facing = cols > 2 ? 0.3 + (0.7 * Math.abs(rx * tv[0] + ry * tv[1] + rz * tv[2])) / Math.max(speed, 1e-3) : 1
           const air = Math.min(push * facing * h * h, h * 0.7)
           // Moving air makes cloth ripple, in waves that run toward the free end.
-          const ripple = Math.sin(this.time * (4 + speed * 0.75) - r * 1.25 + c * 0.5 + phase) * Math.min(speed, 9) * 0.34 * along * (0.6 + 0.4 * Math.sin(this.time * 1.3 + phase))
+          const ripple =
+            Math.sin(this.time * (4 + speed * 0.75) - r * 1.25 + c * 0.5 + phase) *
+            Math.min(speed, 9) *
+            0.34 *
+            along *
+            (0.6 + 0.4 * Math.sin(this.time * 1.3 + phase))
           nx += (rx + tv[0] * ripple) * air
           ny += (ry + tv[1] * ripple) * air - g * h * h
           nz += (rz + tv[2] * ripple) * air
@@ -488,7 +569,8 @@ export class Cloth {
           // --- stiffness: continue in the direction the segment above points ---
           if (drapes) {
             // A skirt aims for how it should hang around the legs instead.
-            for (let k = 0; k < 3; k++) tv[k] = goalWas[i + k] - goalWas[u + k] + (goal[i + k] - goalWas[i + k] - goal[u + k] + goalWas[u + k]) * t
+            for (let k = 0; k < 3; k++)
+              tv[k] = goalWas[i + k] - goalWas[u + k] + (goal[i + k] - goalWas[i + k] - goal[u + k] + goalWas[u + k]) * t
             tv[1] += lift
           } else qRot(tv, 0, rot, (id - cols) * 4, bind[i] - bind[u], bind[i + 1] - bind[u + 1] + lift, bind[i + 2] - bind[u + 2])
           x += (pos[u] + tv[0] - x) * pull
@@ -589,7 +671,16 @@ export class Cloth {
           qRot(tv, 0, rot, (id - cols) * 4, bind[i] - bind[u], bind[i + 1] - bind[u + 1], bind[i + 2] - bind[u + 2])
           const L = len[id] || 1e-6
           const e = Math.hypot(pos[i] - pos[u], pos[i + 1] - pos[u + 1], pos[i + 2] - pos[u + 2]) || 1e-6
-          qBetween(tq, 0, tv[0] / L, tv[1] / L, tv[2] / L, (pos[i] - pos[u]) / e, (pos[i + 1] - pos[u + 1]) / e, (pos[i + 2] - pos[u + 2]) / e)
+          qBetween(
+            tq,
+            0,
+            tv[0] / L,
+            tv[1] / L,
+            tv[2] / L,
+            (pos[i] - pos[u]) / e,
+            (pos[i + 1] - pos[u + 1]) / e,
+            (pos[i + 2] - pos[u + 2]) / e,
+          )
           qMul(rot, id * 4, tq, 0, rot, (id - cols) * 4)
         }
       }
@@ -632,7 +723,15 @@ export class Cloth {
             const b = (start + r * cols + c1) * 3
             const a2 = a + cols * 3
             const b2 = b + cols * 3
-            qRot(tv, 0, tq, 4, bind[b] - bind[a] + bind[b2] - bind[a2], bind[b + 1] - bind[a + 1] + bind[b2 + 1] - bind[a2 + 1], bind[b + 2] - bind[a + 2] + bind[b2 + 2] - bind[a2 + 2])
+            qRot(
+              tv,
+              0,
+              tq,
+              4,
+              bind[b] - bind[a] + bind[b2] - bind[a2],
+              bind[b + 1] - bind[a + 1] + bind[b2 + 1] - bind[a2 + 1],
+              bind[b + 2] - bind[a + 2] + bind[b2 + 2] - bind[a2 + 2],
+            )
             tv[3] = pos[b] - pos[a] + pos[b2] - pos[a2]
             tv[4] = pos[b + 1] - pos[a + 1] + pos[b2 + 1] - pos[a2 + 1]
             tv[5] = pos[b + 2] - pos[a + 2] + pos[b2 + 2] - pos[a2 + 2]

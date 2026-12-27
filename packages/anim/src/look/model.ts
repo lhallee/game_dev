@@ -44,7 +44,12 @@ export function toGeometry(b: MeshBuilder, face?: number[]): THREE.BufferGeometr
 }
 
 /** One skinned mesh that follows a rig. */
-export function skinnedMesh(geometry: THREE.BufferGeometry, material: THREE.Material, skeleton: THREE.Skeleton, height: number): THREE.SkinnedMesh {
+export function skinnedMesh(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  skeleton: THREE.Skeleton,
+  height: number,
+): THREE.SkinnedMesh {
   const mesh = new THREE.SkinnedMesh(geometry, material)
   mesh.bindMode = THREE.DetachedBindMode
   mesh.bind(skeleton, new THREE.Matrix4())

@@ -14,7 +14,19 @@ import { restPose } from '../src/rig/pose.ts'
 import { posed, puppet } from './pose.ts'
 import { Raster, type RasterMesh } from './raster.ts'
 
-export function strip(out: string, list: Clip[], o: { who?: string; frames?: number; view?: number; range?: [number, number][]; size?: [number, number]; prop?: (p: ReturnType<typeof puppet>) => RasterMesh[]; zoom?: number } = {}) {
+export function strip(
+  out: string,
+  list: Clip[],
+  o: {
+    who?: string
+    frames?: number
+    view?: number
+    range?: [number, number][]
+    size?: [number, number]
+    prop?: (p: ReturnType<typeof puppet>) => RasterMesh[]
+    zoom?: number
+  } = {},
+) {
   const { who = 'swordsman', frames = 10, view = 35 } = o
   const p = puppet(who, Number(process.env.DETAIL ?? 0.5))
   const [cw, ch] = o.size ?? [150, 200]

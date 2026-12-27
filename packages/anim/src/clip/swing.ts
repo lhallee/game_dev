@@ -1,7 +1,7 @@
 import { clamp, DEG, type EaseName, ease, lerp, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import { STANCES } from '../clips/stances.ts'
-import { blendPose, PLANT, type Pose, restPose } from '../rig/pose.ts'
+import { blendPose, PLANT, type Pose } from '../rig/pose.ts'
 import { type Grip, gripOf, shouldersOf, solveArm } from './arms.ts'
 import { Clip, clips } from './clip.ts'
 import { type ArmPose, angles, flipPose, kneecap, type LegPose, makePose, mergePose, type PoseDef, STAND, type V3 } from './posing.ts'
@@ -153,8 +153,16 @@ const vec = (v: V3) => new Vector3(v[0], v[1], -v[2])
 const back = (v: Vector3): V3 => [v.x, v.y, -v.z]
 
 /** Direction of a blade in an arc. */
-const arcDir = (tilt: number, a: number): V3 => [-Math.cos(tilt * DEG) * Math.sin(a * DEG), Math.sin(tilt * DEG) * Math.sin(a * DEG), Math.cos(a * DEG)]
-const arcTangent = (tilt: number, a: number, way: number): V3 => [-Math.cos(tilt * DEG) * Math.cos(a * DEG) * way, Math.sin(tilt * DEG) * Math.cos(a * DEG) * way, -Math.sin(a * DEG) * way]
+const arcDir = (tilt: number, a: number): V3 => [
+  -Math.cos(tilt * DEG) * Math.sin(a * DEG),
+  Math.sin(tilt * DEG) * Math.sin(a * DEG),
+  Math.cos(a * DEG),
+]
+const arcTangent = (tilt: number, a: number, way: number): V3 => [
+  -Math.cos(tilt * DEG) * Math.cos(a * DEG) * way,
+  Math.sin(tilt * DEG) * Math.cos(a * DEG) * way,
+  -Math.sin(a * DEG) * way,
+]
 
 /** Which way to point a weapon held at `hand` so its tip lies on the ray from the pivot. */
 function aim(pivot: V3, dir: V3, hand: V3, length: number): V3 {
@@ -186,6 +194,7 @@ export function swingClip(def: SwingDef): Clip {
     grip: hold.grip === 'two' || hold.grip === 'pole' ? 'two' : 'one',
     face: windup > 0.22 ? 'shout' : 'angry',
     rate: 60,
+    exact: def.volumes.some((v) => v.kind === 'arc' || v.kind === 'thrust'),
     pose(time, out) {
       poses ??= perform(def, hold)
       out.set(poses[Math.min(poses.length - 1, Math.round((time / (windup + active + recovery)) * (poses.length - 1)))])
@@ -235,10 +244,24 @@ function partsOf(def: SwingDef, hold: Hold): Part[] {
   })
   list.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1)
   // A slam that ends a chop or a dive is already in the picture: the weapon lands and stays.
-  const shown = list.filter((p) => !(p.kind === 'slam' || p.kind === 'stomp') || !list.some((q) => q !== p && q.t0 < p.t0 && (q.kind === 'plunge' || q.kind === 'stomp' || (q.kind === 'arc' && Math.abs(q.tilt) > 60 && q.way < 0) || q.kind === 'kick')))
+  const shown = list.filter(
+    (p) =>
+      !(p.kind === 'slam' || p.kind === 'stomp') ||
+      !list.some(
+        (q) =>
+          q !== p &&
+          q.t0 < p.t0 &&
+          (q.kind === 'plunge' || q.kind === 'stomp' || (q.kind === 'arc' && Math.abs(q.tilt) > 60 && q.way < 0) || q.kind === 'kick'),
+      ),
+  )
   // Two blades that cut together are one gesture.
-  const merged = shown.filter((p, i) => !shown.some((q, j) => j < i && q.t0 === p.t0 && q.t1 === p.t1 && q.flip !== p.flip && q.kind === p.kind))
-  for (const p of merged) p.v = shown.some((q) => q !== p && q.t0 === p.t0 && q.t1 === p.t1 && q.flip !== p.flip && q.kind === p.kind) ? { ...p.v, hand: 'both' } : p.v
+  const merged = shown.filter(
+    (p, i) => !shown.some((q, j) => j < i && q.t0 === p.t0 && q.t1 === p.t1 && q.flip !== p.flip && q.kind === p.kind),
+  )
+  for (const p of merged)
+    p.v = shown.some((q) => q !== p && q.t0 === p.t0 && q.t1 === p.t1 && q.flip !== p.flip && q.kind === p.kind)
+      ? { ...p.v, hand: 'both' }
+      : p.v
   for (let i = 1; i < merged.length; i++) {
     const a = merged[i - 1]
     const b = merged[i]
@@ -331,7 +354,16 @@ function perform(def: SwingDef, hold: Hold): Pose[] {
   // --- 1. what the trunk does, smoothed over time ---
   const beats: { beat: Beat; w: number }[][] = []
   const trunk = new Float32Array(count * 12)
-  const idle: Beat = { hips: stance.hips as V3, turn: stance.turn as V3, spine: stance.spine as V3, head: (stance.head ?? [0, 0, 0]) as V3, legR: stance.legR, legL: stance.legL, armR: stance.armR, armL: stance.armL }
+  const idle: Beat = {
+    hips: stance.hips as V3,
+    turn: stance.turn as V3,
+    spine: stance.spine as V3,
+    head: (stance.head ?? [0, 0, 0]) as V3,
+    legR: stance.legR,
+    legL: stance.legL,
+    armR: stance.armR,
+    armL: stance.armL,
+  }
   for (let i = 0; i < count; i++) {
     const t = (i / (count - 1)) * total
     const w = stances(t)
@@ -341,11 +373,15 @@ function perform(def: SwingDef, hold: Hold): Pose[] {
       at.push({ beat: p.flip ? flipBeat(b) : b, w: w * share })
     }
     // After a full turn, home is once around.
-    const rest: Beat = t > W && spun ? { ...idle, turn: [idle.turn[0], idle.turn[1] + spun, idle.turn[2]], head: [idle.head[0], idle.head[1] + spun, idle.head[2]] } : idle
+    const rest: Beat =
+      t > W && spun
+        ? { ...idle, turn: [idle.turn[0], idle.turn[1] + spun, idle.turn[2]], head: [idle.head[0], idle.head[1] + spun, idle.head[2]] }
+        : idle
     at.push({ beat: rest, w: 1 - w })
     beats.push(at)
     for (const { beat, w: k } of at)
-      for (const [j, v] of [beat.hips, beat.turn, beat.spine, beat.head].entries()) for (let c = 0; c < 3; c++) trunk[i * 12 + j * 3 + c] += v[c] * k
+      for (const [j, v] of [beat.hips, beat.turn, beat.spine, beat.head].entries())
+        for (let c = 0; c < 3; c++) trunk[i * 12 + j * 3 + c] += v[c] * k
   }
   smooth(trunk, 12)
   if (!spun) smooth(trunk, 12)
@@ -410,7 +446,12 @@ function perform(def: SwingDef, hold: Hold): Pose[] {
         if (!h) {
           // Standing ready, the hands ride along with the shoulders.
           const turn = chest.facing - rest.facing
-          h = { at: add(chest.at, yawed(add(standing.at, restAt, -1), turn)), blade: yawed(standing.blade, turn), edge: yawed(standing.edge, turn), align: 0.4 }
+          h = {
+            at: add(chest.at, yawed(add(standing.at, restAt, -1), turn)),
+            blade: yawed(standing.blade, turn),
+            edge: yawed(standing.edge, turn),
+            align: 0.4,
+          }
         }
         sum += w
         hand = hand ? swingHand(hand, h, w / sum, pivot, over) : h
@@ -428,7 +469,12 @@ function perform(def: SwingDef, hold: Hold): Pose[] {
       const o = i * 10
       const blade = vec([track[o + 3], track[o + 4], track[o + 5]])
       if (blade.lengthSq() < 1e-6) blade.set(0, 1, 0)
-      grips.push({ at: vec([track[o], track[o + 1], track[o + 2]]), blade: blade.normalize(), edge: vec([track[o + 6], track[o + 7], track[o + 8]]), align: track[o + 9] })
+      grips.push({
+        at: vec([track[o], track[o + 1], track[o + 2]]),
+        blade: blade.normalize(),
+        edge: vec([track[o + 6], track[o + 7], track[o + 8]]),
+        align: track[o + 9],
+      })
     }
     solveArm(side, grips, poses)
   }
@@ -440,7 +486,9 @@ function perform(def: SwingDef, hold: Hold): Pose[] {
 function smooth(v: Float32Array, width: number) {
   const n = v.length / width
   const src = Float32Array.from(v)
-  for (let i = 1; i < n - 1; i++) for (let j = 0; j < width; j++) v[i * width + j] = src[i * width + j] * 0.5 + (src[(i - 1) * width + j] + src[(i + 1) * width + j]) * 0.25
+  for (let i = 1; i < n - 1; i++)
+    for (let j = 0; j < width; j++)
+      v[i * width + j] = src[i * width + j] * 0.5 + (src[(i - 1) * width + j] + src[(i + 1) * width + j]) * 0.25
 }
 
 /** Turn one direction into another. Opposites go over the top. */
@@ -465,7 +513,12 @@ function swingHand(a: Hand, b: Hand, k: number, shoulder: V3, over: V3): Hand {
   const da = add(a.at, shoulder, -1)
   const db = add(b.at, shoulder, -1)
   const r = lerp(Math.hypot(...da), Math.hypot(...db), k)
-  return { at: add(shoulder, slerp(norm(da), norm(db), k, over), r), blade: slerp(norm(a.blade), norm(b.blade), k, over), edge: mix(norm(a.edge), norm(b.edge), k), align: lerp(a.align, b.align, k) }
+  return {
+    at: add(shoulder, slerp(norm(da), norm(db), k, over), r),
+    blade: slerp(norm(a.blade), norm(b.blade), k, over),
+    edge: mix(norm(a.edge), norm(b.edge), k),
+    align: lerp(a.align, b.align, k),
+  }
 }
 
 function gripHand(side: 'left' | 'right', pose: Pose): Hand {
@@ -475,7 +528,8 @@ function gripHand(side: 'left' | 'right', pose: Pose): Hand {
 
 function flipBeat(b: Beat): Beat {
   const d = flipPose(b as PoseDef)
-  const flipHand = (h?: Hand): Hand | undefined => h && { at: mirrored(h.at), blade: mirrored(h.blade), edge: mirrored(h.edge), align: h.align }
+  const flipHand = (h?: Hand): Hand | undefined =>
+    h && { at: mirrored(h.at), blade: mirrored(h.blade), edge: mirrored(h.edge), align: h.align }
   const hands = b.hands
   return {
     hips: d.hips as V3,
@@ -528,15 +582,28 @@ function steps(p: Part, t: number, s: Scene): { legR: LegPose; legL: LegPose } {
       knee: [isFront ? 0.12 : 0.3, 0, 1],
     }
   }
-  return { legR: one(right, r0, rightFirst ? front : rear, rightFirst, rightFirst ? 0.09 : 0.15), legL: one(left, l0, rightFirst ? rear : front, !rightFirst, rightFirst ? 0.15 : 0.09) }
+  return {
+    legR: one(right, r0, rightFirst ? front : rear, rightFirst, rightFirst ? 0.09 : 0.15),
+    legL: one(left, l0, rightFirst ? rear : front, !rightFirst, rightFirst ? 0.15 : 0.09),
+  }
 }
 
 /** Legs in the air counter the turn of the shoulders. */
 function hang(p: Part, ahead: number, w: number, _s: Scene): { legR: LegPose; legL: LegPose } {
   const k = smoothstep(-1, 0.8, ahead) * w
   const way = p.way * (p.flip ? -1 : 1)
-  const a: LegPose = { thigh: norm([0.18, lerp(-0.62, -0.95, k), lerp(0.72, 0.1, k)]), shin: norm([0.05, -0.75, lerp(-0.7, -0.62, k)]), foot: [28, 0, 0], plant: 0 }
-  const b: LegPose = { thigh: norm([0.16, lerp(-0.98, -0.55, k), lerp(0.05, 0.8, k)]), shin: norm([0.05, -0.7, lerp(-0.72, -0.5, k)]), foot: [28, 0, 0], plant: 0 }
+  const a: LegPose = {
+    thigh: norm([0.18, lerp(-0.62, -0.95, k), lerp(0.72, 0.1, k)]),
+    shin: norm([0.05, -0.75, lerp(-0.7, -0.62, k)]),
+    foot: [28, 0, 0],
+    plant: 0,
+  }
+  const b: LegPose = {
+    thigh: norm([0.16, lerp(-0.98, -0.55, k), lerp(0.05, 0.8, k)]),
+    shin: norm([0.05, -0.7, lerp(-0.72, -0.5, k)]),
+    foot: [28, 0, 0],
+    plant: 0,
+  }
   return way > 0 ? { legR: b, legL: a } : { legR: a, legL: b }
 }
 
@@ -572,21 +639,42 @@ type Draw = (p: Part, now: number, ahead: number, s: Scene) => Beat
 /** Where the off hand of a pair of blades waits: out in front to guard, then thrown back. */
 const offhand = (c: Chest, ahead: number): Hand => {
   const k = smoothstep(-0.6, 0.5, ahead)
-  return { at: near(c, mix([-0.24, -0.14, 0.4], [-0.44, -0.22, -0.06], k)), blade: yawed(norm(mix([0.35, 0.55, 0.75], [-0.75, 0.1, -0.65], k)), c.facing), edge: [0, -1, 0.2], align: 0.1 }
+  return {
+    at: near(c, mix([-0.24, -0.14, 0.4], [-0.44, -0.22, -0.06], k)),
+    blade: yawed(norm(mix([0.35, 0.55, 0.75], [-0.75, 0.1, -0.65], k)), c.facing),
+    edge: [0, -1, 0.2],
+    align: 0.1,
+  }
 }
 /** The free arm points the way, then is thrown back to drive the turn. */
 const balance = (ahead: number): ArmPose => {
   const k = smoothstep(-0.6, 0.5, ahead)
-  return { upper: mix([0.5, -0.3, 0.8], [0.85, -0.42, -0.6], k), fore: mix([0.12, 0.1, 1], [0.8, -0.1, -0.35], k), wrist: [lerp(-20, -8, k), 0, 0], hand: k > 0.5 ? 'open' : 'relaxed' }
+  return {
+    upper: mix([0.5, -0.3, 0.8], [0.85, -0.42, -0.6], k),
+    fore: mix([0.12, 0.1, 1], [0.8, -0.1, -0.35], k),
+    wrist: [lerp(-20, -8, k), 0, 0],
+    hand: k > 0.5 ? 'open' : 'relaxed',
+  }
 }
 /** What the arm that isn't striking does: keep the balance, or keep the shield up. */
 const free = (hold: Hold, ahead: number): ArmPose => {
   if (!hold.shield) return balance(ahead)
   const k = smoothstep(-0.6, 0.5, ahead)
-  return { reach: mix([0.06, 1.14, 0.42], [0.28, 1.04, 0.3], k), elbow: [0.9, -0.6, -0.1], blade: norm(mix([0.05, 1, 0.1], [0.3, 0.92, 0.1], k)), edge: norm(mix([0.1, -0.1, 1], [0.5, -0.1, 0.8], k)), hand: 'grip' }
+  return {
+    reach: mix([0.06, 1.14, 0.42], [0.28, 1.04, 0.3], k),
+    elbow: [0.9, -0.6, -0.1],
+    blade: norm(mix([0.05, 1, 0.1], [0.3, 0.92, 0.1], k)),
+    edge: norm(mix([0.1, -0.1, 1], [0.5, -0.1, 0.8], k)),
+    hand: 'grip',
+  }
 }
 /** Fists that aren't punching stay by the chin. */
-const guardFist = (c: Chest, tuck = 0): Hand => ({ at: near(c, [-0.1 - 0.03 * tuck, 0.0, 0.3 - 0.06 * tuck]), blade: yawed(norm([0.35, 0.9, -0.15]), c.facing), edge: yawed([0.3, 0.3, 0.9], c.facing), align: 0.4 })
+const guardFist = (c: Chest, tuck = 0): Hand => ({
+  at: near(c, [-0.1 - 0.03 * tuck, 0.0, 0.3 - 0.06 * tuck]),
+  blade: yawed(norm([0.35, 0.9, -0.15]), c.facing),
+  edge: yawed([0.3, 0.3, 0.9], c.facing),
+  align: 0.4,
+})
 
 const PARTS: Record<Kind, Draw> = {
   arc(p, now, ahead, s) {
@@ -613,9 +701,11 @@ const PARTS: Record<Kind, Draw> = {
     const start = arcDir(p.tilt, p.from)[1]
     const end = arcDir(p.tilt, p.to)[1]
     const low = smoothstep(1.0, 0.4, v.height)
-    const bend = lerp(4 - 20 * Math.max(0, start) - 20 * Math.min(0, start), 18 + 10 * weight - 24 * end * (end > 0 ? 1.35 : 0.75), hit) + 16 * low
+    const bend =
+      lerp(4 - 20 * Math.max(0, start) - 20 * Math.min(0, start), 18 + 10 * weight - 24 * end * (end > 0 ? 1.35 : 0.75), hit) + 16 * low
     const lean = p.way * lerp(5 * start, 13 * end, hit) + 5 * p.way * Math.abs(flat) * hit * (1 - Math.abs(end))
-    const down = lerp(0.13, 0.17, weight) + 0.04 * coil * (start < 0 ? 2.4 : 1) + lerp(0.05, 0.11, weight) * hit * (end > 0.2 ? 0.1 : 1) + 0.26 * low
+    const down =
+      lerp(0.13, 0.17, weight) + 0.04 * coil * (start < 0 ? 2.4 : 1) + lerp(0.05, 0.11, weight) * hit * (end > 0.2 ? 0.1 : 1) + 0.26 * low
     const out: Beat = {
       hips: [0.05 * lead[0] * Math.abs(flat), -down, -0.09 * coil + lerp(0.11, 0.16, weight) * hit],
       turn: [6 + 8 * hit + 8 * low - 5 * coil, hips, 4 * p.way * flat * hit],
@@ -637,8 +727,14 @@ const PARTS: Record<Kind, Draw> = {
         const at = near(c, add([0.12, 0, 0], hd, ext))
         const level = lerp(at[1], v.height, Math.abs(flat) * 0.8)
         const punch = norm(add(yawed(norm([local[0], local[1], local[2] + 0.3]), c.facing), edge, 0.8))
-        grips.right = { at: [at[0], level, at[2]], blade: norm(p.tilt > 60 ? yawed([-0.7, 0.2, -0.6], c.facing) : [0, 1, 0]), edge: punch, align: 0.7 }
-        grips.left = v.hand === 'both' ? { ...grips.right, at: add(grips.right.at, yawed([-0.16, -0.12, -0.02], c.facing)) } : guardFist(c, hit)
+        grips.right = {
+          at: [at[0], level, at[2]],
+          blade: norm(p.tilt > 60 ? yawed([-0.7, 0.2, -0.6], c.facing) : [0, 1, 0]),
+          edge: punch,
+          align: 0.7,
+        }
+        grips.left =
+          v.hand === 'both' ? { ...grips.right, at: add(grips.right.at, yawed([-0.16, -0.12, -0.02], c.facing)) } : guardFist(c, hit)
         return grips
       }
       const ext = two ? lerp(lerp(0.32, 0.45, above), 0.5, mid) : lerp(lerp(0.36, 0.46, above), 0.56, mid)
@@ -650,7 +746,9 @@ const PARTS: Record<Kind, Draw> = {
       at = [at[0], Math.max(lerp(at[1], v.height - 0.02, level), 0.36), at[2]]
       let blade = aim(pivot, dir, at, hold.length)
       // The hands pull first and the blade whips after them.
-      const lag = (30 * smoothstep(-1.02, -0.25, now) * smoothstep(0.5, 0, now) - 12 * smoothstep(0.75, 1.15, now) * smoothstep(2, 1.35, now)) * (0.75 + 0.35 * weight)
+      const lag =
+        (30 * smoothstep(-1.02, -0.25, now) * smoothstep(0.5, 0, now) - 12 * smoothstep(0.75, 1.15, now) * smoothstep(2, 1.35, now)) *
+        (0.75 + 0.35 * weight)
       blade = norm(add(blade, edge, -Math.tan(lag * DEG)))
       grips.right = { at, blade, edge, align }
       if (hold.grip === 'bow') return { left: grips.right, right: { at: add(at, blade, -0.3), blade, edge, align: 0 } }
@@ -691,7 +789,11 @@ const PARTS: Record<Kind, Draw> = {
     // The knees face the way the hips do, so the feet turn with them.
     const step = (x: number, z: number, lead: boolean): LegPose => {
       const at = yawed([x, 0, z], total)
-      return { at: [x > 0 ? at[0] : -at[0], hop * (lead ? 1.4 : 0.6), at[2]], foot: [14 + 16 * out, (x > 0 ? -1 : 1) * total + 16, 0], knee: [0.3, 0, 1] }
+      return {
+        at: [x > 0 ? at[0] : -at[0], hop * (lead ? 1.4 : 0.6), at[2]],
+        foot: [14 + 16 * out, (x > 0 ? -1 : 1) * total + 16, 0],
+        knee: [0.3, 0, 1],
+      }
     }
     const wide = 0.2 + 0.05 * weight + 0.1 * low
     // A spinner spots: the head stays on the target, then whips around ahead of the body.
@@ -719,8 +821,18 @@ const PARTS: Record<Kind, Draw> = {
       if (hold.grip === 'pole') return { right, left: { at: slide(c, at, blade, w > 0 ? -hold.gap : hold.gap), blade, edge, align: 0 } }
       // The other arm goes straight out to balance, blade and all.
       const drop = clamp(height - c.at[1], -0.4, 0.1) * 0.8
-      if (hold.grip === 'dual') return { right, left: { at: near(c, mix([-0.24, -0.14, 0.4], [-0.66, drop, -0.02], out)), blade: yawed(norm(mix([0.35, 0.55, 0.75], [-0.95, -0.12, -0.3], out)), c.facing), edge: yawed([0, 0, -w], c.facing), align: 0.4 } }
-      if (hold.grip === 'fists') return { right, left: { at: near(c, [-0.52, -0.1, 0.05]), blade: [0, 1, 0], edge: yawed([-1, 0, 0], c.facing), align: 0.3 } }
+      if (hold.grip === 'dual')
+        return {
+          right,
+          left: {
+            at: near(c, mix([-0.24, -0.14, 0.4], [-0.66, drop, -0.02], out)),
+            blade: yawed(norm(mix([0.35, 0.55, 0.75], [-0.95, -0.12, -0.3], out)), c.facing),
+            edge: yawed([0, 0, -w], c.facing),
+            align: 0.4,
+          },
+        }
+      if (hold.grip === 'fists')
+        return { right, left: { at: near(c, [-0.52, -0.1, 0.05]), blade: [0, 1, 0], edge: yawed([-1, 0, 0], c.facing), align: 0.3 } }
       return { right }
     }
     if (hold.grip === 'one') beat.armL = hold.shield ? free(hold, ahead) : { upper: [1, -0.15, -0.15], fore: [1, 0.05, 0.1], hand: 'open' }
@@ -744,7 +856,11 @@ const PARTS: Record<Kind, Draw> = {
     // Turning the shoulder in adds reach, so the back hand ends up in front.
     const [h0, h1, c0, c1] = p.lead ? [22, 44, 4, 24] : pole ? [-74, -14, -16, 0] : two ? [-48, 14, -26, 14] : [-52, 34, -28, 32]
     const out: Beat = {
-      hips: [0, fists ? -0.09 - 0.04 * go - 0.22 * low : -lerp(0.13, 0.17, weight) - 0.11 * go - 0.22 * low, -0.13 * coil + lerp(0.17, 0.26, weight) * hit],
+      hips: [
+        0,
+        fists ? -0.09 - 0.04 * go - 0.22 * low : -lerp(0.13, 0.17, weight) - 0.11 * go - 0.22 * low,
+        -0.13 * coil + lerp(0.17, 0.26, weight) * hit,
+      ],
       turn: [3 + (fists ? 9 : 15) * go, lerp(h0, h1, go), 0],
       spine: [2 + (fists ? 10 : 15) * go + 12 * low - 20 * Math.sin(pitch) * go, lerp(c0, c1, go), p.lead ? 4 * go : -4 * go],
       head: [2 - 8 * Math.sin(pitch), 0, 0],
@@ -756,15 +872,33 @@ const PARTS: Record<Kind, Draw> = {
         const from = near(c, p.lead ? [0.08, -0.02, 0.4] : [0.17, -0.12, 0.1])
         const reach = 0.56 + push
         const base = near(c, [0.16, 0, 0.02])
-        const to = add([base[0] * 0.6, lerp(base[1], v.height, 0.6), base[2]], norm([-base[0] * 0.5, dir[1] + (v.height - base[1]) * 0.4, 1]), reach)
+        const to = add(
+          [base[0] * 0.6, lerp(base[1], v.height, 0.6), base[2]],
+          norm([-base[0] * 0.5, dir[1] + (v.height - base[1]) * 0.4, 1]),
+          reach,
+        )
         const at = mix(from, to, k)
         const roll = smoothstep(0.1, 0.8, k)
-        const right: Hand = { at, blade: norm(mix(yawed([0.35, 0.95, -0.1], c.facing), [-1, 0.12, 0], roll)), edge: norm(mix(yawed([-0.1, 0.1, 1], c.facing), dir, roll)), align: 1 }
-        if (v.hand === 'both') return { right, left: { ...right, at: add(at, [-0.13, 0.0, 0]), blade: mirrored(right.blade), edge: right.edge } }
+        const right: Hand = {
+          at,
+          blade: norm(mix(yawed([0.35, 0.95, -0.1], c.facing), [-1, 0.12, 0], roll)),
+          edge: norm(mix(yawed([-0.1, 0.1, 1], c.facing), dir, roll)),
+          align: 1,
+        }
+        if (v.hand === 'both')
+          return { right, left: { ...right, at: add(at, [-0.13, 0.0, 0]), blade: mirrored(right.blade), edge: right.edge } }
         return { right, left: guardFist(c, hit) }
       }
-      const from: V3 = pole ? near(c, [0.2, -0.3 + (v.height - 1.15) * 0.4, -0.22]) : two ? near(c, [0.2, -0.16, 0.06]) : near(c, [0.24, -0.16, -0.08])
-      const base: V3 = pole ? near(c, [0.12, -0.24, 0]) : two ? [c.at[0] * 0.4, lerp(c.at[1], v.height, 0.7), c.at[2]] : near(c, [0.17, 0, 0])
+      const from: V3 = pole
+        ? near(c, [0.2, -0.3 + (v.height - 1.15) * 0.4, -0.22])
+        : two
+          ? near(c, [0.2, -0.16, 0.06])
+          : near(c, [0.24, -0.16, -0.08])
+      const base: V3 = pole
+        ? near(c, [0.12, -0.24, 0])
+        : two
+          ? [c.at[0] * 0.4, lerp(c.at[1], v.height, 0.7), c.at[2]]
+          : near(c, [0.17, 0, 0])
       const to = add([base[0] * 0.6, lerp(base[1], v.height, pole ? 0.4 : 0.65), base[2]], dir, (pole ? 0.42 : two ? 0.5 : 0.56) + push)
       const at = mix(from, to, k)
       const blade = norm(mix(aim(pivot, dir, at, hold.length), dir, 0.35))
@@ -773,7 +907,8 @@ const PARTS: Record<Kind, Draw> = {
       if (two) return { right, left: { at: add(at, blade, -hold.gap), blade, edge, align: 0.1 } }
       // The front hand is a guide the shaft slides through.
       if (pole) return { right, left: { at: slide(c, at, blade, lerp(hold.gap + 0.16, hold.gap - 0.12, k)), blade, edge, align: 0 } }
-      if (hold.grip === 'dual') return { right, left: v.hand === 'both' ? { ...right, at: add(at, [-0.2, -0.02, 0]), align: 0.4 } : offhand(c, ahead) }
+      if (hold.grip === 'dual')
+        return { right, left: v.hand === 'both' ? { ...right, at: add(at, [-0.2, -0.02, 0]), align: 0.4 } : offhand(c, ahead) }
       return { right }
     }
     if (hold.grip === 'one') out.armL = free(hold, ahead)
@@ -796,19 +931,25 @@ const PARTS: Record<Kind, Draw> = {
         const edge: V3 = [0, 0.1, 1]
         const at = near(c, mix([0.2, -0.34, 0.2], [0.2, -0.24, 0.47], k))
         const gap = hold.grip === 'pole' || hold.grip === 'bow' ? 0.46 : 0.42
-        if (hold.grip === 'bow') return { right: { at, blade, edge, align: 0.2 }, left: { at: add(at, blade, gap), blade, edge, align: 0.4 } }
+        if (hold.grip === 'bow')
+          return { right: { at, blade, edge, align: 0.2 }, left: { at: add(at, blade, gap), blade, edge, align: 0.4 } }
         return { right: { at, blade, edge, align: 0.4 }, left: { at: add(at, blade, gap), blade, edge, align: 0 } }
       },
     }
   },
 
   /** Falling point first, then driven into the ground. */
-  plunge(p, now, ahead, s) {
+  plunge(_, now, ahead, s) {
     const { hold } = s
     const k = smoothstep(-1, 0, ahead)
     const land = smoothstep(0.65, 1, now)
     const two = hold.grip !== 'one' && hold.grip !== 'fists'
-    const leg = (side: number): LegPose => (land > 0 ? { at: [0.15, 0.1 * (1 - land), side * 0.24], foot: [side < 0 ? 40 : 0, 16, 0], knee: [0.4, 0, 1] } : side < 0 ? { thigh: [0.2, -0.6, 0.6], shin: [0.06, -0.7, -0.85], foot: [34, 0, 0] } : { thigh: [0.18, -0.35, 0.9], shin: [0.05, -0.85, -0.55], foot: [30, 0, 0] })
+    const leg = (side: number): LegPose =>
+      land > 0
+        ? { at: [0.15, 0.1 * (1 - land), side * 0.24], foot: [side < 0 ? 40 : 0, 16, 0], knee: [0.4, 0, 1] }
+        : side < 0
+          ? { thigh: [0.2, -0.6, 0.6], shin: [0.06, -0.7, -0.85], foot: [34, 0, 0] }
+          : { thigh: [0.18, -0.35, 0.9], shin: [0.05, -0.85, -0.55], foot: [30, 0, 0] }
     return {
       hips: [0, lerp(0.02, -0.04, k) - 0.36 * land, 0],
       turn: [lerp(-8, 18, k), -8, 0],
@@ -831,7 +972,7 @@ const PARTS: Record<Kind, Draw> = {
   },
 
   /** Everything overhead, then into the ground. It lands on the first active frame. */
-  slam(p, now, ahead, s) {
+  slam(_, now, ahead, s) {
     const { hold, weight } = s
     const u = now < 0 ? smoothstep(-0.6, 0, now) ** 1.6 : 1
     const e = ahead < 0 ? smoothstep(-0.75, 0, ahead) : 1
@@ -841,14 +982,19 @@ const PARTS: Record<Kind, Draw> = {
       turn: [lerp(-10, 26, e), 0, 0],
       spine: [lerp(-26, 34, e), 0, 0],
       head: [lerp(-8, 18, e), 0, 0],
-      legL: { at: [0.13, 0.1 * (1 - e) * smoothstep(-1.1, -0.9, ahead), lerp(0.16, 0.34, e)], foot: [16 * (1 - e), 10, 0], knee: [0.35, 0, 1] },
+      legL: {
+        at: [0.13, 0.1 * (1 - e) * smoothstep(-1.1, -0.9, ahead), lerp(0.16, 0.34, e)],
+        foot: [16 * (1 - e), 10, 0],
+        knee: [0.35, 0, 1],
+      },
       legR: { at: [0.14, 0, lerp(-0.14, -0.34, e)], foot: [lerp(24, 34, e), 28, 0], knee: [0.35, 0, 1] },
       armL: hold.grip === 'one' ? free(hold, ahead) : undefined,
       hands: (c) => {
         const angle = lerp(150, bare ? -60 : -34, u)
         const dir = arcDir(90, angle)
         if (bare) {
-          const at: V3 = u < 1 ? near(c, mix([0.08, 0.42, -0.04], [0.09, -0.5, 0.5], u)) : [0.09, Math.max(0.08, c.at[1] - 0.62), c.at[2] + 0.36]
+          const at: V3 =
+            u < 1 ? near(c, mix([0.08, 0.42, -0.04], [0.09, -0.5, 0.5], u)) : [0.09, Math.max(0.08, c.at[1] - 0.62), c.at[2] + 0.36]
           const right: Hand = { at, blade: norm([-0.2, 0.3, 1]), edge: norm([0, lerp(1, -1, u), 0.3]), align: 0.4 }
           return { right, left: { at: mirrored(at), blade: mirrored(right.blade), edge: right.edge, align: 0.4 } }
         }
@@ -891,8 +1037,17 @@ const PARTS: Record<Kind, Draw> = {
     const folded = norm([thigh[0] * 0.15, -0.8, thigh[2] * 0.15 - 0.62])
     const shin = norm(mix(mix(norm(mix([0.02, -1, -0.12], [0.02, -0.75, -0.7], low)), folded, up), local, out))
     // The kneecap leads a kick that comes around, and faces up in one that rises.
-    const knee = norm(mix(norm(kneecap(thigh)), fromHips(norm(add(arcTangent(p.tilt, angle, p.way), [0, 0.6, 0.1])), turn), out * smoothstep(0.3, 0.8, flat)))
-    const standing: LegPose = low > 0.5 ? { at: [0.08, 0, 0.0], foot: [34, yaw * 0.8 + 14, 0], knee: [0.3, 0, 1] } : { at: [0.05, 0, 0.0], foot: [20 * out, clamp(yaw, -60, 80) * 0.85 + 12, 0], knee: [0.18, 0, 1] }
+    const knee = norm(
+      mix(
+        norm(kneecap(thigh)),
+        fromHips(norm(add(arcTangent(p.tilt, angle, p.way), [0, 0.6, 0.1])), turn),
+        out * smoothstep(0.3, 0.8, flat),
+      ),
+    )
+    const standing: LegPose =
+      low > 0.5
+        ? { at: [0.08, 0, 0.0], foot: [34, yaw * 0.8 + 14, 0], knee: [0.3, 0, 1] }
+        : { at: [0.05, 0, 0.0], foot: [20 * out, clamp(yaw, -60, 80) * 0.85 + 12, 0], knee: [0.18, 0, 1] }
     return {
       hips: [-0.05, -0.07 - 0.03 * (1 - out) - 0.42 * low, 0.02],
       turn,
@@ -901,7 +1056,13 @@ const PARTS: Record<Kind, Draw> = {
       head: [2, clamp(yaw * 0.2, -16, 16), -8 * out * high * flat],
       legR: { thigh, shin, knee, foot: [34 * out + 12, 0, 0] },
       legL: standing,
-      hands: (c) => armed(c, s, { at: near(c, [0.3, -0.2, lerp(0.22, -0.02, out)]), blade: yawed(norm([0.3, 0.95, 0]), c.facing), edge: yawed([0.2, 0, 1], c.facing), align: 0.2 }),
+      hands: (c) =>
+        armed(c, s, {
+          at: near(c, [0.3, -0.2, lerp(0.22, -0.02, out)]),
+          blade: yawed(norm([0.3, 0.95, 0]), c.facing),
+          edge: yawed([0.2, 0, 1], c.facing),
+          align: 0.2,
+        }),
     }
   },
 
@@ -926,7 +1087,13 @@ const PARTS: Record<Kind, Draw> = {
       head: [3, 0, 0],
       legR: { thigh, shin, foot: [knee ? 30 : lerp(16, -4, k), 0, 0] },
       legL: { at: [0.05, 0, 0.02], foot: [(knee ? 34 : 14) * k, 26, 0], knee: [0.15, 0, 1] },
-      hands: (c) => armed(c, s, { at: near(c, [0.26, -0.16, lerp(0.26, -0.1, k)]), blade: yawed(norm([0.3, 0.95, 0]), c.facing), edge: yawed([0.2, 0, 1], c.facing), align: 0.2 }),
+      hands: (c) =>
+        armed(c, s, {
+          at: near(c, [0.26, -0.16, lerp(0.26, -0.1, k)]),
+          blade: yawed(norm([0.3, 0.95, 0]), c.facing),
+          edge: yawed([0.2, 0, 1], c.facing),
+          align: 0.2,
+        }),
     }
   },
 
@@ -941,9 +1108,25 @@ const PARTS: Record<Kind, Draw> = {
       turn: [lerp(-12, dive ? -4 : 12, e), 0, 0],
       spine: [lerp(-4, 18, e), 0, 0],
       head: [10, 0, 0],
-      legR: land < 1 ? { thigh: norm(mix([0.12, 0.2, 1], [0.1, -0.85, 0.5], u)), shin: norm(mix([0.03, -1, -0.15], [0.03, -1, 0.18], u)), foot: [lerp(-6, dive ? 14 : 0, u), 0, 0] } : { at: [0.12, 0, 0.24], foot: [0, 12, 0], knee: [0.35, 0, 1] },
-      legL: dive && land < 1 ? { thigh: [0.16, -0.2, 0.95], shin: [0.05, -0.75, -0.7], foot: [30, 0, 0] } : { at: [0.12, 0, -0.12], foot: [dive ? 30 : 0, 22, 0], knee: [0.3, 0, 1] },
-      hands: (c) => armed(c, s, { at: near(c, mix([0.36, 0.16, 0.24], [0.5, -0.1, 0.1], e)), blade: yawed(norm([0.2, 0.9, 0.3]), c.facing), edge: yawed([0.6, 0, 0.8], c.facing), align: 0.1 }),
+      legR:
+        land < 1
+          ? {
+              thigh: norm(mix([0.12, 0.2, 1], [0.1, -0.85, 0.5], u)),
+              shin: norm(mix([0.03, -1, -0.15], [0.03, -1, 0.18], u)),
+              foot: [lerp(-6, dive ? 14 : 0, u), 0, 0],
+            }
+          : { at: [0.12, 0, 0.24], foot: [0, 12, 0], knee: [0.35, 0, 1] },
+      legL:
+        dive && land < 1
+          ? { thigh: [0.16, -0.2, 0.95], shin: [0.05, -0.75, -0.7], foot: [30, 0, 0] }
+          : { at: [0.12, 0, -0.12], foot: [dive ? 30 : 0, 22, 0], knee: [0.3, 0, 1] },
+      hands: (c) =>
+        armed(c, s, {
+          at: near(c, mix([0.36, 0.16, 0.24], [0.5, -0.1, 0.1], e)),
+          blade: yawed(norm([0.2, 0.9, 0.3]), c.facing),
+          edge: yawed([0.6, 0, 0.8], c.facing),
+          align: 0.1,
+        }),
     }
   },
 
@@ -962,7 +1145,12 @@ const PARTS: Record<Kind, Draw> = {
       armL: balance(ahead),
       hands: (c) => ({
         right: {
-          at: near(c, u < 1 ? mix(mix([0.34, 0.16, -0.16], [0.26, 0.36, 0.06], smoothstep(0, 0.5, u)), [0.1, 0.12, 0.54], smoothstep(0.4, 1, u)) : mix([0.1, 0.12, 0.54], [-0.12, -0.34, 0.38], over)),
+          at: near(
+            c,
+            u < 1
+              ? mix(mix([0.34, 0.16, -0.16], [0.26, 0.36, 0.06], smoothstep(0, 0.5, u)), [0.1, 0.12, 0.54], smoothstep(0.4, 1, u))
+              : mix([0.1, 0.12, 0.54], [-0.12, -0.34, 0.38], over),
+          ),
           blade: yawed(norm(mix([0.1, 0.5, -0.8], [-0.4, 0.8, 0.4], u)), c.facing),
           edge: yawed(norm(mix([0.3, 0.8, 0.2], [0, -0.4, 1], u)), c.facing),
           align: 0.6,
@@ -985,8 +1173,25 @@ const PARTS: Record<Kind, Draw> = {
       turn: [2, -80, 0],
       spine: [-2, 4, -16 * rise],
       head: [-8 * rise, -2, 0],
-      armL: { reach: [0.06, 1.35 + 0.5 * rise - drop, 0.57], elbow: [0.9, -0.7, 0], blade: [-0.16, 1, -0.1 * rise], edge: [0, 0.1, 1], shrug: [0, 6], hand: 'grip' },
-      armR: { reach: add(gone > 0 ? mix([0.07, 1.4, -0.06], mix([0.24, 1.38, -0.3], [0.2, 1.1, 0.1], settle), gone) : mix([0.05, 1.34, 0.42], [0.07, 1.4, -0.06], pull), [0, -drop, 0]), elbow: [1, 0.25, -0.6], wrist: [0, 0, 0], hand: gone > 0.5 ? 'open' : 'pinch' },
+      armL: {
+        reach: [0.06, 1.35 + 0.5 * rise - drop, 0.57],
+        elbow: [0.9, -0.7, 0],
+        blade: [-0.16, 1, -0.1 * rise],
+        edge: [0, 0.1, 1],
+        shrug: [0, 6],
+        hand: 'grip',
+      },
+      armR: {
+        reach: add(
+          gone > 0
+            ? mix([0.07, 1.4, -0.06], mix([0.24, 1.38, -0.3], [0.2, 1.1, 0.1], settle), gone)
+            : mix([0.05, 1.34, 0.42], [0.07, 1.4, -0.06], pull),
+          [0, -drop, 0],
+        ),
+        elbow: [1, 0.25, -0.6],
+        wrist: [0, 0, 0],
+        hand: gone > 0.5 ? 'open' : 'pinch',
+      },
       legL: { at: [0.08, 0, 0.28 + 0.1 * kneel], foot: [0, 10, 0] },
       legR: { at: [0.1, 0, -0.28 - 0.1 * kneel], foot: [30 * kneel, 74, 0] },
     }

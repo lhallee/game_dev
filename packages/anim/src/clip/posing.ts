@@ -198,10 +198,7 @@ export function flipPose(d: PoseDef): PoseDef {
 function aimLimb(dir: Vector3, hinge: Vector3, side: number, out: Quaternion): Quaternion {
   // In the zero pose the arm runs along side * X and its elbow turns about side * Y.
   ax.copy(dir).multiplyScalar(side)
-  ay.copy(hinge)
-    .addScaledVector(dir, -hinge.dot(dir))
-    .normalize()
-    .multiplyScalar(side)
+  ay.copy(hinge).addScaledVector(dir, -hinge.dot(dir)).normalize().multiplyScalar(side)
   az.crossVectors(ax, ay)
   return out.setFromRotationMatrix(m1.makeBasis(ax, ay, az))
 }
@@ -311,8 +308,12 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
       u.copy(mid).sub(from).normalize()
       f.copy(end).sub(mid).normalize()
     } else {
-      limb(a.upper ?? STAND.arms.upper, x, u).normalize().applyQuaternion(chest)
-      limb(a.fore ?? a.upper ?? STAND.arms.fore, x, f).normalize().applyQuaternion(chest)
+      limb(a.upper ?? STAND.arms.upper, x, u)
+        .normalize()
+        .applyQuaternion(chest)
+      limb(a.fore ?? a.upper ?? STAND.arms.fore, x, f)
+        .normalize()
+        .applyQuaternion(chest)
       shoulder(u)
     }
     hinge.crossVectors(u, f)
@@ -321,7 +322,11 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
     vA.set(0.3 * x, -0.3, 0.9).applyQuaternion(chest)
     vA.addScaledVector(u, -vA.dot(u)).normalize()
     vB.crossVectors(vA, u).normalize()
-    hinge.normalize().multiplyScalar(1 - straight).addScaledVector(vB, straight).normalize()
+    hinge
+      .normalize()
+      .multiplyScalar(1 - straight)
+      .addScaledVector(vB, straight)
+      .normalize()
 
     put(ids[1], aimLimb(u, hinge, x, new Quaternion()), ids[0])
     const fore = aimLimb(f, hinge, x, new Quaternion())
@@ -368,14 +373,21 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
     let toe = l.toe ?? 0
     let plant = l.plant
     if (l.thigh || l.shin) {
-      limb(l.thigh ?? [0.05, -1, 0], x, t).normalize().applyQuaternion(G[B.hips])
-      limb(l.shin ?? l.thigh ?? [0, -1, 0], x, sh).normalize().applyQuaternion(G[B.hips])
+      limb(l.thigh ?? [0.05, -1, 0], x, t)
+        .normalize()
+        .applyQuaternion(G[B.hips])
+      limb(l.shin ?? l.thigh ?? [0, -1, 0], x, sh)
+        .normalize()
+        .applyQuaternion(G[B.hips])
       // Knees bend one way: forward. A straight leg has no bend to read, so its front is wherever swinging the hip would carry it.
       knee.copy(t).sub(sh)
       const straight = smoothstep(0.16, 0.01, knee.lengthSq())
       if (straight > 0) {
         const front = limb(l.knee ?? kneecap(l.thigh ?? [0.05, -1, 0]), x, vC).applyQuaternion(G[B.hips])
-        knee.normalize().multiplyScalar(1 - straight).addScaledVector(front.normalize(), straight)
+        knee
+          .normalize()
+          .multiplyScalar(1 - straight)
+          .addScaledVector(front.normalize(), straight)
       }
       // The foot follows the shin when it is in the air.
       vB.copy(sh).negate()

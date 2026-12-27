@@ -1,4 +1,4 @@
-import { clamp, type EaseName, ease } from '@gf/core'
+import { clamp, DEG, type EaseName, ease } from '@gf/core'
 import { Vector3 } from 'three'
 import { B, BODY_BONES, bone, SIDES } from '../bones.ts'
 import type { ExpressionName } from '../model/face.ts'
@@ -45,6 +45,8 @@ export interface ClipDef {
   face?: ExpressionName
   /** For sitting: how high the seat is, in meters, for a 1.7 m adult. */
   seat?: number
+  /** The arms follow a path that matters more than how fast they have to turn for it. */
+  exact?: boolean
 }
 
 /** How early each part of the body moves, as a share of `lead`. */
@@ -279,11 +281,50 @@ export class Clip {
       for (let k = 0; k < BODY_BONES * 4; k += 4) {
         const a = (i - 1) * POSE_SIZE + k
         const b = i * POSE_SIZE + k
-        if (data[a] * data[b] + data[a + 1] * data[b + 1] + data[a + 2] * data[b + 2] + data[a + 3] * data[b + 3] < 0) for (let c = 0; c < 4; c++) data[b + c] *= -1
+        if (data[a] * data[b] + data[a + 1] * data[b + 1] + data[a + 2] * data[b + 2] + data[a + 3] * data[b + 3] < 0)
+          for (let c = 0; c < 4; c++) data[b + c] *= -1
       }
+    if (!this.loop) calm(data, n, (def.length / (n - 1)) * FASTEST, def.exact ? 2.2 : 1)
     this.data = data
     return data
   }
+}
+
+/** Radians per second. Joints that turn faster than this look broken instead of quick. */
+const FASTEST = 46 * DEG * 60
+
+/**
+ * Spread sudden turns over the frames around them. An arm that passes straight
+ * overhead or a leg that swings up past its hip can flip around in one frame,
+ * and the eye catches it even in the fastest swing. Everything slower than
+ * `limit` radians per frame stays exactly as it was. Arms get `arms` times that.
+ */
+function calm(data: Float32Array, n: number, limit: number, arms: number) {
+  const ahead = new Float32Array(n * 4)
+  const back = new Float32Array(n * 4)
+  for (let bone = 0; bone < BODY_BONES; bone++) {
+    const most = Math.min(3, limit * (bone >= B.leftShoulder && bone <= B.rightHand ? arms : 1))
+    let quick = false
+    for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) ahead[i * 4 + c] = back[i * 4 + c] = data[i * POSE_SIZE + bone * 4 + c]
+    // Once forward and once backward, so that half of the turn comes early and half late.
+    for (let i = 1; i < n; i++) quick = follow(ahead, i * 4, (i - 1) * 4, most) || quick
+    if (!quick) continue
+    for (let i = n - 2; i >= 0; i--) follow(back, i * 4, (i + 1) * 4, most)
+    for (let i = 0; i < n; i++) qLerp(data, i * POSE_SIZE + bone * 4, ahead, i * 4, back, i * 4, 0.5)
+  }
+}
+/** Bring the rotation at `i` within reach of the one at `from`. Says whether it had to. */
+function follow(q: Float32Array, i: number, from: number, most: number): boolean {
+  let dot = q[i] * q[from] + q[i + 1] * q[from + 1] + q[i + 2] * q[from + 2] + q[i + 3] * q[from + 3]
+  const side = dot < 0 ? -1 : 1
+  dot = Math.min(1, dot * side)
+  const half = Math.acos(dot)
+  if (half * 2 <= most) return false
+  const s = 1 / Math.sin(half)
+  const b = Math.sin(most / 2) * s * side
+  const a = Math.sin(half - most / 2) * s
+  for (let c = 0; c < 4; c++) q[i + c] = q[from + c] * a + q[i + c] * b
+  return true
 }
 
 /** Reads a motion between its keys. */
@@ -387,7 +428,8 @@ const unit = (q: Float32Array, i: number) => {
 /** Flip quaternions to the side nearest the previous key. */
 function align(w: Float32Array, before: Float32Array) {
   const fix = (i: number) => {
-    if (w[i] * before[i] + w[i + 1] * before[i + 1] + w[i + 2] * before[i + 2] + w[i + 3] * before[i + 3] < 0) for (let k = 0; k < 4; k++) w[i + k] *= -1
+    if (w[i] * before[i] + w[i + 1] * before[i + 1] + w[i + 2] * before[i + 2] + w[i + 3] * before[i + 3] < 0)
+      for (let k = 0; k < 4; k++) w[i + k] *= -1
   }
   for (let b = 0; b < BODY_BONES; b++) fix(b * 4)
   for (let i = 0; i < 2; i++) fix(POSE_SIZE + i * FOOT + 3)
@@ -408,7 +450,9 @@ export function clip(name: string): Clip {
   const c = findClip(name)
   if (!c) {
     const near = [...clips.keys()].filter((k) => k.includes(name.split(/[-/]/)[0])).slice(0, 8)
-    throw new Error(`No clip "${name}".${near.length ? ` Similar: ${near.join(', ')}.` : ''} See \`clips\` for all ${clips.size}, or add one with defineClip.`)
+    throw new Error(
+      `No clip "${name}".${near.length ? ` Similar: ${near.join(', ')}.` : ''} See \`clips\` for all ${clips.size}, or add one with defineClip.`,
+    )
   }
   return c
 }
@@ -428,7 +472,10 @@ export class Warp {
   readonly source: number[] = [0]
   /** Pin moments by hand: pairs of game time and clip time, both rising, starting from 0. */
   static through(clip: Clip, points: readonly (readonly [game: number, source: number])[]): Warp {
-    const w = new Warp(clip, [...Object.keys(clip.markers), ''].map(() => 1))
+    const w = new Warp(
+      clip,
+      [...Object.keys(clip.markers), ''].map(() => 1),
+    )
     w.game.length = w.source.length = 1
     for (const [g, s] of points) {
       const last = w.game.length - 1
@@ -441,7 +488,9 @@ export class Warp {
     const marks = Object.values(clip.markers).sort((a, b) => a - b)
     if (phases.length !== marks.length + 1) {
       const names = Object.keys(clip.markers)
-      throw new Error(`Clip "${clip.name}" has ${marks.length + 1} parts (split at ${names.join(', ') || 'no markers'}), but got ${phases.length} durations`)
+      throw new Error(
+        `Clip "${clip.name}" has ${marks.length + 1} parts (split at ${names.join(', ') || 'no markers'}), but got ${phases.length} durations`,
+      )
     }
     let t = 0
     phases.forEach((d, i) => {

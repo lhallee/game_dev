@@ -1,15 +1,11 @@
-/**
- * Draw characters in poses, in software:
- *
- *   node packages/anim/tools/pose.ts out.png pose <name,name|all> [cast]    poses from tools/poses
- *   node packages/anim/tools/pose.ts out.png clip <name> [cast] [frames]    a strip of frames from a clip
- */
+/** People in poses, bent on the CPU. Shared by the tools that draw contact sheets in software. */
 import { Quaternion, Vector3 } from 'three'
 import { CAST } from '../src/cast.ts'
 import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
 import type { MeshBuilder } from '../src/model/mesh.ts'
 import { bodyColliders, Cloth } from '../src/rig/cloth.ts'
 import { humanShape, Rig } from '../src/rig/skeleton.ts'
+import { facePainter } from './face.ts'
 import type { RasterMesh } from './raster.ts'
 
 export interface Puppet {
@@ -54,7 +50,14 @@ export function posed(p: Puppet, at = new Vector3(), turn = new Quaternion()): R
         v.toArray(dst as unknown as number[], i * 3)
       }
     }
-    return { position, normal, color: b.tint, index: b.index, ao: b.extra.filter((_, i) => i % 2 === 1) }
+    return {
+      position,
+      normal,
+      color: b.tint,
+      index: b.index,
+      ao: b.extra.filter((_, i) => i % 2 === 1),
+      paint: b === p.model.head ? { at: p.model.faceUv, draw: facePainter(p.model.face) } : undefined,
+    }
   }
   return [skin(p.model.head), skin(p.model.rest)]
 }

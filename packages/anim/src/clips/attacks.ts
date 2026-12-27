@@ -12,8 +12,29 @@ interface Base {
   hand?: SwingLimb
   frames?: [number, number]
 }
-const cut = (tilt: number, from: number, to: number, o: Base & { reach?: number } = {}): SwingShape => ({ kind: 'arc', tilt, from, to, height: 1.15, forward: 0, hand: 'right', reach: 2.2, ease: 'sineInOut' as EaseName, ...o })
-const stab = (o: Base & { reach?: number; side?: number; pitch?: number } = {}): SwingShape => ({ kind: 'thrust', side: 0, pitch: 0, height: 1.15, forward: 0, hand: 'right', reach: 2.4, ease: 'quadOut' as EaseName, ...o })
+const cut = (tilt: number, from: number, to: number, o: Base & { reach?: number } = {}): SwingShape => ({
+  kind: 'arc',
+  tilt,
+  from,
+  to,
+  height: 1.15,
+  forward: 0,
+  hand: 'right',
+  reach: 2.2,
+  ease: 'sineInOut' as EaseName,
+  ...o,
+})
+const stab = (o: Base & { reach?: number; side?: number; pitch?: number } = {}): SwingShape => ({
+  kind: 'thrust',
+  side: 0,
+  pitch: 0,
+  height: 1.15,
+  forward: 0,
+  hand: 'right',
+  reach: 2.4,
+  ease: 'quadOut' as EaseName,
+  ...o,
+})
 const ring = (radius = 2.5, o: Base = {}): SwingShape => ({ kind: 'burst', radius, height: 0.1, forward: 0, hand: 'both', ...o })
 
 const downLeft = (o?: Base) => cut(-38, -120, 80, o)
@@ -28,7 +49,8 @@ const around = (o?: Base) => cut(0, -170, 190, o)
 /** Frames at 60 per second: before it hits, while it hits, and after. */
 type Beat = [windup: number, active: number, recovery: number]
 const set = (weapon: string, attacks: Record<string, [Beat, SwingShape[], air?: boolean]>) => {
-  for (const [name, [[w, a, r], volumes, air]] of Object.entries(attacks)) defineSwing({ name: `${weapon}-${name}`, weapon, volumes, timing: { windup: w / 60, active: a / 60, recovery: r / 60 }, air })
+  for (const [name, [[w, a, r], volumes, air]] of Object.entries(attacks))
+    defineSwing({ name: `${weapon}-${name}`, weapon, volumes, timing: { windup: w / 60, active: a / 60, recovery: r / 60 }, air })
 }
 
 for (const weapon of ['sword', 'longsword'])
@@ -59,15 +81,30 @@ set('greatsword', {
 set('dual', {
   'light-1': [[6, 3, 13], [downLeft()]],
   'light-2': [[5, 3, 13], [downRight({ hand: 'left' })]],
-  'light-3': [[7, 6, 14], [acrossLeft({ frames: [0, 3] }), acrossRight({ hand: 'left', frames: [3, 6] })]],
-  heavy: [[12, 4, 22], [downLeft(), downRight({ hand: 'left' })]],
+  'light-3': [
+    [7, 6, 14],
+    [acrossLeft({ frames: [0, 3] }), acrossRight({ hand: 'left', frames: [3, 6] })],
+  ],
+  heavy: [
+    [12, 4, 22],
+    [downLeft(), downRight({ hand: 'left' })],
+  ],
   thrust: [[12, 4, 20], [stab({ hand: 'both' })]],
-  spin: [[13, 18, 22], [around({ frames: [0, 6] }), around({ frames: [6, 12] }), around({ frames: [12, 18] })]],
-  launch: [[12, 5, 20], [rising({ frames: [0, 3] }), rising({ hand: 'left', frames: [2, 5] })]],
+  spin: [
+    [13, 18, 22],
+    [around({ frames: [0, 6] }), around({ frames: [6, 12] }), around({ frames: [12, 18] })],
+  ],
+  launch: [
+    [12, 5, 20],
+    [rising({ frames: [0, 3] }), rising({ hand: 'left', frames: [2, 5] })],
+  ],
 })
 set('spear', {
   'light-1': [[9, 4, 15], [stab({ reach: 3.2 })]],
-  'light-2': [[9, 11, 18], [stab({ reach: 3, pitch: -6, frames: [0, 3] }), stab({ reach: 3, pitch: 6, frames: [4, 7] }), stab({ reach: 3.3, frames: [8, 11] })]],
+  'light-2': [
+    [9, 11, 18],
+    [stab({ reach: 3, pitch: -6, frames: [0, 3] }), stab({ reach: 3, pitch: 6, frames: [4, 7] }), stab({ reach: 3.3, frames: [8, 11] })],
+  ],
   heavy: [[18, 5, 28], [stab({ reach: 3.5 })]],
   sweep: [[15, 6, 26], [cut(0, -130, 120)]],
   launch: [[15, 5, 26], [rising()]],
@@ -79,7 +116,10 @@ set('staff', {
   'light-3': [[9, 7, 16], [around()]],
   heavy: [[16, 5, 28], [overhead()]],
   thrust: [[13, 5, 22], [stab({ hand: 'both', reach: 2.8 })]],
-  whirl: [[14, 24, 22], [around({ frames: [0, 6] }), around({ frames: [6, 12] }), around({ frames: [12, 18] }), around({ frames: [18, 24] })]],
+  whirl: [
+    [14, 24, 22],
+    [around({ frames: [0, 6] }), around({ frames: [6, 12] }), around({ frames: [12, 18] }), around({ frames: [18, 24] })],
+  ],
 })
 set('unarmed', {
   jab: [[6, 3, 11], [stab({ reach: 1.15, height: 1.4, hand: 'left' })]],

@@ -82,7 +82,12 @@ export class Actor extends Puppet implements Performer {
           },
         }
       } else p = this.clips.play(c, { fade: clamp(seconds * 0.4, 0.05, 0.14), warp: drawnOut(c, seconds) })
-    } else p = this.clips.play(c, { fade: clamp(seconds * 0.3, 0.06, 0.18), seconds: Number.isFinite(seconds) ? seconds : undefined, hold: seconds === Number.POSITIVE_INFINITY })
+    } else
+      p = this.clips.play(c, {
+        fade: clamp(seconds * 0.3, 0.06, 0.18),
+        seconds: Number.isFinite(seconds) ? seconds : undefined,
+        hold: seconds === Number.POSITIVE_INFINITY,
+      })
     this.doing = p
     // Blows need the whole body. Everything else can be done on the move.
     if (c.markers.hit === undefined && !c.markers.jump) this.loose.add(p)
@@ -103,7 +108,12 @@ export class Actor extends Puppet implements Performer {
     const { windup, active, recovery } = a.timing
     const marks = Object.keys(c.markers).length
     const phases = marks === 2 ? [windup, active, recovery] : marks === 1 ? [windup, active + recovery] : undefined
-    this.blow = this.clips.play(c, { phases, seconds: phases ? undefined : windup + active + recovery, fade: Math.min(0.09, windup * 0.6), out: 0.2 })
+    this.blow = this.clips.play(c, {
+      phases,
+      seconds: phases ? undefined : windup + active + recovery,
+      fade: Math.min(0.09, windup * 0.6),
+      out: 0.2,
+    })
     return this.blow
   }
 
@@ -245,7 +255,12 @@ export class Actor extends Puppet implements Performer {
     if (how === 'burst') over = 0.08
     this.later = {
       left: how === 'burst' ? over : over * 0.55,
-      run: () => this.fade(0, how === 'burst' ? 0.1 : how === 'crumble' ? 1.1 : 1.5, how === 'crumble' ? [0, 0, 0] : how === 'burst' ? [1.6, 0.9, 0.4] : [0.55, 0.45, 1.1]),
+      run: () =>
+        this.fade(
+          0,
+          how === 'burst' ? 0.1 : how === 'crumble' ? 1.1 : 1.5,
+          how === 'crumble' ? [0, 0, 0] : how === 'burst' ? [1.6, 0.9, 0.4] : [0.55, 0.45, 1.1],
+        ),
     }
   }
   /** Seconds spent falling after death, or null once down. */

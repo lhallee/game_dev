@@ -184,7 +184,14 @@ export class Body {
     const mus = this.muscle
     const child = 1 - adult
     const m = (a: number, b: number) => lerp(a, b, fig)
-    const row = (y: number, w: number, f: number, b: number, zc: number, n = 2.2): TorsoRow => ({ y, w: w * g, f: f * g, b: b * g, z: zc * k, n })
+    const row = (y: number, w: number, f: number, b: number, zc: number, n = 2.2): TorsoRow => ({
+      y,
+      w: w * g,
+      f: f * g,
+      b: b * g,
+      z: zc * k,
+      n,
+    })
     const shoulderY = this.joints[B.leftUpperArm].y
     const at = (t: number) => lerp(hips, neck, t)
     const belly = heavy * 0.055 + child * 0.012
@@ -430,7 +437,9 @@ export class Body {
   /** Neck radius at `t`, 0 at its base and 1 under the jaw. */
   neckRadius(t: number) {
     const f = this.figure
-    return this.girth * lerp(lerp(0.056, 0.0445, f) + this.muscle * 0.006, lerp(0.05, 0.039, f) + this.muscle * 0.003, smoothstep(0, 0.6, t))
+    return (
+      this.girth * lerp(lerp(0.056, 0.0445, f) + this.muscle * 0.006, lerp(0.05, 0.039, f) + this.muscle * 0.003, smoothstep(0, 0.6, t))
+    )
   }
 }
 

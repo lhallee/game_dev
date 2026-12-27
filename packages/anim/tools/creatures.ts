@@ -6,7 +6,9 @@
  *   node packages/anim/tools/creatures.ts out.png wolf heads    close-ups of heads
  */
 import { writeFileSync } from 'node:fs'
+import { B } from '../src/bones.ts'
 import { buildPlan } from '../src/creature/asset.ts'
+import { buildFiend } from '../src/creature/fiend.ts'
 import { PRESETS } from '../src/creature/presets.ts'
 import { resolve } from '../src/creature/resolve.ts'
 import { debug, Raster, type RasterMesh } from './raster.ts'
@@ -21,17 +23,24 @@ const rows = Math.ceil(names.length / perRow)
 const r = new Raster(size * 2 * Math.min(perRow, names.length), size * rows)
 names.forEach((name, i) => {
   const t0 = performance.now()
-  const plan = buildPlan(resolve(PRESETS[name]), Number(detail))
-  const m = plan.mesh
-  console.log(`${name}: ${(performance.now() - t0).toFixed(0)} ms, ${m.count} vertices, ${m.triangles} triangles, ${plan.boneCount} bones`)
-  const mesh: RasterMesh = { position: m.position, normal: m.normal, color: m.tint, index: m.index, ao: m.extra.filter((_, k) => k % 2 === 1) }
+  const def = resolve(PRESETS[name])
+  const made = def.plan === 'fiend' ? buildFiend(def).model : buildPlan(def, Number(detail))
+  const [m, neck] = 'rest' in made ? [made.rest, made.body.joints[B.head]] : [made.mesh, made.frame.at[made.head]]
+  console.log(`${name}: ${(performance.now() - t0).toFixed(0)} ms, ${m.count} vertices, ${m.triangles} triangles, ${made.boneCount} bones`)
+  const mesh: RasterMesh = {
+    position: m.position,
+    normal: m.normal,
+    color: m.tint,
+    index: m.index,
+    ao: m.extra.filter((_, k) => k % 2 === 1),
+  }
   const x = (i % perRow) * size * 2
   const y = Math.floor(i / perRow) * size
   const { lo, hi } = bounds(m.position)
   const mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]
   if (heads) {
-    const h = plan.frame.at[plan.head]
-    const d = resolve(PRESETS[name]).head.size * plan.size * 3
+    const h = neck
+    const d = def.head.size * def.size * 3
     const at: [number, number, number] = [0, h.y, h.z - d * 0.4]
     r.draw([mesh], { from: [-d * 3.4, h.y + d * 0.6, h.z - d * 5], at, fov: 26 }, [x, y, size, size])
     r.draw([mesh], { from: [-d * 6, h.y + d * 0.3, h.z - d * 0.4], at, fov: 26 }, [x + size, y, size, size])

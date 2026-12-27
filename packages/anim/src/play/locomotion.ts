@@ -85,7 +85,8 @@ export function gaitBank(style: string | Partial<GaitStyle>): GaitBank {
   const key = typeof style === 'string' ? style : JSON.stringify(style)
   let b = banks.get(key)
   if (!b) {
-    if (typeof style === 'string' && !MOVE_STYLES[style]) throw new Error(`No way of moving called "${style}". Known: ${Object.keys(MOVE_STYLES).join(', ')}. Add one to MOVE_STYLES.`)
+    if (typeof style === 'string' && !MOVE_STYLES[style])
+      throw new Error(`No way of moving called "${style}". Known: ${Object.keys(MOVE_STYLES).join(', ')}. Add one to MOVE_STYLES.`)
     b = new GaitBank(typeof style === 'string' ? MOVE_STYLES[style] : style)
     banks.set(key, b)
   }
@@ -93,7 +94,10 @@ export function gaitBank(style: string | Partial<GaitStyle>): GaitBank {
 }
 
 /** The parts of `Motor` that animation reads. Fill one in by hand to animate something that has no motor. */
-export type MoveState = Pick<MotorData, 'mode' | 'modeTime' | 'velocity' | 'yaw' | 'grounded' | 'groundNormal' | 'wallNormal' | 'anchor' | 'waterDepth' | 'bodyHeight' | 'height'>
+export type MoveState = Pick<
+  MotorData,
+  'mode' | 'modeTime' | 'velocity' | 'yaw' | 'grounded' | 'groundNormal' | 'wallNormal' | 'anchor' | 'waterDepth' | 'bodyHeight' | 'height'
+>
 
 export const moveState = (): MoveState => ({
   mode: 'ground',

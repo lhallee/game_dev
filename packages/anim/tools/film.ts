@@ -79,8 +79,27 @@ if (import.meta.main) {
   }
   const bot = scene ? null : new Bot(game, hero, skills.expert, { flasks: 0, seed: 5 })
   const log: string[] = []
-  const note = (n2: string) => game.events.on(n2 as never, ((e: Record<string, unknown>) => log.push(`${game.time.now?.toFixed?.(2) ?? ''} ${n2} ${JSON.stringify(e, (k, v) => (k === 'volumes' || k === 'spec' || k === 'at' ? undefined : typeof v === 'number' ? Math.round(v * 100) / 100 : v))}`)) as never)
-  if (process.env.LOG) for (const x of ['combat:attack', 'combat:attackEnd', 'combat:reaction', 'combat:hit', 'combat:death', 'combat:guard', 'ai:act', 'ai:mood', 'move']) note(x)
+  const note = (n2: string) =>
+    game.events.on(
+      n2 as never,
+      ((e: Record<string, unknown>) =>
+        log.push(
+          `${game.time.now?.toFixed?.(2) ?? ''} ${n2} ${JSON.stringify(e, (k, v) => (k === 'volumes' || k === 'spec' || k === 'at' ? undefined : typeof v === 'number' ? Math.round(v * 100) / 100 : v))}`,
+        )) as never,
+    )
+  if (process.env.LOG)
+    for (const x of [
+      'combat:attack',
+      'combat:attackEnd',
+      'combat:reaction',
+      'combat:hit',
+      'combat:death',
+      'combat:guard',
+      'ai:act',
+      'ai:mood',
+      'move',
+    ])
+      note(x)
   const size = Number(process.env.SIZE ?? 200)
   const cw = Math.round(size * Number(process.env.WIDE ?? 1.25))
   const n1 = Number(count)
@@ -112,7 +131,12 @@ if (import.meta.main) {
     render.view.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, mid.clone().setY(mid.y + 0.9), new THREE.Vector3(0, 1, 0)))
     game.tick(1 / 60)
     if (t >= t0 + ((t1 - t0) * shot) / Math.max(1, n1 - 1) - 1e-6) {
-      r.draw([...meshes(render.root), ...floorTiles(mid, 4)], { from: eye.toArray(), at: [mid.x, mid.y + 0.9, mid.z], fov: 30 }, [(shot % per) * cw, Math.floor(shot / per) * size, cw, size])
+      r.draw([...meshes(render.root), ...floorTiles(mid, 4)], { from: eye.toArray(), at: [mid.x, mid.y + 0.9, mid.z], fov: 30 }, [
+        (shot % per) * cw,
+        Math.floor(shot / per) * size,
+        cw,
+        size,
+      ])
       shot++
     }
   }

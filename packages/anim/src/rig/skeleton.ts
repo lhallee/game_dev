@@ -64,9 +64,21 @@ export function humanShape(body: Body): SkeletonShape {
   const rel = (p: Vector3, bone: number) => p.clone().sub(body.joints[bone])
   sockets.push(
     // Slung across the back, handle up over the right shoulder.
-    { name: 'back', bone: B.upperChest, at: rel(back, B.upperChest), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI - 0.55) },
+    {
+      name: 'back',
+      bone: B.upperChest,
+      at: rel(back, B.upperChest),
+      turn: new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI - 0.55),
+    },
     // At the left hip, tip down and behind.
-    { name: 'hip', bone: B.hips, at: rel(hip, B.hips), turn: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(-1, 0, 0), new Vector3(0, -0.72, 0.69), new Vector3(0, 0.69, 0.72))) },
+    {
+      name: 'hip',
+      bone: B.hips,
+      at: rel(hip, B.hips),
+      turn: new Quaternion().setFromRotationMatrix(
+        new Matrix4().makeBasis(new Vector3(-1, 0, 0), new Vector3(0, -0.72, 0.69), new Vector3(0, 0.69, 0.72)),
+      ),
+    },
     { name: 'head', bone: B.head, at: new Vector3(0, body.headHeight * 0.87, 0.01 * k), turn: new Quaternion() },
     { name: 'mouth', bone: B.head, at: new Vector3(0, body.headHeight * 0.03, -body.headHeight * 0.4), turn: new Quaternion() },
     { name: 'eyes', bone: B.head, at: new Vector3(0, body.headHeight * 0.36, -body.headHeight * 0.36), turn: new Quaternion() },
@@ -302,7 +314,18 @@ const r = new Quaternion()
 const ONE = new Vector3(1, 1, 1)
 
 /** Matrix that rotates about the point `b` and moves it to `p`. */
-export function writeMatrix(m: Float32Array, i: number, q: ArrayLike<number>, qi: number, px: number, py: number, pz: number, bx: number, by: number, bz: number) {
+export function writeMatrix(
+  m: Float32Array,
+  i: number,
+  q: ArrayLike<number>,
+  qi: number,
+  px: number,
+  py: number,
+  pz: number,
+  bx: number,
+  by: number,
+  bz: number,
+) {
   const x = q[qi]
   const y = q[qi + 1]
   const z = q[qi + 2]

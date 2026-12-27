@@ -12,7 +12,10 @@ export const smin = (a: number, b: number, k: number) => {
 /** Smoothly carve `b` out of `a`. */
 export const scut = (a: number, b: number, k: number) => -smin(-a, b, k)
 
-export const sphere = (cx: number, cy: number, cz: number, r: number): Sdf => (x, y, z) => Math.hypot(x - cx, y - cy, z - cz) - r
+export const sphere =
+  (cx: number, cy: number, cz: number, r: number): Sdf =>
+  (x, y, z) =>
+    Math.hypot(x - cx, y - cy, z - cz) - r
 
 export const ellipsoid =
   (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): Sdf =>

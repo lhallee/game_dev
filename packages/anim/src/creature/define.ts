@@ -10,7 +10,13 @@ export interface CoatDef {
   /** Muzzle, lower legs, and ear tips. */
   points: string
   surface: 'fur' | 'scale' | 'skin' | 'leather' | 'bone' | 'stone' | 'shell' | 'plain'
-  marks: { kind: 'spots' | 'stripes' | 'patches' | 'cracks'; color: string; amount: number; size: number; /** Light in the marks. */ glow: number } | null
+  marks: {
+    kind: 'spots' | 'stripes' | 'patches' | 'cracks'
+    color: string
+    amount: number
+    size: number /** Light in the marks. */
+    glow: number
+  } | null
   rough: number
 }
 
@@ -37,8 +43,13 @@ export interface BeastShape {
     size: number
     muscle: number
   }
-  neck: { length: number; /** Degrees up from level. */ rise: number; /** Radius at the base and top. */ thick: readonly [number, number] }
-  tail: { length: number; thick: number; /** Degrees above level at the root. */ lift: number; tip: 'bush' | 'tuft' | 'scut' | 'hair' | 'bare' | 'spikes' | 'club' | 'taper' }
+  neck: { length: number /** Degrees up from level. */; rise: number /** Radius at the base and top. */; thick: readonly [number, number] }
+  tail: {
+    length: number
+    thick: number /** Degrees above level at the root. */
+    lift: number
+    tip: 'bush' | 'tuft' | 'scut' | 'hair' | 'bare' | 'spikes' | 'club' | 'taper'
+  }
   mane: { kind: 'none' | 'ruff' | 'crest' | 'hang' | 'spines' | 'crystals'; length: number; color: string; glow: number }
   /** Loose hair at the elbows, chest, and haunches, 0..1. */
   shag: number
@@ -48,7 +59,7 @@ export interface BeastShape {
 
 export interface WingShape {
   style: 'membrane' | 'feather' | 'insect'
-  /** Tip to tip, as a multiple of the body's length. */
+  /** Tip to tip, as a multiple of the body's length without neck and tail. */
   span: number
   chord: number
   color: string
@@ -64,8 +75,10 @@ export interface SerpentShape {
   thick: number
   middle: number
   neck: number
-  /** Height it rears its head to at rest. */
+  /** How much of the body it holds off the ground at rest. */
   raise: number
+  /** The rest of it stays under the ground. */
+  buried: boolean
   /** Plates along the back. */
   ridge: 'none' | 'fin' | 'spines' | 'plates' | 'rings'
   ridgeColor: string
@@ -96,8 +109,9 @@ export interface CrawlerShape {
   glow: number
 }
 
-/** Birds. Shares of `size`, which is the height at rest. */
+/** Birds and bats. Shares of `size`, which is the height at rest. Leave the beak at length 0 to give it a beast's head. */
 export interface BirdShape {
+  /** Half width, half height, and half length. */
   body: readonly [number, number, number]
   legs: number
   neck: number
@@ -105,7 +119,6 @@ export interface BirdShape {
   beak: { length: number; hook: number; color: string; thick: number }
   tail: number
   crest: number
-  wing: number
 }
 
 /** Two legs, two arms, and nothing else you would want to meet. Uses the human skeleton and its clips. */
@@ -122,14 +135,24 @@ export interface FiendShape {
   bulk: number
   /** Ribs and spine showing, 0..1. */
   gaunt: number
-  /** Degrees the back is bent. */
+  /** Degrees the back is bent. Pushes the head forward and down. */
   hunch: number
+  /** Size of the hands, where 1 is human. */
+  hands: number
+  /** Length of the claws. 0 leaves blunt fingers. */
   claws: number
-  feet: 'foot' | 'hoof' | 'claw' | 'block' | 'none'
-  /** Head to put on it. Leave it out to use `head`. */
-  face: 'beast' | 'skull' | 'none' | 'helm' | 'mask'
-  cloth: { kind: 'none' | 'rags' | 'shroud' | 'loincloth' | 'mantle'; color: string; tatter: number }
-  /** Slabs of rock instead of flesh. */
+  /** Leave the legs out for things that float. */
+  feet: 'foot' | 'hoof' | 'claw' | 'none'
+  /** What to do with `head`: cover it in flesh, or bare the bone, or go without. */
+  face: 'beast' | 'skull' | 'none'
+  cloth: { kind: 'none' | 'rags' | 'shroud' | 'loincloth' | 'mantle'; color: string /** Torn edges, 0..1. */; tatter: number }
+  /** Moss, weed, or hair hanging from the shoulders, back, and forearms, 0..1. */
+  shag: number
+  shagColor: string
+  /** Length of the hair on its head, in skull radii. */
+  hair: number
+  hairColor: string
+  /** Blocks of rock with a light inside, instead of flesh. */
   stone: boolean
 }
 
@@ -182,8 +205,10 @@ export interface CreatureDef {
 /** Describe a creature. With an `id` or a `name`, entities can wear it. */
 export function defineCreature(def: CreatureDef): CreatureDef {
   const who = `Creature "${def.id ?? def.name ?? '?'}"`
-  if (!def.like && !def.plan) throw new Error(`${who} needs a body: say what it is \`like\` ('wolf', 'stag', 'serpent'...) or give it a \`plan\``)
-  if (def.size !== undefined && !(def.size > 0.01 && def.size < 200)) throw new Error(`${who} has size ${def.size}. It is in meters, between 0.01 and 200.`)
+  if (!def.like && !def.plan)
+    throw new Error(`${who} needs a body: say what it is \`like\` ('wolf', 'stag', 'serpent'...) or give it a \`plan\``)
+  if (def.size !== undefined && !(def.size > 0.01 && def.size < 200))
+    throw new Error(`${who} has size ${def.size}. It is in meters, between 0.01 and 200.`)
   if (def.id ?? def.name) lookId(def)
   return def
 }

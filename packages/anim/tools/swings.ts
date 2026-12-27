@@ -10,7 +10,7 @@
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
 import { bladeAt, movesets } from '../../combat/src/index.ts'
-import { holdOf, swingClip, type SwingShape } from '../src/clip/swing.ts'
+import { holdOf, type SwingShape, swingClip } from '../src/clip/swing.ts'
 import { restPose } from '../src/rig/pose.ts'
 import { posed, puppet } from './pose.ts'
 import { box, Raster } from './raster.ts'
@@ -32,7 +32,15 @@ function prop(): RasterMesh[] {
   const one = (socket: string, len: number) => {
     p.rig.socketAt(socket, at, q)
     const pole = hold.grip === 'pole'
-    g.push(box(at.clone(), q.clone(), [-0.014, pole ? -0.75 : hold.grip === 'two' ? -0.3 : -0.1, -0.014], [0.014, pole ? len - 0.2 : 0.1, 0.014], [0.2, 0.09, 0.04]))
+    g.push(
+      box(
+        at.clone(),
+        q.clone(),
+        [-0.014, pole ? -0.75 : hold.grip === 'two' ? -0.3 : -0.1, -0.014],
+        [0.014, pole ? len - 0.2 : 0.1, 0.014],
+        [0.2, 0.09, 0.04],
+      ),
+    )
     g.push(box(at.clone(), q.clone(), [-0.008, pole ? len - 0.2 : 0.1, -0.03], [0.008, len, 0.022], [0.75, 0.8, 0.9]))
   }
   if (hold.grip === 'bow') one('handL', 0.6)
@@ -43,7 +51,13 @@ function prop(): RasterMesh[] {
 const line = (a: Vector3, b: Vector3): RasterMesh => {
   const d = b.clone().sub(a)
   const l = d.length()
-  return box(a, new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.divideScalar(l)), [-0.008, 0, -0.008], [0.008, l, 0.008], [1, 0.05, 0.02])
+  return box(
+    a,
+    new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.divideScalar(l)),
+    [-0.008, 0, -0.008],
+    [0.008, l, 0.008],
+    [1, 0.05, 0.02],
+  )
 }
 
 const COLS = 11
@@ -54,7 +68,19 @@ list.forEach((name, row) => {
   if (!m) throw new Error(`No move "${name}" in ${weapon}. It has: ${Object.keys(set.moves).join(', ')}`)
   const [W, A, R] = [m.windup / 60, m.active / 60, m.recovery / 60]
   const c = swingClip({ name, volumes: m.volumes as unknown as SwingShape[], timing: { windup: W, active: A, recovery: R }, weapon })
-  const times = [W * 0.25, W * 0.6, W * 0.85, W, W + A * 0.25, W + A * 0.5, W + A * 0.75, W + A, W + A + R * 0.15, W + A + R * 0.35, W + A + R * 0.7]
+  const times = [
+    W * 0.25,
+    W * 0.6,
+    W * 0.85,
+    W,
+    W + A * 0.25,
+    W + A * 0.5,
+    W + A * 0.75,
+    W + A,
+    W + A + R * 0.15,
+    W + A + R * 0.35,
+    W + A + R * 0.7,
+  ]
   p.cloth.reset()
   let t = 0
   let worst = 0

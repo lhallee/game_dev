@@ -4,7 +4,7 @@ import { Matrix4, type Quaternion, Vector3 } from 'three'
 /**
  * A tiny software renderer for previews: posed meshes to a PNG in well under a
  * second, with no browser or GPU. It shows shape, pose, and color. Judge
- * materials and faces with `pnpm shot` instead.
+ * materials with `pnpm shot` instead.
  */
 export interface RasterMesh {
   position: ArrayLike<number>
@@ -13,6 +13,8 @@ export interface RasterMesh {
   index: ArrayLike<number>
   /** Per vertex, 0..1. */
   ao?: ArrayLike<number>
+  /** Drawn on the surface, at a place found by blending `at` between the corners. */
+  paint?: { at: ArrayLike<number>; draw: (x: number, y: number, z: number, rgb: number[]) => void }
 }
 
 /** Paint surfaces seen from behind in magenta. A GPU would leave holes there. */
@@ -53,12 +55,12 @@ export class Raster {
     const L = new Vector3(...(shot.light ?? [-0.45, 0.75, -0.6])).normalize()
     const eye = new Vector3(...shot.from)
     const e = view.elements
+    const tint = [0, 0, 0]
     for (const m of meshes) {
       const n = m.position.length / 3
       const sx = new Float32Array(n)
       const sy = new Float32Array(n)
       const sz = new Float32Array(n)
-      const col = new Float32Array(n * 3)
       for (let i = 0; i < n; i++) {
         const x = m.position[i * 3]
         const y = m.position[i * 3 + 1]
@@ -121,10 +123,13 @@ export class Raster {
               this.rgb[at * 3 + 2] = k
               continue
             }
-            for (let o = 0; o < 3; o++) this.rgb[at * 3 + o] = at3(m.color, o) * k * (o === 2 ? 1.04 : 1) + rim * 0.5
+            tint[0] = at3(m.color, 0)
+            tint[1] = at3(m.color, 1)
+            tint[2] = at3(m.color, 2)
+            m.paint?.draw(at3(m.paint.at, 0), at3(m.paint.at, 1), at3(m.paint.at, 2), tint)
+            for (let o = 0; o < 3; o++) this.rgb[at * 3 + o] = tint[o] * k * (o === 2 ? 1.04 : 1) + rim * 0.5
           }
       }
-      void col
     }
   }
 
@@ -174,7 +179,13 @@ const crc = (b: Buffer) => {
 }
 
 /** A block, for floors, weapons, and markers. */
-export function box(at: Vector3, q: Quaternion, lo: [number, number, number], hi: [number, number, number], color: [number, number, number]): RasterMesh {
+export function box(
+  at: Vector3,
+  q: Quaternion,
+  lo: [number, number, number],
+  hi: [number, number, number],
+  color: [number, number, number],
+): RasterMesh {
   const position: number[] = []
   const normal: number[] = []
   const tint: number[] = []
@@ -205,5 +216,11 @@ export function box(at: Vector3, q: Quaternion, lo: [number, number, number], hi
       }
       index.push(n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3)
     }
-  return { position: Float32Array.from(position), normal: Float32Array.from(normal), color: Float32Array.from(tint), index, ao: position.filter((_, i) => i % 3 === 0).map(() => 1) } as unknown as RasterMesh
+  return {
+    position: Float32Array.from(position),
+    normal: Float32Array.from(normal),
+    color: Float32Array.from(tint),
+    index,
+    ao: position.filter((_, i) => i % 3 === 0).map(() => 1),
+  } as unknown as RasterMesh
 }

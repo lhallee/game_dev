@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import type { Vector3 } from 'three'
 import type { Skin } from './mesh.ts'
 
 /** How cloth or hair moves. */
@@ -62,7 +62,8 @@ export class SheetSet {
     return this.next
   }
   add(o: Omit<Sheet, 'firstBone'>): Sheet {
-    if (o.points.length !== o.cols * (o.rows + 1)) throw new Error(`Sheet "${o.name}" needs ${o.cols * (o.rows + 1)} points, got ${o.points.length}`)
+    if (o.points.length !== o.cols * (o.rows + 1))
+      throw new Error(`Sheet "${o.name}" needs ${o.cols * (o.rows + 1)} points, got ${o.points.length}`)
     const s: Sheet = { ...o, firstBone: this.next }
     this.next += o.cols * o.rows
     this.sheets.push(s)

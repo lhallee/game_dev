@@ -49,7 +49,13 @@ for (const name of names) {
     for (let i = 0; i < 100; i++) step()
     const p = pace === undefined && act !== 'hover' ? b.act(act) : null
     if (pace === undefined && act !== 'hover' && !p) console.log(`${name} has no motion for "${act}"`)
-    const long = p ? (p.clip.loop ? p.clip.length : p.clip.length) : pace ? 1 / (((1 + 1.9 * Math.sqrt(pace)) * Math.sqrt(9.8 / L)) / (Math.PI * 2)) : 2.4
+    const long = p
+      ? p.clip.loop
+        ? p.clip.length
+        : p.clip.length
+      : pace
+        ? 1 / (((1 + 1.9 * Math.sqrt(pace)) * Math.sqrt(9.8 / L)) / (Math.PI * 2))
+        : 2.4
     let shot = 0
     const { size: S, height } = asset.plan
     const wide = Math.max(S * 1.35, height * 1.2)

@@ -48,7 +48,14 @@ export const scenes: Record<string, Scene> = {
       toward(a, -Math.sin(yaw) * 6, -Math.cos(yaw) * 6, 30, dt)
     },
   },
-  strafe: { seconds: 2, start: (a) => a.wield('sword', null), step: (t, a, dt) => { a.alert = true; toward(a, t < 1 ? 2.4 : -2.4, 0, 14, dt) } },
+  strafe: {
+    seconds: 2,
+    start: (a) => a.wield('sword', null),
+    step: (t, a, dt) => {
+      a.alert = true
+      toward(a, t < 1 ? 2.4 : -2.4, 0, 14, dt)
+    },
+  },
   slope: { seconds: 1.6, ground: (_, z) => Math.max(0, -z) * 0.45, step: (_, a, dt) => toward(a, 0, -2.2, 10, dt) },
   stairs: { seconds: 2.2, ground: (_, z) => Math.floor(Math.max(0, -z) / 0.3) * 0.17, step: (_, a, dt) => toward(a, 0, -1.3, 10, dt) },
   stand: { seconds: 1.2, ground: (x) => (x > 0.02 ? 0.24 : 0), step: () => {} },
@@ -153,11 +160,24 @@ if (import.meta.main) {
             const wx = a.position.x + j * 0.2
             const wz = Math.round((a.position.z + k * 0.1) * 10) / 10
             const h = (g?.(wx, wz) ?? 0) - a.position.y
-            extra.push(box(new Vector3(j * 0.2, h - 0.01, wz - a.position.z), one, [-0.1, -0.02, -0.05], [0.1, 0.01, 0.05], (Math.round(wz * 10) & 1) === 0 ? [0.4, 0.45, 0.42] : [0.5, 0.55, 0.52]))
+            extra.push(
+              box(
+                new Vector3(j * 0.2, h - 0.01, wz - a.position.z),
+                one,
+                [-0.1, -0.02, -0.05],
+                [0.1, 0.01, 0.05],
+                (Math.round(wz * 10) & 1) === 0 ? [0.4, 0.45, 0.42] : [0.5, 0.55, 0.52],
+              ),
+            )
           }
         const th = (Number(view) * Math.PI) / 180
         const d = 5.8
-        r.draw([...mesh, ...extra], { from: [-Math.sin(th) * d, 1.5, -Math.cos(th) * d], at: [0, 0.9, 0], fov: 25 }, [next * cw, row * size, cw, size])
+        r.draw([...mesh, ...extra], { from: [-Math.sin(th) * d, 1.5, -Math.cos(th) * d], at: [0, 0.9, 0], fov: 25 }, [
+          next * cw,
+          row * size,
+          cw,
+          size,
+        ])
         next++
       }
     }

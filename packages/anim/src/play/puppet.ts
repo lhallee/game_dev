@@ -12,7 +12,7 @@ import { qAxis, qMul, qRot } from '../rig/quat.ts'
 import type { Rig, SocketName } from '../rig/skeleton.ts'
 import { toward } from '../rig/smooth.ts'
 import { findAct } from './acts.ts'
-import { Animator, type PlayOptions, type Playing, setHand } from './animator.ts'
+import { Animator, type Playing, type PlayOptions, setHand } from './animator.ts'
 import { FaceDriver } from './expression.ts'
 import { Locomotion, type LocomotionOptions, type MoveState, moveState, readyClip, STANDING } from './locomotion.ts'
 import type { Surroundings } from './performer.ts'
@@ -123,7 +123,11 @@ export class Puppet {
     this.center = asset.shape.height * 0.55
     this.height = asset.shape.height * this.scale
     const style = o.style ?? asset.def.manner ?? 'plain'
-    this.legs = new Locomotion({ style, idle: o.idle ?? asset.def.idle ?? (typeof style === 'string' ? STANDING[style] : undefined), seed: this.seed })
+    this.legs = new Locomotion({
+      style,
+      idle: o.idle ?? asset.def.idle ?? (typeof style === 'string' ? STANDING[style] : undefined),
+      seed: this.seed,
+    })
     this.clips = new Animator()
     this.clips.base = (dt, out) => this.legs.update(dt, this.scaled(), out)
     this.clips.onEvent = (name, p) => this.onEvent?.(name, p)
@@ -263,7 +267,10 @@ export class Puppet {
   }
   /** World to character space. */
   toBody(p: Vector3): Vector3 {
-    return p.sub(this.origin).applyAxisAngle(UP, -this.yaw).multiplyScalar(1 / this.scale)
+    return p
+      .sub(this.origin)
+      .applyAxisAngle(UP, -this.yaw)
+      .multiplyScalar(1 / this.scale)
   }
 
   // --- each frame -------------------------------------------------------------
@@ -285,7 +292,7 @@ export class Puppet {
       step = 0
     } else this.jitter = 0
     this.clock += dt
-    clips.update(step / Math.sqrt(this.size))
+    clips.update(step, 1 / Math.sqrt(this.size))
     const full = clips.on('full')
     const upper = clips.on('upper')
 
@@ -306,7 +313,11 @@ export class Puppet {
       const k = 1 / scale
       v.copy(this.origin).multiplyScalar(k)
       const ground = around.ground ? this.groundScaled(around.ground) : null
-      this.feet.solve(rig, pose, v, this.yaw, Math.max(step, 1e-4), ground, { level: grounded, lock: full && (full.clip.def.plant ?? 1) < 0.5 ? 0 : 1, reach: this.seat > 0 ? 0 : undefined })
+      this.feet.solve(rig, pose, v, this.yaw, Math.max(step, 1e-4), ground, {
+        level: grounded,
+        lock: full && (full.clip.def.plant ?? 1) < 0.5 ? 0 : 1,
+        reach: this.seat > 0 ? 0 : undefined,
+      })
     }
 
     if (this.level < 2) {
@@ -320,6 +331,10 @@ export class Puppet {
       this.face.look.y = this.gaze.eyes.y
       this.face.body(face ?? upper?.clip.def.face)
       this.face.update(dt, this.view.face)
+      if (this.asset.jaw) {
+        qAxis(rig.local, B.jaw * 4, 1, 0, 0, -clamp(this.view.face.talk.x, 0, 1.1) * this.asset.jaw * DEG)
+        rig.solveFrom(B.jaw)
+      }
     }
     this.hands(dt)
     rig.write()
@@ -336,7 +351,10 @@ export class Puppet {
     }
 
     // Squash, stretch, and smears come last: they bend the finished picture.
-    this.air.copy(m.velocity).applyAxisAngle(UP, -this.yaw).multiplyScalar(1 / Math.sqrt(this.size))
+    this.air
+      .copy(m.velocity)
+      .applyAxisAngle(UP, -this.yaw)
+      .multiplyScalar(1 / Math.sqrt(this.size))
     this.stretch.update(step, this.air, 1 - legs.grounded, this.center, rig.squash)
     if (step > 0) this.smears(step, full)
     rig.deform()
@@ -381,7 +399,9 @@ export class Puppet {
     const high = m.mode === 'locked' ? (full?.clip.def.seat ?? 0) * this.size : 0
     if (high > 0 && this.sitting !== full) {
       // If the floor is right here, they are standing on it and the seat is imagined.
-      v.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(0.42 * this.size).add(this.position)
+      v.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw))
+        .multiplyScalar(0.42 * this.size)
+        .add(this.position)
       this.onSeat = !around.ground?.(v.x, v.y + 0.3, v.z, spot) || spot.y < this.position.y - high * 0.4
     }
     this.sitting = full
@@ -541,7 +561,12 @@ export class Puppet {
   /** Fast blades draw out along their path; fast fists do too. */
   private smears(dt: number, full: Playing | null) {
     const { rig } = this
-    const striking = full && !full.loop && full.clip.markers.hit !== undefined && full.time > full.clip.markers.hit * 0.7 && full.time < (full.clip.markers.end ?? full.clip.length) * 1.15
+    const striking =
+      full &&
+      !full.loop &&
+      full.clip.markers.hit !== undefined &&
+      full.time > full.clip.markers.hit * 0.7 &&
+      full.time < (full.clip.markers.end ?? full.clip.length) * 1.15
     const main = this.held[0]
     const side: Side = main?.side ?? 'right'
     const amount = this.stretch.amount

@@ -12,7 +12,11 @@ export interface AnimService {
   /** The performer drawing this entity, or undefined if it has no body (yet, or running without a renderer). */
   of(e: Entity): Performer | undefined
   /** Change or give a body. Accepts an id from the registry (CAST names are registered) or a definition. */
-  dress(e: Entity, look: string | LookDef, o?: { scale?: number; /** How the body goes when it dies. Default: what the look says, or 'fall'. */ death?: Ending }): Performer | undefined
+  dress(
+    e: Entity,
+    look: string | LookDef,
+    o?: { scale?: number /** How the body goes when it dies. Default: what the look says, or 'fall'. */; death?: Ending },
+  ): Performer | undefined
   /**
    * Take a weapon in hand: `kind` is a moveset id. Remembers it if the body
    * doesn't exist yet. Without objects, a fighter gets something that fits its
@@ -49,7 +53,7 @@ export interface AnimOptions {
  * Bodies for everyone. Give an entity a `Look`, and it is drawn, walks with
  * its `Motor`, fights with its moves, and answers what happens to it.
  *
- *   createGame({ modules: [..., animModule()] })
+ *   await game.use(..., animModule())
  *   world.spawn(at(0, 0, 0), Motor(), Look({ id: 'traveler' }))
  *   game.service('anim').of(e)?.act('wave')
  *

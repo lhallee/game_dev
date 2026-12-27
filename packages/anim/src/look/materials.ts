@@ -2,7 +2,6 @@ import { noiseAt, SurfaceMaterial, styleUniforms } from '@gf/render'
 import {
   abs,
   attribute,
-  cameraPosition,
   clamp,
   cross,
   dFdx,
@@ -40,7 +39,27 @@ import { drawFace, type FaceNodes } from './face-shader.ts'
 /** Read a value from the object being drawn, so every character can share one material. */
 const perObject = <T>(first: T, read: (o: any) => T): N => uniform(first as any).onObjectUpdate(({ object }: any) => read(object))
 
-const KEYS = ['eye', 'lid', 'iris', 'irisLeft', 'glint', 'glintLeft', 'brow', 'browInk', 'lash', 'mouth', 'lip', 'blush', 'age', 'shadow', 'nose', 'look', 'mood', 'talk', 'tone'] as const
+const KEYS = [
+  'eye',
+  'lid',
+  'iris',
+  'irisLeft',
+  'glint',
+  'glintLeft',
+  'brow',
+  'browInk',
+  'lash',
+  'mouth',
+  'lip',
+  'blush',
+  'age',
+  'shadow',
+  'nose',
+  'look',
+  'mood',
+  'talk',
+  'tone',
+] as const
 
 function faceNodes(): FaceNodes {
   const at = (k: (typeof KEYS)[number]) => perObject(new THREE.Vector4(), (o) => (o.userData.face as FaceData)[k])
@@ -63,7 +82,13 @@ function dissolve(patch: N, f: N) {
   const grain = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453))
   const at = patch.mul(0.86).add(grain.mul(0.14))
   const left = f.w.mul(1.06).sub(at)
-  return { mask: left.greaterThan(0), rim: f.xyz.mul(smoothstep(0.07, 0, left)).mul(step(f.w, 0.999)).mul(styleUniforms.keyLuminance.mul(0.3)) }
+  return {
+    mask: left.greaterThan(0),
+    rim: f.xyz
+      .mul(smoothstep(0.07, 0, left))
+      .mul(step(f.w, 0.999))
+      .mul(styleUniforms.keyLuminance.mul(0.3)),
+  }
 }
 
 /** Light bleeding under skin. Red travels farthest. */
@@ -171,7 +196,10 @@ function hairShine(st: N, tint: N): N {
   const H = positionViewDirection.add(vec3(0.06, 0.62, 0)).normalize()
   const id = floor(st.x)
   const across = abs(fract(st.x).mul(2).sub(1))
-  const teeth = noiseAt(vec2(st.x.mul(2.3).add(id.mul(0.37)), id.mul(0.71)), 1).x.sub(0.5).mul(0.42).add(across.mul(0.1))
+  const teeth = noiseAt(vec2(st.x.mul(2.3).add(id.mul(0.37)), id.mul(0.71)), 1)
+    .x.sub(0.5)
+    .mul(0.42)
+    .add(across.mul(0.1))
   const t = dot(along, H).add(teeth).add(0.05)
   const band = smoothstep(0.17, 0.06, abs(t))
   const second = smoothstep(0.07, 0.02, abs(t.add(0.36))).mul(0.3)
@@ -198,7 +226,10 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
   const look = surfaceLook({ tint, surf, p: positionGeometry, n: normalGeometry, uv: st })
   const skin = is(surf.z, 'skin')
   const hair = is(surf.z, 'hair')
-  const strand = noiseAt(vec2(st.x.mul(3.1), st.y.mul(0.22)), 0).x.sub(0.5).mul(0.42).add(1)
+  const strand = noiseAt(vec2(st.x.mul(3.1), st.y.mul(0.22)), 0)
+    .x.sub(0.5)
+    .mul(0.42)
+    .add(1)
   const hairColor = tint.mul(strand).add(hairShine(st, tint))
   const base = mix(mix(look.color, tint, skin), hairColor, hair)
   const m = new SurfaceMaterial({
@@ -217,8 +248,10 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
   m.metalnessNode = surf.y
   const d = dissolve(noiseAt(positionGeometry.xy.mul(2.6)).x, fading())
   m.maskNode = d.mask
-  m.emissiveNode = tint.mul(extra.x).add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12))).add(d.rim)
+  m.emissiveNode = tint
+    .mul(extra.x)
+    .add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12)))
+    .add(d.rim)
   m.aoNode = extra.y
   return m
 }
-

@@ -1,9 +1,9 @@
 import { clamp, DEG, hash01, lerp, smoothstep, TAU } from '@gf/core'
 import { Matrix4, type Object3D, Quaternion, type SkinnedMesh, Sphere, Vector3, Vector4 } from 'three'
 import type { Clip } from '../clip/clip.ts'
-import { CH, FOOT0, FOOT_SIZE, findMotion, type Motion, motionOf, POSE_SIZE } from '../creature/acts.ts'
+import { CH, FOOT_SIZE, FOOT0, findMotion, type Motion, motionOf, POSE_SIZE } from '../creature/acts.ts'
 import type { BeastAsset } from '../creature/asset.ts'
-import type { LegPlan, Plan, WingPlan } from '../creature/plan.ts'
+import type { Hinge, LegPlan, Plan, WingPlan } from '../creature/plan.ts'
 import { getBodyMaterial } from '../look/materials.ts'
 import { RigSkeleton, skinnedMesh } from '../look/model.ts'
 import { order } from '../look/person.ts'
@@ -13,7 +13,7 @@ import { qAxis, qBetween, qLerp, qMul, qRot } from '../rig/quat.ts'
 import { Rig } from '../rig/skeleton.ts'
 import { Follow, toward } from '../rig/smooth.ts'
 import { drawnOut } from './acts.ts'
-import { type PlayOptions, Playing } from './animator.ts'
+import { Playing, type PlayOptions } from './animator.ts'
 import { type MoveState, moveState } from './locomotion.ts'
 import type { AttackCue, CastCue, Ending, Entrance, Performer, ReactionKind, Surroundings } from './performer.ts'
 import { Settle } from './settle.ts'
@@ -108,10 +108,10 @@ export class Beast implements Performer {
   private later: { left: number; run: () => void } | null = null
   private guarding = false
   private dead = false
-  private ending: Ending | null = null
   private falling: number | null = null
 
   private readonly pose = new Float32Array(POSE_SIZE)
+  private readonly mirrored = new Float32Array(POSE_SIZE)
   private readonly settle = new Settle(POSE_SIZE)
   private hush = 0
   private clock: number
@@ -135,6 +135,8 @@ export class Beast implements Performer {
   private aim: Vector3 | null = null
   private gazeYaw = 0
   private gazePitch = 0
+  /** Where its head has drifted to while it looks around. */
+  private wander = 0
   private mood = 'neutral'
   private moodFor = Number.POSITIVE_INFINITY
   private talking = 0
@@ -165,7 +167,11 @@ export class Beast implements Performer {
     this.mesh = skinnedMesh(g, getBodyMaterial(), this.skeleton, plan.height)
     g.computeBoundingBox()
     const box = g.boundingBox
-    if (box) this.mesh.boundingSphere = new Sphere(new Vector3(0, plan.height * 0.5, 0), Math.max(box.max.z, -box.min.z, box.max.x, plan.height) * 1.5)
+    if (box)
+      this.mesh.boundingSphere = new Sphere(
+        new Vector3(0, plan.height * 0.5, 0),
+        Math.max(box.max.z, -box.min.z, box.max.x, plan.height) * 1.5,
+      )
     this.mesh.userData.flash = this.tint
     this.mesh.userData.fade = this.left
     this.mesh.name = this.look
@@ -215,7 +221,11 @@ export class Beast implements Performer {
       }
       if (y < 0.03 * size) return best
     }
-    best.dip = clamp(Math.asin(clamp((high - 0.03 * size) / Math.max(0.1, -at[0].z + f.at[this.plan.root].z), 0, 0.6)) / DEG, 0, 34)
+    best.dip = clamp(
+      Math.asin(clamp((high - 0.03 * size) / Math.max(0.1, -at[0].z + f.at[this.plan.root].z), 0, 0.85)) / DEG,
+      0,
+      this.plan.kind === 'bird' ? 58 : 34,
+    )
     return best
   }
 
@@ -276,8 +286,14 @@ export class Beast implements Performer {
       return p
     }
     const mark = c.markers.hit
-    if (mark !== undefined && Number.isFinite(seconds)) return this.start(m, 'act', { fade: clamp(seconds * 0.35, 0.05, 0.14), warp: drawnOut(c, seconds) }, flip)
-    return this.start(m, 'act', { seconds: Number.isFinite(seconds) ? seconds : undefined, hold: seconds === Number.POSITIVE_INFINITY && c.name === 'death' }, flip)
+    if (mark !== undefined && Number.isFinite(seconds))
+      return this.start(m, 'act', { fade: clamp(seconds * 0.35, 0.05, 0.14), warp: drawnOut(c, seconds) }, flip)
+    return this.start(
+      m,
+      'act',
+      { seconds: Number.isFinite(seconds) ? seconds : undefined, hold: seconds === Number.POSITIVE_INFINITY && c.name === 'death' },
+      flip,
+    )
   }
 
   attack(cue: AttackCue): Playing | null {
@@ -317,7 +333,12 @@ export class Beast implements Performer {
     const from = direction ? this.side(direction) : 'front'
     switch (kind) {
       case 'flinch':
-        this.seek(from === 'front' ? 'hit' : from === 'back' ? 'hit-back' : 'hit-side', 'reaction', { fade: 0.03, seconds: clamp(seconds * 1.3, 0.32, 0.9) }, from === 'right')
+        this.seek(
+          from === 'front' ? 'hit' : from === 'back' ? 'hit-back' : 'hit-side',
+          'reaction',
+          { fade: 0.03, seconds: clamp(seconds * 1.3, 0.32, 0.9) },
+          from === 'right',
+        )
         break
       case 'stagger':
       case 'parried':
@@ -380,7 +401,6 @@ export class Beast implements Performer {
     this.later = null
     this.lasting = null
     this.guarding = false
-    this.ending = how
     const from = direction ? this.side(direction) : 'front'
     const flip = from === 'right' || (from !== 'left' && hash01(this.seed, 77) < 0.5)
     const lying = this.playing?.clip.name === 'downed'
@@ -391,14 +411,18 @@ export class Beast implements Performer {
     if (how === 'fall') return
     this.later = {
       left: how === 'burst' ? 0.08 : 0.85,
-      run: () => this.fade(0, how === 'burst' ? 0.1 : how === 'crumble' ? 1.1 : 1.5, how === 'crumble' ? [0, 0, 0] : how === 'burst' ? [1.6, 0.9, 0.4] : [0.55, 0.45, 1.1]),
+      run: () =>
+        this.fade(
+          0,
+          how === 'burst' ? 0.1 : how === 'crumble' ? 1.1 : 1.5,
+          how === 'crumble' ? [0, 0, 0] : how === 'burst' ? [1.6, 0.9, 0.4] : [0.55, 0.45, 1.1],
+        ),
     }
   }
   revive() {
     if (!this.dead) return
     this.dead = false
     this.falling = null
-    this.ending = null
     this.end(0.3)
     this.fade(1, 0.3)
   }
@@ -581,7 +605,6 @@ export class Beast implements Performer {
     }
   }
 
-  private readonly mirrored = new Float32Array(POSE_SIZE)
   private sample(p: Playing, pose: Float32Array) {
     const m = motionOf(p)
     if (!m) return
@@ -655,8 +678,13 @@ export class Beast implements Performer {
     const blink = Math.floor(clock * 0.42)
     const t = clock * 0.42 - blink
     if (t < 0.06 && hash01(blink, this.seed, 9) < 0.8) pose[CH.blink] = Math.max(pose[CH.blink], Math.sin((t / 0.06) * Math.PI))
-    pose[CH.tail] += manner.tail + fast * going * 16 + (this.alert ? 10 : 0)
-    pose[CH.tailYaw] += drift(clock * 0.9 * nerve, 7) * 9 * still - clamp(this.turn * 16, -40, 40) + Math.sin(stepper.phase * TAU) * 7 * going * (1 - fast)
+    // An abdomen is heavier than a tail.
+    const light = plan.kind === 'crawler' ? 0.25 : 1
+    pose[CH.tail] += (manner.tail + fast * going * 16 + (this.alert ? 10 : 0)) * light
+    pose[CH.tailYaw] +=
+      drift(clock * 0.9 * nerve, 7) * 9 * still -
+      clamp(this.turn * 16, -40, 40) +
+      Math.sin(stepper.phase * TAU) * 7 * going * (1 - fast) * light
     switch (this.mood) {
       case 'happy':
       case 'amused':
@@ -716,7 +744,6 @@ export class Beast implements Performer {
       }
     }
   }
-  private wander = 0
   private length() {
     return this.plan.kind === 'beast' ? this.asset.def.beast.length * this.plan.size : 0.4 * this.plan.size
   }
@@ -745,7 +772,9 @@ export class Beast implements Performer {
     const slope = plan.legs.length > 2 ? Math.atan2(front - rear, span) / DEG : 0
     const upright = 1 - clamp(pose[CH.drop], 0, 1) * 0.3
     const low = clamp(pose[CH.low], 0, 1.1)
-    const pitch = pose[CH.pitch] + slope * upright + pose[CH.bend] * 0.5 - low * this.low.dip
+    // Birds stand tipped up, and level out to fly, peck, or lie down.
+    const tilt = (plan.tilt ?? 0) * (1 - this.aloft) * (1 - Math.min(1, low)) * upright
+    const pitch = pose[CH.pitch] + tilt + slope * upright + pose[CH.bend] * 0.5 - low * this.low.dip
     const roll = pose[CH.roll]
     const drop = clamp(pose[CH.drop], 0, 1)
     const lying = lerp(plan.belly, plan.side, Math.abs(Math.sin(roll * DEG)))
@@ -760,23 +789,25 @@ export class Beast implements Performer {
       const k = (i + 1) / ((n * (n + 1)) / 2)
       this.turnBone(b, -pose[CH.bend] * k, pose[CH.coil] / n, pose[CH.twist] / n)
     })
-    this.neck(pose, pitch, dt, low)
+    this.neck(pose, pitch - tilt, dt, low, tilt)
     this.tails(pose, dt)
-    plan.wings.forEach((x) => this.wing(x, pose, flying))
+    for (const x of plan.wings) this.wing(x, pose, flying)
     rig.solve()
 
     for (let i = 0; i < plan.legs.length; i++) this.leg(plan.legs[i], stepper.feet[i], this.footOf[i], pose, drop)
   }
 
-  private neck(pose: Float32Array, pitch: number, dt: number, low: number) {
-    const { plan, rig } = this
+  private neck(pose: Float32Array, pitch: number, dt: number, low: number, tilt = 0) {
+    const { plan } = this
     // Where to look, seen from the chest.
     let yaw = 0
     let up = 0
     const at = this.gazeAt ?? this.glanceAt
     const p = this.playing
     const def = p ? motionOf(p)?.def : null
-    const weight = this.dead ? 0 : (this.gazeAt ? this.gazeWeight : this.glanceWeight) * (def && !def.loose ? 0.55 : 1) * (1 - Math.min(1, low))
+    const weight = this.dead
+      ? 0
+      : (this.gazeAt ? this.gazeWeight : this.glanceWeight) * (def && !def.loose ? 0.55 : 1) * (1 - Math.min(1, low))
     if (at || this.aim) {
       if (this.aim) d.copy(this.aim)
       else {
@@ -802,13 +833,24 @@ export class Beast implements Performer {
     })
     // The head keeps itself level while the body rocks underneath.
     const steady = this.dead ? 0 : clamp(-pitch * 0.55, -22, 22) * (1 - Math.min(1, Math.abs(pose[CH.roll]) / 60))
-    this.turnBone(plan.head, pose[CH.head] + this.gazePitch * (n > 0 ? 0.55 : 1) + low * this.low.head + pose[reach] * 8 + steady, pose[CH.headYaw] + this.gazeYaw * (n > 0 ? 0.4 : 1), pose[CH.headRoll])
-    this.turnBone(plan.jaw, -clamp(pose[CH.jaw], 0, 1.1) * plan.gape, 0, 0)
+    this.turnBone(
+      plan.head,
+      pose[CH.head] + this.gazePitch * (n > 0 ? 0.55 : 1) + low * this.low.head + pose[reach] * 8 + steady - tilt,
+      pose[CH.headYaw] + this.gazeYaw * (n > 0 ? 0.4 : 1),
+      pose[CH.headRoll],
+    )
+    const open = clamp(pose[CH.jaw], 0, 1.1) * plan.gape
+    if (plan.jaw >= 0) this.turnBone(plan.jaw, -open, 0, 0)
+    if (plan.petals) this.hinge(plan.petals, open)
+    if (plan.lids) this.hinge(plan.lids, clamp(pose[CH.puff] * 90 + pose[CH.wings] * 45, 0, 70))
     plan.ears.forEach((b, i) => {
       const e = clamp(pose[CH.ears], -1.2, 1)
       this.turnBone(b, e < 0 ? -e * 52 : -e * 12, (i === 0 ? 1 : -1) * e * 14, 0)
     })
-    void rig
+  }
+  private hinge(parts: readonly Hinge[], deg: number) {
+    const { local } = this.rig
+    for (const h of parts) qAxis(local, h.bone * 4, h.axis[0], h.axis[1], h.axis[2], deg * DEG)
   }
 
   /** Each joint of the tail follows the one before it, a little late. */
@@ -851,8 +893,8 @@ export class Beast implements Performer {
     set(x.fore, -fold * (feather ? 132 : 118), bend * (1 - fold))
     set(x.hand, fold * (feather ? 146 : 142), bend * 1.2 * (1 - fold))
     const angle = feather ? [10, 32, 54, 74] : [6, 36, 66, 98]
-    x.fingers.forEach((b, i) => set(b, fold * ((feather ? 6 : 12) - angle[i] + i * 2.5), -fold * i * 1.2))
-    x.second.forEach((b, i) => set(b, -fold * -(feather ? 52 - i * 3 : 0), -fold * (3 + i)))
+    for (const [i, b] of x.fingers.entries()) set(b, fold * ((feather ? 6 : 12) - angle[i] + i * 2.5), -fold * i * 1.2)
+    for (const [i, b] of x.second.entries()) set(b, fold * (feather ? 52 - i * 3 : 0), -fold * (3 + i))
   }
 
   private leg(l: LegPlan, foot: Foot, act: number, pose: Float32Array, drop: number) {
@@ -865,7 +907,11 @@ export class Beast implements Performer {
     const { aloft } = this
     const free = Math.max(asked, aloft)
     // From the world to the body.
-    target.copy(foot.at).sub(this.position).applyAxisAngle(UP, -this.yaw).multiplyScalar(1 / scale)
+    target
+      .copy(foot.at)
+      .sub(this.position)
+      .applyAxisAngle(UP, -this.yaw)
+      .multiplyScalar(1 / scale)
     let toes = foot.fold * (l.style === 'dog' ? 46 : 0)
     if (free > 0) {
       let out = act < 0 ? 0.12 * drop : pose[c]
@@ -968,8 +1014,6 @@ export class Beast implements Performer {
     const { chain, plan } = this
     if (chain.length === 0) return
     const step = plan.spacing * this.scale
-    const s = Math.sin(this.yaw)
-    const c = Math.cos(this.yaw)
     const p = v.copy(this.position)
     chain.forEach((q, i) => {
       q.copy(p)
@@ -977,8 +1021,6 @@ export class Beast implements Performer {
       p.x -= Math.sin(a) * step
       p.z -= Math.cos(a) * step
     })
-    void s
-    void c
   }
 
   /** The front rises off the ground in a curve; the rest follows wherever the front has been. */
@@ -1025,9 +1067,13 @@ export class Beast implements Performer {
       const t = 1 - (i - 0.5) / up
       const steep = plan.buried ? lerp(84, 96, smoothstep(0, 0.4, t)) : 98 * smoothstep(-0.05, 0.34, t)
       let slope = steep * smoothstep(1.12, 0.62, t)
-      slope = lerp(slope, slope * lerp(0.75, 0.25, t), Math.max(0, reach)) + lift * smoothstep(0.1, 0.6, t) * 0.9 - Math.min(0, reach) * 30 * t
+      slope =
+        lerp(slope, slope * lerp(0.75, 0.25, t), Math.max(0, reach)) + lift * smoothstep(0.1, 0.6, t) * 0.9 - Math.min(0, reach) * 30 * t
       slope = lerp(slope, 2, drop)
-      const yaw = this.yaw + ((pose[CH.neckYaw] + this.gazeYaw * 0.5) * t * 0.8 + pose[CH.coil] * t + drift(this.clock * 0.8 - i * 0.5, 2) * 7 * (1 - drop)) * DEG
+      const yaw =
+        this.yaw +
+        ((pose[CH.neckYaw] + this.gazeYaw * 0.5) * t * 0.8 + pose[CH.coil] * t + drift(this.clock * 0.8 - i * 0.5, 2) * 7 * (1 - drop)) *
+          DEG
       const flat = Math.cos(slope * DEG) * step
       const p = chain[i - 1].copy(chain[i])
       p.x -= Math.sin(yaw) * flat
@@ -1073,7 +1119,10 @@ export class Beast implements Performer {
     rig.setRotation(plan.head, keep)
   }
   private toBody(p: Vector3) {
-    return p.sub(this.position).applyAxisAngle(UP, -this.yaw).multiplyScalar(1 / this.scale)
+    return p
+      .sub(this.position)
+      .applyAxisAngle(UP, -this.yaw)
+      .multiplyScalar(1 / this.scale)
   }
 
   // --- the finished picture ----------------------------------------------------------------
@@ -1083,7 +1132,11 @@ export class Beast implements Performer {
     rig.write()
     if (this.level < 2) {
       // Ribs widen as it breathes in; eyes squeeze shut.
-      const breath = 1 + (this.dead ? 0 : Math.sin(this.clock * lerp(1.5, 5.5, this.effort) * (0.7 + 0.3 * this.manner.nerve)) * lerp(0.012, 0.03, this.effort))
+      const breath =
+        1 +
+        (this.dead
+          ? 0
+          : Math.sin(this.clock * lerp(1.5, 5.5, this.effort) * (0.7 + 0.3 * this.manner.nerve)) * lerp(0.012, 0.03, this.effort))
       if (plan.kind === 'beast') for (const b of plan.spine) this.swell(b, breath)
       const shut = clamp(pose[CH.blink], 0, 1)
       if (shut > 0.01) for (const b of plan.eyes) this.squeeze(b, 1 - 0.92 * shut)
@@ -1091,10 +1144,13 @@ export class Beast implements Performer {
     if (this.cloth) {
       turnQ.setFromAxisAngle(UP, this.yaw)
       v.copy(this.position).multiplyScalar(1 / scale)
-      if (this.level === 0 && step > 0) this.cloth.step(rig, v, turnQ, step / Math.sqrt(scale), around.wind, m.grounded || m.mode === 'ground' ? v.y : v.y - 40)
+      if (this.level === 0 && step > 0)
+        this.cloth.step(rig, v, turnQ, step / Math.sqrt(scale), around.wind, m.grounded || m.mode === 'ground' ? v.y : v.y - 40)
       else if (this.level > 0) this.cloth.rest(rig, v, turnQ)
     }
-    u.copy(m.velocity).applyAxisAngle(UP, -this.yaw).multiplyScalar(1 / Math.sqrt(Math.max(0.25, this.size)))
+    u.copy(m.velocity)
+      .applyAxisAngle(UP, -this.yaw)
+      .multiplyScalar(1 / Math.sqrt(Math.max(0.25, this.size)))
     this.stretch.update(step, u, this.aloft * (this.plan.wings.length > 0 ? 0.3 : 1), plan.height * 0.5, rig.squash)
     const puff = pose[CH.puff]
     if (Math.abs(puff) > 1e-3) {

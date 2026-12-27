@@ -17,7 +17,19 @@ export interface HairDef {
   /** Locks in front of the ears. */
   sides?: 'none' | 'short' | 'chin' | 'long'
   back?: 'none' | 'shaved' | 'cropped' | 'short' | 'spiky' | 'bob' | 'medium' | 'long'
-  tie?: 'none' | 'ponytail' | 'lowtail' | 'twintails' | 'bun' | 'lowbun' | 'twinbuns' | 'topknot' | 'braid' | 'twinbraids' | 'halfup' | 'crown'
+  tie?:
+    | 'none'
+    | 'ponytail'
+    | 'lowtail'
+    | 'twintails'
+    | 'bun'
+    | 'lowbun'
+    | 'twinbuns'
+    | 'topknot'
+    | 'braid'
+    | 'twinbraids'
+    | 'halfup'
+    | 'crown'
   /** Length of loose hair and tails, as a multiple of what's usual for the style. */
   length?: number
   /** Fullness, 1 is normal. */
@@ -56,6 +68,8 @@ interface LockOptions {
   taper?: number
   root?: number
   shade?: number
+  /** Leave out the color of the tips, for locks that lie under others. */
+  plain?: boolean
   /** Which way faces outward at each point. Defaults to away from the head. */
   out?: (p: Vector3, t: number) => Vector3
   blunt?: boolean
@@ -64,7 +78,6 @@ interface LockOptions {
 /** Shapes hair the way figure sculptors do: overlapping locks, each with a clear flow and a pointed tip. */
 export class Stylist {
   private readonly mesh: MeshBuilder
-  private readonly body: Body
   private readonly head: HeadBuild
   private readonly sheets: SheetSet
   private readonly detail: number
@@ -78,13 +91,22 @@ export class Stylist {
   private messy = 0
   private lockId = 0
   private hatted = false
+  /** How far down from the crown the hat's edge is. */
+  private edge = 0.49
   /** Set while shaping locks that belong in front of the shoulders. */
   private forward = false
   private readonly shoulderY: number
 
-  constructor(mesh: MeshBuilder, body: Body, head: HeadBuild, sheets: SheetSet, clear: (y: number, a: number) => { x: number; z: number }, detail = 1, seed: number | string = 1) {
+  constructor(
+    mesh: MeshBuilder,
+    body: Body,
+    head: HeadBuild,
+    sheets: SheetSet,
+    clear: (y: number, a: number) => { x: number; z: number },
+    detail = 1,
+    seed: number | string = 1,
+  ) {
     this.mesh = mesh
-    this.body = body
     this.head = head
     this.sheets = sheets
     this.clear = clear
@@ -93,7 +115,9 @@ export class Stylist {
     this.shoulderY = body.joints[B.rightUpperArm].y + 0.03 * body.k
   }
 
-  build(h: HairDef, cover: HairCover = 'none') {
+  /** `edge` is the height of the hat's lower edge on the head, in head lengths. */
+  build(h: HairDef, cover: HairCover = 'none', edge = 0.74) {
+    this.edge = QUARTER + C.y - edge
     this.base = rgb(h.color)
     this.tip = h.tips ? rgb(h.tips) : mixRgb(this.base, [1, 1, 1], 0.05)
     this.vol = h.volume ?? 1
@@ -104,8 +128,9 @@ export class Stylist {
     const back = h.back ?? (tie === 'none' ? 'short' : 'none')
     const part = clamp(h.part ?? 0, -1, 1)
     const len = h.length ?? 1
-    if (cover !== 'all' && back !== 'none') this.cap(back === 'shaved' ? 0.008 : back === 'cropped' ? 0.022 : 0.03, back === 'shaved' ? 0.88 : 0.84, back === 'shaved')
-    else if (tie !== 'none' && cover !== 'all') this.cap(0.02, 0.84)
+    if (cover !== 'all' && back !== 'none')
+      this.cap(back === 'shaved' ? 0.008 : back === 'cropped' ? 0.022 : 0.03, back === 'shaved' ? 0.88 : 0.84, back === 'shaved')
+    else if (cover === 'hood' || (tie !== 'none' && cover !== 'all')) this.cap(0.02, 0.84)
 
     if (cover === 'none' || cover === 'top') {
       if (tie !== 'none') this.tied(h, tie, len, part, cover)
@@ -131,18 +156,24 @@ export class Stylist {
       }
       if (cover !== 'top' && (back === 'short' || back === 'bob' || back === 'medium' || back === 'long')) this.crown(11, part)
     }
-    if (cover === 'hood' && (back === 'long' || back === 'medium')) for (const s of SIDES) this.sideLock(s, 1.75 * Math.min(1.2, len), 0.2, 1.2, 0.1)
+    if (cover === 'hood' && (back === 'long' || back === 'medium'))
+      for (const s of SIDES) this.sideLock(s, 1.75 * Math.min(1.2, len), 0.2, 1.2, 0.1)
     const bangs = h.bangs ?? 'fringe'
     if (cover !== 'all' && bangs !== 'none') this.bangs(bangs, part, cover)
     const sides = h.sides ?? 'short'
     if (cover !== 'all' && sides !== 'none') {
       const drop = { short: 0.3, chin: 0.56, long: 0.98 }[sides]
       for (const s of SIDES) {
-        this.sideLock(s, drop, 0.135, 1.27, 0.075)
-        this.sideLock(s, drop * 0.72, 0.11, 1.52, 0.06)
+        // A hood leaves room only beside the cheeks.
+        if (cover === 'hood') this.sideLock(s, drop, 0.12, 1.02, 0.02)
+        else {
+          this.sideLock(s, drop, 0.135, 1.27, 0.075)
+          this.sideLock(s, drop * 0.72, 0.11, 1.52, 0.06)
+        }
       }
     }
-    if (h.beard && h.beard !== 'none' && h.beard !== 'stubble') this.beard(h.beard, h.beardColor ? rgb(h.beardColor) : scaleRgb(this.base, 0.86))
+    if (h.beard && h.beard !== 'none' && h.beard !== 'stubble')
+      this.beard(h.beard, h.beardColor ? rgb(h.beardColor) : scaleRgb(this.base, 0.86))
   }
 
   // --- placing locks ---
@@ -153,7 +184,7 @@ export class Stylist {
    */
   private drape(a: number, d: number, off: number, hug: number, out = new Vector3()): Vector3 {
     // Under a hat, hair lies flat until it comes out below.
-    const lift = this.hatted ? off * smoothstep(0.42, 0.66, d) : off
+    const lift = this.hatted ? off * smoothstep(this.edge - 0.07, this.edge + 0.17, d) : off
     const { scale, origin } = this.head
     if (d <= QUARTER) {
       const e = (1 - d / QUARTER) * Math.PI * 0.5
@@ -201,7 +232,11 @@ export class Stylist {
 
   private color(t: number, shade: number): Paint {
     const c = mixRgb(this.base, this.tip, smoothstep(0.35, 1, t))
-    return paint(scaleRgb(c, shade * lerp(0.82, 1, smoothstep(0, 0.35, t))), { roughness: 0.46, pattern: 'hair', thin: 0.12 + 0.3 * smoothstep(0.6, 1, t) })
+    return paint(scaleRgb(c, shade * lerp(0.82, 1, smoothstep(0, 0.35, t))), {
+      roughness: 0.46,
+      pattern: 'hair',
+      thin: 0.12 + 0.3 * smoothstep(0.6, 1, t),
+    })
   }
 
   /** Draw one lock along a path. */
@@ -218,30 +253,41 @@ export class Stylist {
     const p = new Vector3()
     const taper = o.taper ?? 2
     const outs: Vector3[] = []
-    mesh.grid(sides, n, (u, t, _i, j) => {
-      const c = o.path[j]
-      T.subVectors(o.path[Math.min(n, j + 1)], o.path[Math.max(0, j - 1)]).normalize()
-      if (o.out) N.copy(o.out(c, t))
-      else N.set(c.x, c.y > C.y ? (c.y - C.y) * 1.2 : 0, c.z - C.z).normalize()
-      S.crossVectors(T, N)
-      if (S.lengthSq() < 1e-5) S.set(1, 0, 0)
-      S.normalize()
-      N.crossVectors(S, T).normalize()
-      const root = lerp(o.root ?? 0.62, 1, smoothstep(0, 0.32, t))
-      const end = o.blunt ? Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)) * 0.5 + 0.5 * (t < 1 ? 1 : 0) : taper === 0 ? (t < 1 ? 1 : 0) : Math.max(0, 1 - t ** (0.8 + taper)) ** 0.86
-      const w = o.width * root * end * 0.5
-      const h = o.thick * root * Math.max(0, end) ** 0.75
-      const q = u * TAU
-      const cq = Math.cos(q)
-      const sq = Math.sin(q)
-      // A ridge on the outside and a shallow inside, so each lock catches light along its middle.
-      const x = Math.sign(cq) * Math.abs(cq) ** 0.86 * w
-      const y = sq > 0 ? sq ** 0.9 * h * 0.72 : sq * h * 0.3
-      p.copy(c).addScaledVector(S, x).addScaledVector(N, y)
-      outs.push(N.clone())
-      const col = this.color(t, (o.shade ?? 1) * (sq < -0.2 ? 0.6 : 1))
-      return mesh.vertex(this.toWorld(p), u + id, t, col, o.skin(t))
-    }, true)
+    mesh.grid(
+      sides,
+      n,
+      (u, t, _i, j) => {
+        const c = o.path[j]
+        T.subVectors(o.path[Math.min(n, j + 1)], o.path[Math.max(0, j - 1)]).normalize()
+        if (o.out) N.copy(o.out(c, t))
+        else N.set(c.x, c.y > C.y ? (c.y - C.y) * 1.2 : 0, c.z - C.z).normalize()
+        S.crossVectors(T, N)
+        if (S.lengthSq() < 1e-5) S.set(1, 0, 0)
+        S.normalize()
+        N.crossVectors(S, T).normalize()
+        const root = lerp(o.root ?? 0.62, 1, smoothstep(0, 0.32, t))
+        const end = o.blunt
+          ? Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)) * 0.5 + 0.5 * (t < 1 ? 1 : 0)
+          : taper === 0
+            ? t < 1
+              ? 1
+              : 0
+            : Math.max(0, 1 - t ** (0.8 + taper)) ** 0.86
+        const w = o.width * root * end * 0.5
+        const h = o.thick * root * Math.max(0, end) ** 0.75
+        const q = u * TAU
+        const cq = Math.cos(q)
+        const sq = Math.sin(q)
+        // A ridge on the outside and a shallow inside, so each lock catches light along its middle.
+        const x = Math.sign(cq) * Math.abs(cq) ** 0.86 * w
+        const y = sq > 0 ? sq ** 0.9 * h * 0.72 : sq * h * 0.3
+        p.copy(c).addScaledVector(S, x).addScaledVector(N, y)
+        outs.push(N.clone())
+        const col = this.color(o.plain ? Math.min(t, 0.35) : t, (o.shade ?? 1) * (sq < -0.2 ? 0.6 : 1))
+        return mesh.vertex(this.toWorld(p), u + id, t, col, o.skin(t))
+      },
+      true,
+    )
     mesh.smooth(start, first)
     // Lean each normal toward the flow of the whole head, so light falls across the hair in broad shapes.
     const nn = mesh.normal
@@ -264,7 +310,18 @@ export class Stylist {
   }
 
   /** A path over the head from one spot to another. */
-  private flow(o: { a0: number; d0: number; a1: number; d1: number; off?: number; hug?: number; kick?: number; rows?: number; phase?: number; sway?: number }): Vector3[] {
+  private flow(o: {
+    a0: number
+    d0: number
+    a1: number
+    d1: number
+    off?: number
+    hug?: number
+    kick?: number
+    rows?: number
+    phase?: number
+    sway?: number
+  }): Vector3[] {
     const n = this.rows(o.rows ?? 9)
     const off = (o.off ?? 0.05) * this.vol
     const phase = o.phase ?? 0
@@ -294,14 +351,19 @@ export class Stylist {
     const p = new Vector3()
     const cols = Math.max(14, Math.round(34 * this.detail))
     const rows = Math.max(5, Math.round(12 * this.detail))
-    mesh.grid(cols, rows, (u, v) => {
-      const a = u * TAU
-      const d = lerp(0.001, this.hairline(a), v)
-      this.drape(a, d, off * smoothstep(1.06, 0.82, v) * lerp(1, 0.7, v), 1, p)
-      const jag = v === 1 && !clean ? 0.012 * Math.sin(a * 23) : 0
-      p.y += jag
-      return mesh.vertex(this.toWorld(p), u * 14, v * 0.8, this.color(0.3, shade), HEAD)
-    }, true)
+    mesh.grid(
+      cols,
+      rows,
+      (u, v) => {
+        const a = u * TAU
+        const d = lerp(0.001, this.hairline(a), v)
+        this.drape(a, d, off * smoothstep(1.06, 0.82, v) * lerp(1, 0.7, v), 1, p)
+        const jag = v === 1 && !clean ? 0.012 * Math.sin(a * 23) : 0
+        p.y += jag
+        return mesh.vertex(this.toWorld(p), u * 14, v * 0.8, this.color(0.3, shade), HEAD)
+      },
+      true,
+    )
     mesh.smooth(start, first)
   }
 
@@ -331,7 +393,22 @@ export class Stylist {
         const d0 = 0.03 + row * 0.17
         const d1 = Math.min(this.hairline(a) + 0.02, d0 + 0.3 + this.wobble(0.04))
         if (d1 - d0 < 0.08) continue
-        this.lock({ path: this.flow({ a0: a - 0.12, d0, a1: a + 0.1 + this.wobble(0.2), d1, off: 0.034, hug: 1, kick: 0.012 + front * 0.02, rows: 5 }), width: 0.19, thick: 0.045, skin: () => HEAD, shade: 0.92 + row * 0.02 })
+        this.lock({
+          path: this.flow({
+            a0: a - 0.12,
+            d0,
+            a1: a + 0.1 + this.wobble(0.2),
+            d1,
+            off: 0.034,
+            hug: 1,
+            kick: 0.012 + front * 0.02,
+            rows: 5,
+          }),
+          width: 0.19,
+          thick: 0.045,
+          skin: () => HEAD,
+          shade: 0.92 + row * 0.02,
+        })
       }
     })
   }
@@ -349,7 +426,21 @@ export class Stylist {
         const back = Math.cos(a * 0.8)
         const d1 = QUARTER + (l.d1 - QUARTER) * lerp(0.72, 1.06, back) * len + this.wobble(0.05)
         if (this.hatted && l.d0 < 0.2) continue
-        this.lock({ path: this.flow({ a0: a * 0.72, d0: this.hatted ? 0.42 : l.d0, a1: a + f * 0.12 + this.wobble(0.1), d1, off: l.off, hug: 0.95, kick: 0.03 + this.messy * 0.05 + this.wobble(0.03) }), width: l.w, thick: 0.062, skin: () => HEAD, shade: l.shade })
+        this.lock({
+          path: this.flow({
+            a0: a * 0.72,
+            d0: this.hatted ? 0.42 : l.d0,
+            a1: a + f * 0.12 + this.wobble(0.1),
+            d1,
+            off: l.off,
+            hug: 0.95,
+            kick: 0.03 + this.messy * 0.05 + this.wobble(0.03),
+          }),
+          width: l.w,
+          thick: 0.062,
+          skin: () => HEAD,
+          shade: l.shade,
+        })
       }
   }
 
@@ -367,7 +458,16 @@ export class Stylist {
         const a = f * (k === 3 ? 3.4 : 4.3) + this.wobble(0.12)
         const lean = this.wobble(0.5) * 0.24
         const size = len * (1 + this.wobble(0.2))
-        const path = this.flow({ a0: a * 0.7, d0: l.d0, a1: a + lean, d1: l.d0 + (l.d1 - l.d0) * size, off: l.off, hug: 1, kick: l.kick * size * this.vol, rows: 10 })
+        const path = this.flow({
+          a0: a * 0.7,
+          d0: l.d0,
+          a1: a + lean,
+          d1: l.d0 + (l.d1 - l.d0) * size,
+          off: l.off,
+          hug: 1,
+          kick: l.kick * size * this.vol,
+          rows: 10,
+        })
         const n = path.length - 1
         path.forEach((p, j) => {
           const t = j / n
@@ -385,7 +485,15 @@ export class Stylist {
       const f = (i + 0.5) / count - 0.5
       const a = f * 5
       this.lock({
-        path: this.flow({ a0: a * 0.62 + part * 0.25, d0: 0.0, a1: a + this.wobble(0.1), d1: 0.62 + 0.06 * Math.cos(a) + this.wobble(0.04), off: 0.09, hug: 1, kick: 0.012 }),
+        path: this.flow({
+          a0: a * 0.62 + part * 0.25,
+          d0: 0.0,
+          a1: a + this.wobble(0.1),
+          d1: 0.62 + 0.06 * Math.cos(a) + this.wobble(0.04),
+          off: 0.09,
+          hug: 1,
+          kick: 0.012,
+        }),
         width: 0.27,
         thick: 0.055,
         skin: () => HEAD,
@@ -396,7 +504,10 @@ export class Stylist {
   }
 
   /** Hair hanging from the back and sides as one moving sheet, with locks laid along it. */
-  private curtain(name: string, o: { drop: number; spread: number; hug: number; kick: number; count: number; blunt?: boolean; inner?: boolean; feel?: SheetFeel }) {
+  private curtain(
+    name: string,
+    o: { drop: number; spread: number; hug: number; kick: number; count: number; blunt?: boolean; inner?: boolean; feel?: SheetFeel },
+  ) {
     const start = QUARTER + 0.05
     const end = QUARTER + (C.y - 0.2) + o.drop
     const cols = o.drop > 0.7 ? 7 : 5
@@ -417,11 +528,13 @@ export class Stylist {
       feel: o.feel ?? { ...FEEL.hair, hold: [FEEL.hair.hold[0] + stiff, FEEL.hair.hold[1] + stiff] },
       avoid: ['torso', 'arms', 'head'],
     })
-    const skinFor = (a: number, d0: number, d1: number) => (t: number): Skin => {
-      const d = lerp(d0, d1, t)
-      const r = ((d - start) / (end - start)) * rows
-      return mixSkin(HEAD, sheetSkin(sheet, (a / (2 * o.spread) + 0.5) * (cols - 1), r), smoothstep(-0.15, 0.55, r))
-    }
+    const skinFor =
+      (a: number, d0: number, d1: number) =>
+      (t: number): Skin => {
+        const d = lerp(d0, d1, t)
+        const r = ((d - start) / (end - start)) * rows
+        return mixSkin(HEAD, sheetSkin(sheet, (a / (2 * o.spread) + 0.5) * (cols - 1), r), smoothstep(-0.15, 0.55, r))
+      }
     const long = this.rows(clamp(Math.round((end - 0.1) / 0.11), 9, 26))
     const layer = (count: number, d0: number, reach2: number, offset: number, width: number, shade: number, shift: number) => {
       for (let i = 0; i < count; i++) {
@@ -431,7 +544,17 @@ export class Stylist {
         const uneven = o.blunt ? 0 : (this.rng.range(-0.5, 0.4) * 0.16 + (i % 2 ? -0.05 : 0.05)) * (end - QUARTER)
         const d1 = QUARTER + (end - QUARTER) * reach2 * (o.blunt ? 1 : lerp(0.86, 1.02, back)) + uneven
         this.lock({
-          path: this.flow({ a0: a * 0.6, d0, a1: a + this.wobble(0.05), d1, off: offset, hug: o.hug, kick: o.kick + this.wobble(0.02), rows: long, phase: i * 1.7 }),
+          path: this.flow({
+            a0: a * 0.6,
+            d0,
+            a1: a + this.wobble(0.05),
+            d1,
+            off: offset,
+            hug: o.hug,
+            kick: o.kick + this.wobble(0.02),
+            rows: long,
+            phase: i * 1.7,
+          }),
           width,
           thick: 0.07,
           skin: skinFor(a, d0, d1),
@@ -455,17 +578,50 @@ export class Stylist {
     const end = 0.72
     const angle = (c: number) => Math.PI + (c - 0.5) * 2.5
     const points: Vector3[] = []
-    for (let r = 0; r <= 1; r++) for (let c = 0; c < cols; c++) points.push(this.toWorld(this.drape(angle(c / (cols - 1)), r ? end : start, lift * this.vol, 0)))
-    const sheet = this.sheets.add({ name: 'bangs', cols, rows: 1, closed: false, points, anchor: Array.from({ length: cols }, () => HEAD), feel: { ...FEEL.hair, hold: [0.55, 0.5] }, avoid: ['head'] })
-    const skin = (a: number, d0: number, d1: number) => (t: number): Skin => mixSkin(HEAD, sheetSkin(sheet, ((a - Math.PI) / 2.5 + 0.5) * (cols - 1), 0.5), smoothstep(start - 0.05, end + 0.05, lerp(d0, d1, t)) * 0.9)
-    const add = (a0: number, a1: number, d1: number, width: number, o: { d0?: number; off?: number; kick?: number; sway?: number; shade?: number; blunt?: boolean } = {}) => {
+    for (let r = 0; r <= 1; r++)
+      for (let c = 0; c < cols; c++) points.push(this.toWorld(this.drape(angle(c / (cols - 1)), r ? end : start, lift * this.vol, 0)))
+    const sheet = this.sheets.add({
+      name: 'bangs',
+      cols,
+      rows: 1,
+      closed: false,
+      points,
+      anchor: Array.from({ length: cols }, () => HEAD),
+      feel: { ...FEEL.hair, hold: [0.55, 0.5] },
+      avoid: ['head'],
+    })
+    const skin =
+      (a: number, d0: number, d1: number) =>
+      (t: number): Skin =>
+        mixSkin(
+          HEAD,
+          sheetSkin(sheet, ((a - Math.PI) / 2.5 + 0.5) * (cols - 1), 0.5),
+          smoothstep(start - 0.05, end + 0.05, lerp(d0, d1, t)) * 0.9,
+        )
+    const add = (
+      a0: number,
+      a1: number,
+      d1: number,
+      width: number,
+      o: { d0?: number; off?: number; kick?: number; sway?: number; shade?: number; blunt?: boolean } = {},
+    ) => {
       const d0 = Math.max(top, o.d0 ?? top)
       this.lock({
-        path: this.flow({ a0: Math.PI + a0, d0, a1: Math.PI + a1, d1: d1 + this.wobble(0.025), off: o.off ?? lift, kick: o.kick ?? 0.012, sway: o.sway, rows: 10 }),
+        path: this.flow({
+          a0: Math.PI + a0,
+          d0,
+          a1: Math.PI + a1,
+          d1: d1 + this.wobble(0.025),
+          off: o.off ?? lift,
+          kick: o.kick ?? 0.012,
+          sway: o.sway,
+          rows: 10,
+        }),
         width,
         thick: 0.062,
         skin: skin(Math.PI + a1, d0, d1),
         shade: o.shade,
+        plain: o.shade !== undefined,
         blunt: o.blunt,
         root: 0.72,
       })
@@ -485,7 +641,8 @@ export class Stylist {
           const f = i / (tips.length - 1) - 0.5
           add(p + f * 0.5, f * 2.2 + Math.sign(f) * 0.04, at(y), i === 3 ? 0.15 : 0.19, { off: lift - Math.abs(f) * 0.01, sway: f * 0.12 })
         })
-        for (const f of [-0.33, -0.12, 0.12, 0.33]) add(p + f * 0.5, f * 2.2, at(0.6), 0.2, { off: lift - 0.022, shade: 0.82, d0: top + 0.12 })
+        for (const f of [-0.33, -0.12, 0.12, 0.33])
+          add(p + f * 0.5, f * 2.2, at(0.6), 0.2, { off: lift - 0.022, shade: 0.82, d0: top + 0.12 })
         break
       }
       case 'blunt': {
@@ -503,11 +660,13 @@ export class Stylist {
           [0.55, 0.36, 0.17],
           [0.2, 0.5, 0.19],
           [-0.12, 0.565, 0.2],
-          [-0.42, 0.54, 0.21],
-          [-0.72, 0.46, 0.2],
-          [-1.02, 0.34, 0.18],
+          [-0.42, 0.565, 0.2],
+          [-0.76, 0.5, 0.19],
+          [-1.04, 0.35, 0.18],
         ].forEach(([x, y, w], i) => {
-          add(from - dir * i * 0.04, dir * x - dir * 0.08, at(y), w, { off: lift + 0.012 - i * 0.003, sway: -dir * 0.14 })
+          // Tips lean away from the middle, so none hangs across an eye.
+          const sway = x > 0.4 ? -0.12 : x > -0.3 ? 0 : x > -0.8 ? 0.13 : 0.05
+          add(from - dir * i * 0.04, dir * x - dir * 0.08, at(y), w, { off: lift + 0.012 - i * 0.003, sway: dir * sway })
         })
         for (const x of [0.1, -0.35, -0.75]) add(from, dir * x, at(0.6), 0.22, { off: lift - 0.02, shade: 0.82 })
         break
@@ -515,11 +674,12 @@ export class Stylist {
       case 'parted':
       case 'curtain': {
         const long = style === 'curtain' ? 0.13 : 0
+        // Swept outward from the part: over the end of the brow, then down past the outer corner of the eye.
         for (const s of [-1, 1]) {
-          add(p + s * 0.05, p * 0.5 + s * 0.42, at(0.6 - long * 0.5), 0.17, { off: lift + 0.014, sway: s * 0.24 })
-          add(p + s * 0.09, p * 0.4 + s * 0.68, at(0.49 - long), 0.2, { off: lift + 0.01, sway: s * 0.2 })
-          add(p + s * 0.13, p * 0.2 + s * 0.94, at(0.38 - long), 0.19, { off: lift + 0.004, sway: s * 0.12 })
-          add(p + s * 0.13, p * 0.3 + s * 0.6, at(0.62), 0.24, { off: lift - 0.016, shade: 0.82 })
+          add(p + s * 0.05, p * 0.5 + s * 0.42, at(0.6 - long * 0.25), 0.17, { off: lift + 0.014, sway: -s * 0.17 })
+          add(p + s * 0.09, p * 0.4 + s * 0.76, at(0.47 - long), 0.19, { off: lift + 0.01, sway: -s * 0.09 })
+          add(p + s * 0.13, p * 0.2 + s * 1.0, at(0.36 - long), 0.19, { off: lift + 0.004, sway: -s * 0.05 })
+          add(p + s * 0.13, p * 0.3 + s * 0.6, at(0.64), 0.24, { off: lift - 0.016, shade: 0.82 })
         }
         break
       }
@@ -533,7 +693,11 @@ export class Stylist {
           [0.5, 0.46],
           [0.92, 0.4],
         ].forEach(([x, y], i) => {
-          add(p + x * 0.3, x + (i % 2 ? 0.1 : -0.06), at(y), 0.17, { off: lift + (i % 2) * 0.012, kick: 0.05 + (i % 3) * 0.016, sway: x * 0.1 + 0.05 })
+          add(p + x * 0.3, x + (i % 2 ? 0.1 : -0.06), at(y), 0.17, {
+            off: lift + (i % 2) * 0.012,
+            kick: 0.05 + (i % 3) * 0.016,
+            sway: x * 0.1 + 0.05,
+          })
         })
         for (const x of [-0.5, 0, 0.5]) add(p + x * 0.4, x, at(0.62), 0.22, { off: lift - 0.02, shade: 0.8 })
         break
@@ -566,10 +730,28 @@ export class Stylist {
     const end = QUARTER + 0.2 + drop
     const rows = clamp(Math.round((end - start) / 0.34), 1, 4)
     const points = Array.from({ length: rows + 1 }, (_, r) => this.toWorld(this.drape(a, lerp(start, end, r / rows), off * this.vol, 0)))
-    const sheet = this.sheets.add({ name: `side-${side}-${this.lockId}`, cols: 1, rows, closed: false, points, anchor: [HEAD], feel: { ...FEEL.hair, hold: [0.45, drop > 0.5 ? 0.12 : 0.3] }, avoid: ['head', 'torso'] })
+    const sheet = this.sheets.add({
+      name: `side-${side}-${this.lockId}`,
+      cols: 1,
+      rows,
+      closed: false,
+      points,
+      anchor: [HEAD],
+      feel: { ...FEEL.hair, hold: [0.45, drop > 0.5 ? 0.12 : 0.3] },
+      avoid: ['head', 'torso'],
+    })
     const d0 = 0.24
     this.lock({
-      path: this.flow({ a0: a + s * 0.12, d0, a1: a, d1: end, off, rows: clamp(Math.round((end - d0) / 0.1), 8, 16), kick: -0.03, phase: from * 9 + s }),
+      path: this.flow({
+        a0: a + s * 0.12,
+        d0,
+        a1: a,
+        d1: end,
+        off,
+        rows: clamp(Math.round((end - d0) / 0.1), 8, 16),
+        kick: -0.03,
+        phase: from * 9 + s,
+      }),
       width,
       thick: 0.055,
       skin: (t) => {
@@ -586,6 +768,13 @@ export class Stylist {
 
   /** Smooth locks drawn from the hairline to where the hair is tied. */
   private pulled(ties: Vector3[], o: { above?: number; count?: number } = {}) {
+    // Dyed tips belong at the loose end, past the tie.
+    const { tip } = this
+    this.tip = mixRgb(this.base, [1, 1, 1], 0.05)
+    this.pull(ties, o)
+    this.tip = tip
+  }
+  private pull(ties: Vector3[], o: { above?: number; count?: number }) {
     const count = o.count ?? 24
     const dirs = ties.map((t) => t.clone().sub(C).normalize())
     const draw = (p0: Vector3, best: number, shade: number, width: number) => {
@@ -651,7 +840,8 @@ export class Stylist {
         const y = low ? 0.4 : 0.8
         const ties = SIDES.map((s) => v(sideSign(s) * (low ? 0.3 : 0.33), y, 0.2))
         this.pulled(ties, { count: 28 })
-        ties.forEach((t, i) => this.tail(`tail-${SIDES[i]}`, t, v(sideSign(SIDES[i]) * 0.9, 0.3, 0.3), 2.1 * len, 0.13, color, h.bow))
+        for (const [i, t] of ties.entries())
+          this.tail(`tail-${SIDES[i]}`, t, v(sideSign(SIDES[i]) * 0.9, 0.3, 0.3), 2.1 * len, 0.13, color, h.bow)
         break
       }
       case 'bun':
@@ -692,7 +882,8 @@ export class Stylist {
       case 'twinbraids': {
         const ties = SIDES.map((s) => v(sideSign(s) * 0.31, 0.24, 0.1))
         this.pulled(ties, { count: 28 })
-        ties.forEach((t, i) => this.braid(`braid-${SIDES[i]}`, t, v(sideSign(SIDES[i]) * 0.5, -0.8, -0.35), 1.5 * len, 0.078, color, h.bow))
+        for (const [i, t] of ties.entries())
+          this.braid(`braid-${SIDES[i]}`, t, v(sideSign(SIDES[i]) * 0.5, -0.8, -0.35), 1.5 * len, 0.078, color, h.bow)
         break
       }
       case 'halfup': {
@@ -777,7 +968,10 @@ export class Stylist {
         const r = inner ? 0 : radius * (0.34 + 0.66 * Math.sin(Math.min(1, t * 2.6) * Math.PI * 0.5)) * (1 - 0.72 * t ** 1.6) * this.vol
         const w = this.curl * 0.05 * Math.sin(t * 11 + i) * smoothstep(0.1, 0.4, t)
         const twist = q + t * 0.5
-        return c.clone().addScaledVector(side, Math.cos(twist) * r * 1.1 + w).addScaledVector(up, Math.sin(twist) * r * 0.8)
+        return c
+          .clone()
+          .addScaledVector(side, Math.cos(twist) * r * 1.1 + w)
+          .addScaledVector(up, Math.sin(twist) * r * 0.8)
       })
       this.lock({
         path,
@@ -810,7 +1004,13 @@ export class Stylist {
       const out = x.clone().multiplyScalar(Math.cos(q)).addScaledVector(y, Math.sin(q))
       return { p: c.clone().addScaledVector(out, r * s), out, skin: HEAD }
     })
-    strap(this.mesh, path, { width: 0.055 * s, thick: 0.03 * s, paint: paint(color, { roughness: 0.7, pattern: 'weave' }), closed: true, segments: 6 })
+    strap(this.mesh, path, {
+      width: 0.055 * s,
+      thick: 0.03 * s,
+      paint: paint(color, { roughness: 0.7, pattern: 'weave' }),
+      closed: true,
+      segments: 6,
+    })
   }
 
   private bow(at: Vector3, dir: Vector3, color: string, name: string) {
@@ -827,19 +1027,42 @@ export class Stylist {
         // A loop out to the side and back.
         const x = k * Math.sin(q) * 0.2 * s
         const y = (Math.cos(q) * 0.05 + 0.02 * Math.sin(q)) * s
-        return { p: c.clone().addScaledVector(f.x, x).addScaledVector(f.y, y), out: f.z.clone().addScaledVector(f.y, Math.cos(q)).normalize(), skin: HEAD }
+        return {
+          p: c.clone().addScaledVector(f.x, x).addScaledVector(f.y, y),
+          out: f.z.clone().addScaledVector(f.y, Math.cos(q)).normalize(),
+          skin: HEAD,
+        }
       })
-      strap(this.mesh, path, { width: 0.12 * s, thick: 0.014 * s, paint: cloth, segments: 6, taper: (t) => 0.35 + 0.65 * Math.sin(t * Math.PI) })
+      strap(this.mesh, path, {
+        width: 0.12 * s,
+        thick: 0.014 * s,
+        paint: cloth,
+        segments: 6,
+        taper: (t) => 0.35 + 0.65 * Math.sin(t * Math.PI),
+      })
       const start = c.clone()
       const end = new Vector3(k * 0.12, -0.42, 0.03).multiplyScalar(s)
       const pts = [start, start.clone().addScaledVector(end, 0.5), start.clone().add(end)]
-      const sheet = this.sheets.add({ name: `${name}-bow-${k}`, cols: 1, rows: 2, closed: false, points: pts, anchor: [HEAD], feel: FEEL.silk, avoid: ['head'] })
+      const sheet = this.sheets.add({
+        name: `${name}-bow-${k}`,
+        cols: 1,
+        rows: 2,
+        closed: false,
+        points: pts,
+        anchor: [HEAD],
+        feel: FEEL.silk,
+        avoid: ['head'],
+      })
       const m = 7
       strap(
         this.mesh,
         Array.from({ length: m + 1 }, (_, i) => {
           const t = i / m
-          return { p: start.clone().addScaledVector(end, t), out: f.z, skin: mixSkin(HEAD, sheetSkin(sheet, 0, t * 2), smoothstep(0, 0.2, t)) }
+          return {
+            p: start.clone().addScaledVector(end, t),
+            out: f.z,
+            skin: mixSkin(HEAD, sheetSkin(sheet, 0, t * 2), smoothstep(0, 0.2, t)),
+          }
         }),
         { width: 0.085 * s, thick: 0.01 * s, paint: cloth, segments: 6, taper: (t) => 0.5 + 0.6 * t },
       )
@@ -857,19 +1080,24 @@ export class Stylist {
     const first = mesh.index.length
     const id = this.lockId++
     const p = new Vector3()
-    mesh.grid(Math.max(12, Math.round(40 * this.detail)), Math.max(7, Math.round(18 * this.detail)), (u, v) => {
-      const q = u * TAU
-      const e = (v - 0.5) * Math.PI * 0.99
-      const strand = q * 1.5 + e * 3.2
-      const groove = Math.abs(Math.sin(strand)) ** 0.55
-      const rr = r * (0.88 + 0.13 * groove)
-      const ce = Math.cos(e)
-      p.copy(at)
-        .addScaledVector(x, -Math.cos(q) * ce * rr)
-        .addScaledVector(z, Math.sin(q) * ce * rr)
-        .addScaledVector(y, Math.sin(e) * rr * 0.8)
-      return mesh.vertex(this.toWorld(p), strand / Math.PI + id, 0.35 + 0.3 * groove, this.color(0.5, 0.72 + 0.28 * groove), HEAD)
-    }, true)
+    mesh.grid(
+      Math.max(12, Math.round(40 * this.detail)),
+      Math.max(7, Math.round(18 * this.detail)),
+      (u, v) => {
+        const q = u * TAU
+        const e = (v - 0.5) * Math.PI * 0.99
+        const strand = q * 1.5 + e * 3.2
+        const groove = Math.abs(Math.sin(strand)) ** 0.55
+        const rr = r * (0.88 + 0.13 * groove)
+        const ce = Math.cos(e)
+        p.copy(at)
+          .addScaledVector(x, -Math.cos(q) * ce * rr)
+          .addScaledVector(z, Math.sin(q) * ce * rr)
+          .addScaledVector(y, Math.sin(e) * rr * 0.8)
+        return mesh.vertex(this.toWorld(p), strand / Math.PI + id, 0.35 + 0.3 * groove, this.color(0.5, 0.72 + 0.28 * groove), HEAD)
+      },
+      true,
+    )
     mesh.outward(start, first)
     mesh.smooth(start, first)
   }
@@ -877,7 +1105,11 @@ export class Stylist {
   private braid(name: string, tie: Vector3, dir: Vector3, length: number, radius: number, ribbon: string, bow = false) {
     const n = Math.max(12, Math.round(length / 0.05))
     const center = this.hang(tie, dir, length, n)
-    const { skin } = this.chain(name, center.filter((_, i) => i % 2 === 0), { ...FEEL.tail, hold: [0.3, 0.08], wind: 0.45 })
+    const { skin } = this.chain(
+      name,
+      center.filter((_, i) => i % 2 === 0),
+      { ...FEEL.tail, hold: [0.3, 0.08], wind: 0.45 },
+    )
     const end = Math.round(n * 0.86)
     this.plait(center.slice(0, end + 1), radius, Math.max(3, Math.round(length / (radius * 3.4))), (t) => skin(t * 0.86), 0.66)
     const d = center[1].clone().sub(center[0]).normalize()
@@ -891,7 +1123,10 @@ export class Stylist {
       const m = 5
       const path = Array.from({ length: m + 1 }, (_, j) => {
         const t = j / m
-        return c.clone().addScaledVector(down, t * 1.15).addScaledVector(o, radius * 0.6 * Math.sin(t * 2.4))
+        return c
+          .clone()
+          .addScaledVector(down, t * 1.15)
+          .addScaledVector(o, radius * 0.6 * Math.sin(t * 2.4))
       })
       this.lock({ path, width: radius * 1.1, thick: radius * 0.6, skin: (t) => skin(0.86 + t * 0.14), out: () => o, root: 0.4 })
     }
@@ -901,7 +1136,13 @@ export class Stylist {
       const out = new Vector3(Math.sin(q), 0, Math.cos(q))
       return { p: this.toWorld(c.clone()).addScaledVector(out, radius * 0.45 * s), out, skin: skin(0.86) }
     })
-    strap(this.mesh, ring, { width: 0.07 * s, thick: 0.025 * s, paint: paint(ribbon, { roughness: 0.7, pattern: 'weave' }), closed: true, segments: 6 })
+    strap(this.mesh, ring, {
+      width: 0.07 * s,
+      thick: 0.025 * s,
+      paint: paint(ribbon, { roughness: 0.7, pattern: 'weave' }),
+      closed: true,
+      segments: 6,
+    })
     if (bow) this.bow(tie.clone().addScaledVector(d, 0.02), d, ribbon, name)
   }
 
@@ -928,9 +1169,21 @@ export class Stylist {
         const q = (t * turns + k / 3) * TAU
         const r = radius * lerp(1, shrink, t)
         outs.push(N)
-        return c.clone().addScaledVector(S, Math.sin(q) * r * 0.72).addScaledVector(N, Math.sin(q * 2) * r * 0.34)
+        return c
+          .clone()
+          .addScaledVector(S, Math.sin(q) * r * 0.72)
+          .addScaledVector(N, Math.sin(q * 2) * r * 0.34)
       })
-      this.lock({ path: strand, width: radius * 1.35 * lerp(1, shrink, 0.5), thick: radius * 0.95, skin, taper: 0, root: 0.9, shade: 0.94 + k * 0.05, out: (_p, t) => outs[Math.round(t * n)] })
+      this.lock({
+        path: strand,
+        width: radius * 1.35 * lerp(1, shrink, 0.5),
+        thick: radius * 0.95,
+        skin,
+        taper: 0,
+        root: 0.9,
+        shade: 0.94 + k * 0.05,
+        out: (_p, t) => outs[Math.round(t * n)],
+      })
     }
   }
 
@@ -962,10 +1215,22 @@ export class Stylist {
           const n = 6
           const path = Array.from({ length: n + 1 }, (_, j) => {
             const t = j / n
-            const p = on(Math.PI - s * (0.03 + t * (0.3 + 0.07 * i) * size), 0.212 - i * 0.012 - droop * t * t * 0.09, 0.016 + 0.006 * Math.sin(t * Math.PI))
+            const p = on(
+              Math.PI - s * (0.03 + t * (0.3 + 0.07 * i) * size),
+              0.212 - i * 0.012 - droop * t * t * 0.09,
+              0.016 + 0.006 * Math.sin(t * Math.PI),
+            )
             return p
           })
-          this.lock({ path, width: 0.05 * w * size, thick: 0.034, skin: () => HEAD, out: () => new Vector3(0, 0, -1), root: 0.75, shade: 1 - i * 0.12 })
+          this.lock({
+            path,
+            width: 0.05 * w * size,
+            thick: 0.034,
+            skin: () => HEAD,
+            out: () => new Vector3(0, 0, -1),
+            root: 0.75,
+            shade: 1 - i * 0.12,
+          })
         }
     }
     const jawRow = (count: number, length: number, from: number, rise: number, w: number, shade: number, point: number) => {
@@ -1015,7 +1280,9 @@ export class Stylist {
         for (const s of [-1, 1])
           for (let i = 0; i < 3; i++) {
             const n = 5
-            const path = Array.from({ length: n + 1 }, (_, j) => on(Math.PI - s * (1.36 - i * 0.12 - 0.12 * (j / n)), lerp(0.5, 0.24, j / n), 0.014))
+            const path = Array.from({ length: n + 1 }, (_, j) =>
+              on(Math.PI - s * (1.36 - i * 0.12 - 0.12 * (j / n)), lerp(0.5, 0.24, j / n), 0.014),
+            )
             this.lock({ path, width: 0.08, thick: 0.035, skin: () => HEAD, root: 0.8 })
           }
         break

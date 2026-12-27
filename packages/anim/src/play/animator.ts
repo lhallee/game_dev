@@ -57,6 +57,8 @@ export class Playing {
   time: number
   /** Seconds since it started, in game time. */
   elapsed = 0
+  /** Gameplay said how long it takes, so nothing about the body may hurry or slow it. */
+  readonly timed: boolean
   ended = false
   /** Clip time to wait at, or null. */
   private stopAt: number | null = null
@@ -75,6 +77,7 @@ export class Playing {
     this.time = o.from ?? 0
     this.speed = o.speed ?? 1
     this.warp = o.warp ?? (o.phases ? new Warp(clip, o.phases) : null)
+    this.timed = this.warp !== null || (o.seconds !== undefined && !this.loop)
     if (this.warp) this.elapsed = this.warp.when(this.time)
     if (!this.warp && o.seconds !== undefined && !this.loop) this.speed *= clip.length / Math.max(1e-3, o.seconds)
   }
@@ -265,17 +268,19 @@ export class Animator {
     if (!this.on('full')) this.inertia.start(seconds)
   }
 
-  update(dt: number) {
+  /** `haste` is how fast this body moves by nature: more than 1 for small ones. It leaves clips with a set length alone. */
+  update(dt: number, haste = 1) {
     const { pose } = this
     const emit = (name: string, p: Playing) => this.onEvent?.(name, p)
-    this.full?.advance(dt, emit)
+    const own = (p: Playing) => (p.timed ? dt : dt * haste)
+    this.full?.advance(own(this.full), emit)
     if (this.full?.ended) {
       this.inertia.start(this.full.out)
       this.full = null
     }
     const f = this.full
     // Legs under a full-strength clip still need to know where they are, but the pose is thrown away.
-    this.base?.(dt, pose)
+    this.base?.(dt * haste, pose)
     if (f) {
       f.clip.sample(f.time, scratch)
       if (f.weight >= 1) pose.set(scratch)
@@ -284,7 +289,7 @@ export class Animator {
     for (const k of ['upper', 'right', 'left'] as const) {
       const p = this.parts[k]
       if (!p) continue
-      p.advance(dt, emit)
+      p.advance(own(p), emit)
       if (p.ended) {
         this.inertia.start(p.out)
         this.parts[k] = null
@@ -296,7 +301,7 @@ export class Animator {
     }
     for (let i = this.added.length - 1; i >= 0; i--) {
       const { p, rest } = this.added[i]
-      p.advance(dt, emit)
+      p.advance(own(p), emit)
       if (p.ended) {
         this.added.splice(i, 1)
         continue
@@ -306,7 +311,7 @@ export class Animator {
       const edge = p.loop ? smoothstep(0, 0.15, p.elapsed) : 1
       addPose(pose, scratch, rest, p.weight * edge)
     }
-    this.inertia.apply(pose, dt)
+    this.inertia.apply(pose, f?.timed ? dt : dt * haste)
   }
 
   /** Start over from the current motion with no blending, after a teleport or a cut. */

@@ -1,6 +1,6 @@
 import { clamp, lerp, smoothstep } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
-import { B, bone, type Side, SIDES, sideSign } from '../bones.ts'
+import { B, bone, SIDES, type Side, sideSign } from '../bones.ts'
 import { PLANT, type Pose } from './pose.ts'
 import { qAxis, qBetween, qLerp, qMul, qRot } from './quat.ts'
 import type { Rig } from './skeleton.ts'
@@ -114,8 +114,10 @@ function hinge(rig: Rig, lower: number, out: Vector3) {
   out.set(r0[0], r0[1], r0[2])
 }
 
-export const reachArm = (rig: Rig, s: Side, target: Vector3, o?: LimbOptions) => twoBone(rig, bone(s, 'UpperArm'), bone(s, 'LowerArm'), bone(s, 'Hand'), target, o)
-export const reachLeg = (rig: Rig, s: Side, target: Vector3, o?: LimbOptions) => twoBone(rig, bone(s, 'UpperLeg'), bone(s, 'LowerLeg'), bone(s, 'Foot'), target, o)
+export const reachArm = (rig: Rig, s: Side, target: Vector3, o?: LimbOptions) =>
+  twoBone(rig, bone(s, 'UpperArm'), bone(s, 'LowerArm'), bone(s, 'Hand'), target, o)
+export const reachLeg = (rig: Rig, s: Side, target: Vector3, o?: LimbOptions) =>
+  twoBone(rig, bone(s, 'UpperLeg'), bone(s, 'LowerLeg'), bone(s, 'Foot'), target, o)
 
 const p1 = new Vector3()
 const q1 = new Quaternion()
@@ -140,7 +142,13 @@ export function gripHand(rig: Rig, s: Side, target: Vector3, turn: Quaternion | 
  * segment's length (FABRIK). The first point stays put. For tails, tentacles,
  * necks, and ropes. `points` is x, y, z per joint; `lengths[i]` joins i and i + 1.
  */
-export function fabrik(points: Float32Array | number[], lengths: ArrayLike<number>, target: { x: number; y: number; z: number }, iterations = 12, tolerance = 1e-3): number {
+export function fabrik(
+  points: Float32Array | number[],
+  lengths: ArrayLike<number>,
+  target: { x: number; y: number; z: number },
+  iterations = 12,
+  tolerance = 1e-3,
+): number {
   const n = lengths.length
   const x0 = points[0]
   const y0 = points[1]
@@ -191,7 +199,10 @@ export function fitChain(rig: Rig, bones: readonly number[], points: ArrayLike<n
   for (let i = 0; i + 1 < bones.length; i++) {
     const k = bones[i]
     rig.position(k, a)
-    rig.position(bones[i + 1], b).sub(a).normalize()
+    rig
+      .position(bones[i + 1], b)
+      .sub(a)
+      .normalize()
     c.set(points[i * 3 + 3] - points[i * 3], points[i * 3 + 4] - points[i * 3 + 1], points[i * 3 + 5] - points[i * 3 + 2]).normalize()
     qBetween(r0, 0, b.x, b.y, b.z, c.x, c.y, c.z)
     qMul(r1, 0, r0, 0, rig.q, k * 4)
@@ -331,7 +342,19 @@ const hit: GroundHit = { y: 0, nx: 0, ny: 1, nz: 0 }
 export class Feet {
   /** How much the hips moved to reach the ground, in meters. */
   drop = 0
-  private readonly feet: Foot[] = SIDES.map(() => ({ rise: 0, nx: 0, nz: 0, held: false, x: 0, z: 0, yaw: 0, offX: 0, offZ: 0, offYaw: 0, hop: 0 }))
+  private readonly feet: Foot[] = SIDES.map(() => ({
+    rise: 0,
+    nx: 0,
+    nz: 0,
+    held: false,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    offX: 0,
+    offZ: 0,
+    offYaw: 0,
+    hop: 0,
+  }))
   private readonly ankle = [new Vector3(), new Vector3()]
   private readonly turn = [new Quaternion(), new Quaternion()]
   private fresh = true
@@ -359,7 +382,7 @@ export class Feet {
     const soles = SIDES.map((s) => rig.shape.bindP[bone(s, 'Foot') * 3 + 1])
     let lowest = Infinity
     let pull = 0
-    SIDES.forEach((s, i) => {
+    SIDES.forEach((_, i) => {
       const f = this.feet[i]
       const p = this.ankle[i]
       const plant = clamp(pose[PLANT + i], 0, 1) * level
@@ -477,5 +500,7 @@ export class Feet {
 /** Where a hand's palm or a foot's sole rests, in character space. */
 export function tipOf(rig: Rig, s: Side, limb: 'hand' | 'foot', out = new Vector3()): Vector3 {
   const k = rig.shape.height / 1.7
-  return limb === 'hand' ? rig.point(bone(s, 'Hand'), out.set(sideSign(s) * 0.077 * k, -0.03 * k, 0), out) : rig.point(bone(s, 'Foot'), out.set(0, -rig.shape.bindP[bone(s, 'Foot') * 3 + 1], 0), out)
+  return limb === 'hand'
+    ? rig.point(bone(s, 'Hand'), out.set(sideSign(s) * 0.077 * k, -0.03 * k, 0), out)
+    : rig.point(bone(s, 'Foot'), out.set(0, -rig.shape.bindP[bone(s, 'Foot') * 3 + 1], 0), out)
 }

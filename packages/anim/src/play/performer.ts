@@ -3,7 +3,7 @@ import type { Clip } from '../clip/clip.ts'
 import type { SwingShape } from '../clip/swing.ts'
 import type { WindAt } from '../rig/cloth.ts'
 import type { GroundAt } from '../rig/ik.ts'
-import type { PlayOptions, Playing } from './animator.ts'
+import type { Playing, PlayOptions } from './animator.ts'
 import type { MoveState } from './locomotion.ts'
 
 /** What surrounds a body this frame. */

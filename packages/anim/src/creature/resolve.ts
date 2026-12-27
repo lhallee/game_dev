@@ -56,8 +56,26 @@ const BEAST: BeastShape = {
   shag: 0,
   wool: 0,
 }
-const BIRD: BirdShape = { body: [0.24, 0.26, 0.4], legs: 0.34, neck: 0.24, head: 0.17, beak: { length: 1.2, hook: 0.3, color: '#2a2624', thick: 0.4 }, tail: 0.6, crest: 0, wing: 1 }
-const SERPENT: SerpentShape = { thick: 0.045, middle: 0.4, neck: 0.03, raise: 0.12, ridge: 'none', ridgeColor: '#6a5a40', glow: 0, maw: false }
+const BIRD: BirdShape = {
+  body: [0.2, 0.21, 0.4],
+  legs: 0.32,
+  neck: 0.24,
+  head: 0.15,
+  beak: { length: 1.6, hook: 0.3, color: '#2a2624', thick: 0.42 },
+  tail: 0.55,
+  crest: 0,
+}
+const SERPENT: SerpentShape = {
+  thick: 0.045,
+  middle: 0.4,
+  neck: 0.03,
+  raise: 0.24,
+  buried: false,
+  ridge: 'none',
+  ridgeColor: '#6a5a40',
+  glow: 0,
+  maw: false,
+}
 const CRAWLER: CrawlerShape = {
   legs: 6,
   knee: 0.5,
@@ -74,7 +92,27 @@ const CRAWLER: CrawlerShape = {
   sacColor: '#d8a53a',
   glow: 0,
 }
-const FIEND: FiendShape = { heads: 7.5, arms: 1.15, legs: 1, shoulders: 1, waist: 1, hips: 1, bulk: 1, gaunt: 0, hunch: 12, claws: 1, feet: 'claw', face: 'beast', cloth: { kind: 'none', color: '#2a2628', tatter: 0.6 }, stone: false }
+const FIEND: FiendShape = {
+  heads: 7.5,
+  arms: 1.15,
+  legs: 1,
+  shoulders: 1,
+  waist: 1,
+  hips: 1,
+  bulk: 1,
+  gaunt: 0,
+  hunch: 12,
+  hands: 1,
+  claws: 1,
+  feet: 'claw',
+  face: 'beast',
+  cloth: { kind: 'none', color: '#2a2628', tatter: 0.6 },
+  shag: 0,
+  shagColor: '#4a5a34',
+  hair: 0,
+  hairColor: '#1c1820',
+  stone: false,
+}
 const WINGS: WingShape = { style: 'membrane', span: 3, chord: 1, color: '#4a3036', tip: '#2c1c22', torn: 0, glow: 0 }
 const CORE: CoreDef = { at: 'chest', color: '#ff8a3a', size: 1, glow: 4 }
 
@@ -99,7 +137,13 @@ export function resolve(def: CreatureDef): Full {
   while (line[0].like) {
     const { like } = line[0]
     const up = looks.get(like)
-    if (!up || !isCreature(up)) throw new Error(`Creature "${def.id ?? def.name ?? '?'}" is like "${like}", but there is no creature by that name. Known: ${[...looks].filter(([, d]) => isCreature(d)).map(([k]) => k).join(', ')}`)
+    if (!up || !isCreature(up))
+      throw new Error(
+        `Creature "${def.id ?? def.name ?? '?'}" is like "${like}", but there is no creature by that name. Known: ${[...looks]
+          .filter(([, d]) => isCreature(d))
+          .map(([k]) => k)
+          .join(', ')}`,
+      )
     if (line.includes(up)) throw new Error(`Creature "${def.id ?? def.name ?? '?'}" is like "${like}", which is like itself`)
     line.unshift(up)
   }
@@ -125,7 +169,13 @@ export function resolve(def: CreatureDef): Full {
     gait: all.gait,
     death: all.death,
   }
-  if (full.coat.marks) full.coat.marks = { ...full.coat.marks, amount: full.coat.marks.amount ?? 0.5, size: full.coat.marks.size ?? 1, glow: full.coat.marks.glow ?? 0 }
+  if (full.coat.marks)
+    full.coat.marks = {
+      ...full.coat.marks,
+      amount: full.coat.marks.amount ?? 0.5,
+      size: full.coat.marks.size ?? 1,
+      glow: full.coat.marks.glow ?? 0,
+    }
   known.set(def, full)
   return full
 }

@@ -112,7 +112,17 @@ export class Stepper {
     this.gaits = GAITS[kind]
     const { duty, lift, bob, bound, rock, flex, sway } = this.gaits[0]
     this.now = { duty, lift, bob, bound, rock, flex, sway }
-    this.feet = plan.legs.map((l) => ({ plan: l, at: new Vector3(), from: new Vector3(), normal: new Vector3(0, 1, 0), air: -1, fold: 0, floor: 0, sampled: false, contact: this.gaits[0].contact(l) }))
+    this.feet = plan.legs.map((l) => ({
+      plan: l,
+      at: new Vector3(),
+      from: new Vector3(),
+      normal: new Vector3(0, 1, 0),
+      air: -1,
+      fold: 0,
+      floor: 0,
+      sampled: false,
+      contact: this.gaits[0].contact(l),
+    }))
   }
 
   /** Where a foot belongs when the body is at rest. */
@@ -209,7 +219,9 @@ export class Stepper {
       this.home(f, w, 0, goal)
       const off = Math.hypot(f.at.x - goal.x, f.at.z - goal.z) / L
       if (f.air < 0) {
-        const due = moving ? p >= duty && p < 0.97 : off > 0.12 && lifted < Math.max(1, Math.floor(feet.length / 4)) && feet[i ^ 1]?.air !== undefined && !(feet[i ^ 1].air >= 0)
+        const due = moving
+          ? p >= duty && p < 0.97
+          : off > 0.12 && lifted < Math.max(1, Math.floor(feet.length / 4)) && feet[i ^ 1]?.air !== undefined && !(feet[i ^ 1].air >= 0)
         if (due || off > 0.95) {
           f.air = 0
           f.from.copy(f.at)

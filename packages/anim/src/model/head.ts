@@ -60,8 +60,8 @@ export function headSdf(body: Body, s: HeadShape = {}): Sdf {
   const wingR = wing(0.022 + nw * 0.018)
   const wingL = wing(-0.022 - nw * 0.018)
   const lips = ellipsoid(0, 0.162, -0.3, 0.075, 0.036, 0.036)
-  const socketR = ellipsoid(0.158, 0.434, -0.476, 0.142, 0.096, 0.142)
-  const socketL = ellipsoid(-0.158, 0.434, -0.476, 0.142, 0.096, 0.142)
+  const socketR = ellipsoid(0.158, 0.435, -0.476, 0.142, 0.096, 0.142)
+  const socketL = ellipsoid(-0.158, 0.435, -0.476, 0.142, 0.096, 0.142)
   const brow = lerp(0, lerp(0.02, 0.004, fig), grown)
 
   return (x, y, z) => {
@@ -124,7 +124,17 @@ export function buildHead(mesh: MeshBuilder, body: Body, shape: HeadShape, skin:
   return { face, sdf, origin, scale: hh }
 }
 
-function buildEar(mesh: MeshBuilder, face: number[], sdf: Sdf, origin: Vector3, hh: number, side: Side, shape: HeadShape, skin: Paint, detail: number) {
+function buildEar(
+  mesh: MeshBuilder,
+  face: number[],
+  sdf: Sdf,
+  origin: Vector3,
+  hh: number,
+  side: Side,
+  shape: HeadShape,
+  skin: Paint,
+  detail: number,
+) {
   const s = sideSign(side)
   const point = shape.ears ?? 0
   const lift = shape.earLift ?? 0.35
@@ -159,7 +169,9 @@ function buildEar(mesh: MeshBuilder, face: number[], sdf: Sdf, origin: Vector3, 
         const o = outline(u)
         const rho = back ? 1 - v : v
         // Rim height above the dish.
-        const h = back ? 0.006 + 0.02 * rho * rho : 0.012 + 0.052 * rho ** 1.6 - 0.022 * smoothstep(0.86, 1, rho) + 0.016 * Math.exp(-(((rho - 0.62) / 0.12) ** 2))
+        const h = back
+          ? 0.006 + 0.02 * rho * rho
+          : 0.012 + 0.052 * rho ** 1.6 - 0.022 * smoothstep(0.86, 1, rho) + 0.016 * Math.exp(-(((rho - 0.62) / 0.12) ** 2))
         const tilt = 0.42 + point * 0.25
         const z = o.z * rho
         // Ears angle out from the head toward the back.

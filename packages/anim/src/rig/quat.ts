@@ -125,7 +125,19 @@ export function qBetween(o: Arr, oi: number, ax: number, ay: number, az: number,
 }
 
 /** A quaternion from the three axes it maps X, Y, and Z to. */
-export function qBasis(o: Arr, oi: number, xx: number, xy: number, xz: number, yx: number, yy: number, yz: number, zx: number, zy: number, zz: number) {
+export function qBasis(
+  o: Arr,
+  oi: number,
+  xx: number,
+  xy: number,
+  xz: number,
+  yx: number,
+  yy: number,
+  yz: number,
+  zx: number,
+  zy: number,
+  zz: number,
+) {
   const t = xx + yy + zz
   if (t > 0) {
     const s = 0.5 / Math.sqrt(t + 1)

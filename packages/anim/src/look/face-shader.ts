@@ -1,3 +1,4 @@
+import { noiseAt } from '@gf/render'
 import {
   abs,
   atan,
@@ -19,7 +20,6 @@ import {
   vec2,
   vec3,
 } from '@gf/render/tsl'
-import { noiseAt } from '@gf/render'
 
 /** The same vectors as `FaceData`, as shader nodes. */
 export interface FaceNodes {
@@ -80,7 +80,9 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const flush = f.tone.x
   const cheek = length(vec2(ax.sub(0.2), p.y.sub(0.315)).div(vec2(0.105, 0.062)))
   const across = length(vec2(p.x, p.y.sub(0.325)).div(vec2(0.24, 0.045)))
-  const pink = soft(cheek, 1.0).mul(f.blush.w.mul(0.75).add(flush.mul(0.75))).add(soft(across, 1).mul(flush.mul(0.55)))
+  const pink = soft(cheek, 1.0)
+    .mul(f.blush.w.mul(0.75).add(flush.mul(0.75)))
+    .add(soft(across, 1).mul(flush.mul(0.55)))
   col.assign(mix(col, f.blush.xyz, one(pink)))
   const freckle = smoothstep(0.17, 0.09, noiseAt(p.mul(1.45), 0).z)
     .mul(soft(length(vec2(ax.sub(0.12), p.y.sub(0.32)).div(vec2(0.17, 0.09))), 1.1))
@@ -107,7 +109,9 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const U = upper(ex).toVar()
   const L = mix(lowerOpen(ex), closed(ex), lidded.mul(smile.mul(0.8).add(0.2))).toVar()
   const outside = max(abs(ex).sub(1), 0)
-  const open = fill(max(ey.sub(U), L.sub(ey)).add(outside)).mul(smoothstep(0.985, 0.9, blink)).toVar()
+  const open = fill(max(ey.sub(U), L.sub(ey)).add(outside))
+    .mul(smoothstep(0.985, 0.9, blink))
+    .toVar()
 
   // --- lids and shadow around the eye ---
   const socket = soft(length(vec2(ex.sub(0.12), ey.sub(H.mul(0.55))).div(vec2(1.3, H.mul(1.0).add(0.28)))), 1.05)
@@ -126,7 +130,15 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
     stroke(vec2(ex, ey), vec2(1.24, 0.1), vec2(1.72, 0.34), 0.026),
     min(stroke(vec2(ex, ey), vec2(1.26, -0.04), vec2(1.78, -0.02), 0.026), stroke(vec2(ex, ey), vec2(1.2, -0.2), vec2(1.66, -0.38), 0.024)),
   )
-  col.assign(mix(col, deep, fill(foot).mul(smoothstep(0.35, 0.9, lines)).mul(0.5)))
+  col.assign(
+    mix(
+      col,
+      deep,
+      fill(foot)
+        .mul(smoothstep(0.35, 0.9, lines))
+        .mul(0.5),
+    ),
+  )
 
   // --- the eyeball ---
   const irisCol = mix(f.irisLeft, f.iris, right)
@@ -139,34 +151,67 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const up = q.y.mul(0.5).add(0.5)
   const topShade = smoothstep(-0.62, 0.04, ey.sub(U))
   const white = mix(vec3(0.93, 0.93, 0.95), vec3(0.5, 0.53, 0.68), topShade.mul(0.72)).mul(mix(1, 0.86, smoothstep(0.55, 1, abs(ex))))
-  const spoke = sin(atan(q.y, q.x).mul(17).add(sin(atan(q.y, q.x).mul(5)).mul(1.6)))
+  const spoke = sin(
+    atan(q.y, q.x)
+      .mul(17)
+      .add(sin(atan(q.y, q.x).mul(5)).mul(1.6)),
+  )
   const body = mix(glintCol.xyz, irisCol.xyz, smoothstep(0.12, 0.62, up)).toVar()
   body.mulAssign(mix(1, 0.3, smoothstep(0.52, 0.98, up)))
-  body.mulAssign(spoke.mul(0.13).mul(smoothstep(0.35, 0.6, r)).add(1))
-  body.addAssign(glintCol.xyz.mul(0.5).mul(smoothstep(0.5, 0.72, r)).mul(smoothstep(0.98, 0.8, r)).mul(smoothstep(0.46, 0.08, up)))
+  body.mulAssign(
+    spoke
+      .mul(0.13)
+      .mul(smoothstep(0.35, 0.6, r))
+      .add(1),
+  )
+  body.addAssign(
+    glintCol.xyz
+      .mul(0.5)
+      .mul(smoothstep(0.5, 0.72, r))
+      .mul(smoothstep(0.98, 0.8, r))
+      .mul(smoothstep(0.46, 0.08, up)),
+  )
   body.mulAssign(mix(1, 0.26, smoothstep(0.8, 0.93, r)))
   const pr = length(q.sub(vec2(0, 0.03)).mul(vec2(float(1).div(max(f.lip.w, 0.05)), 1)))
   const pupil = fill(pr.sub(glintCol.w)).mul(step(0.01, glintCol.w))
   body.assign(mix(body, irisCol.xyz.mul(0.08).add(vec3(0.006, 0.005, 0.01)), pupil))
   const iris = fill(r.sub(1))
-  const eyeCol = mix(white, body, iris).mul(mix(1, 0.72, topShade.mul(iris))).toVar()
+  const eyeCol = mix(white, body, iris)
+    .mul(mix(1, 0.72, topShade.mul(iris)))
+    .toVar()
   // Highlights sit on the same side of both eyes, as if from one window.
   const wq = vec2(q.x.mul(side), q.y)
-  const spark = max(fill(length(wq.sub(vec2(0.33, 0.36)).div(vec2(0.25, 0.3))).sub(1)), max(fill(length(wq.sub(vec2(-0.36, -0.46)).div(vec2(0.13, 0.15))).sub(1)).mul(0.85), fill(length(wq.sub(vec2(-0.12, 0.6)).div(vec2(0.09, 0.08))).sub(1)).mul(0.6))).toVar()
+  const spark = max(
+    fill(length(wq.sub(vec2(0.33, 0.36)).div(vec2(0.25, 0.3))).sub(1)),
+    max(
+      fill(length(wq.sub(vec2(-0.36, -0.46)).div(vec2(0.13, 0.15))).sub(1)).mul(0.85),
+      fill(length(wq.sub(vec2(-0.12, 0.6)).div(vec2(0.09, 0.08))).sub(1)).mul(0.6),
+    ),
+  ).toVar()
   eyeCol.assign(mix(eyeCol, vec3(1), spark.mul(mix(0.7, 1, iris))))
   const inner = smoothstep(-0.72, -0.98, ex)
   eyeCol.assign(mix(eyeCol, vec3(0.72, 0.4, 0.4), inner.mul(0.5)))
   col.assign(mix(col, eyeCol, open))
   const eyeGlow = f.age.w.add(f.tone.z)
-  const glow = glintCol.xyz.mul(open).mul(iris).mul(eyeGlow).mul(mix(1, 0.15, pupil)).toVar()
+  const glow = glintCol.xyz
+    .mul(open)
+    .mul(iris)
+    .mul(eyeGlow)
+    .mul(mix(1, 0.15, pupil))
+    .toVar()
 
   // --- lashes: one confident brush stroke, heavier toward the outside, with a flick ---
   const lashW = f.lash.w
   const T = lashW.mul(0.13).add(0.075)
   const wing = lashW.mul(0.2).add(0.06)
   const lx = clamp(ex, -1, 1)
-  const Ul = upper(lx).add(max(ex.sub(1), 0).mul(0.55)).toVar()
-  const th = T.mul(mix(0.42, 1.25, smoothstep(-0.95, 0.65, ex))).mul(smoothstep(-1.1, -0.86, ex)).mul(smoothstep(wing.add(1), 0.86, ex)).toVar()
+  const Ul = upper(lx)
+    .add(max(ex.sub(1), 0).mul(0.55))
+    .toVar()
+  const th = T.mul(mix(0.42, 1.25, smoothstep(-0.95, 0.65, ex)))
+    .mul(smoothstep(-1.1, -0.86, ex))
+    .mul(smoothstep(wing.add(1), 0.86, ex))
+    .toVar()
   const line = max(ey.sub(Ul.add(th)), Ul.sub(th.mul(0.32)).sub(ey))
   const lineSpan = smoothstep(-1.1, -0.98, ex).mul(smoothstep(wing.add(1), wing.add(0.96), ex))
   const at = (x: number): N => vec2(x, upper(float(x)).add(0.02))
@@ -174,13 +219,26 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const fl = lashW
   const spikes = min(
     stroke(e2, at(0.93), at(0.93).add(vec2(0.34, 0.2).mul(fl)), T.mul(0.52)),
-    min(stroke(e2, at(0.74), at(0.74).add(vec2(0.24, 0.31).mul(fl)), T.mul(0.46)), stroke(e2, at(0.46), at(0.46).add(vec2(0.14, 0.27).mul(fl)), T.mul(0.38))),
+    min(
+      stroke(e2, at(0.74), at(0.74).add(vec2(0.24, 0.31).mul(fl)), T.mul(0.46)),
+      stroke(e2, at(0.46), at(0.46).add(vec2(0.14, 0.27).mul(fl)), T.mul(0.38)),
+    ),
   )
   const lash = max(fill(line).mul(lineSpan), fill(spikes).mul(smoothstep(0.3, 0.55, lashW)))
   // Under-lash: only the outer half, and finer.
-  const lowTh = lashW.mul(0.034).add(0.018).mul(smoothstep(-0.35, 0.75, ex)).mul(smoothstep(1.1, 0.9, ex))
-  const under = fill(abs(ey.sub(L).add(0.02)).sub(lowTh)).mul(smoothstep(-0.4, 0.1, ex)).mul(smoothstep(1.1, 0.98, ex)).mul(blink.oneMinus()).mul(0.78)
-  const underSoft = fill(abs(ey.sub(L).add(0.012)).sub(0.014)).mul(smoothstep(1.02, 0.9, abs(ex))).mul(0.4)
+  const lowTh = lashW
+    .mul(0.034)
+    .add(0.018)
+    .mul(smoothstep(-0.35, 0.75, ex))
+    .mul(smoothstep(1.1, 0.9, ex))
+  const under = fill(abs(ey.sub(L).add(0.02)).sub(lowTh))
+    .mul(smoothstep(-0.4, 0.1, ex))
+    .mul(smoothstep(1.1, 0.98, ex))
+    .mul(blink.oneMinus())
+    .mul(0.78)
+  const underSoft = fill(abs(ey.sub(L).add(0.012)).sub(0.014))
+    .mul(smoothstep(1.02, 0.9, abs(ex)))
+    .mul(0.4)
   col.assign(mix(col, deep, underSoft))
   col.assign(mix(col, ink, under))
   col.assign(mix(col, ink, lash))
@@ -190,9 +248,20 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const bt = ax.sub(bIn).div(f.brow.y).toVar()
   const slant = f.brow.w.add(f.mood.y.mul(0.042))
   const bLift = f.brow.x.add(f.mood.x.mul(0.034)).sub(blink.mul(0.006))
-  const by = p.y.sub(bLift).sub(slant.mul(bt.sub(0.55))).sub(f.browInk.w.mul(sin(one(bt).mul(Math.PI)).add(-0.35)).mul(1.5))
-  const bw = f.brow.z.mul(smoothstep(-0.03, 0.16, bt)).mul(pow(max(bt.oneMinus(), 0), 0.62)).mul(1.15)
-  const brow = fill(abs(by).sub(bw).add(max(bt.sub(1), 0)).add(max(bt.negate(), 0)))
+  const by = p.y
+    .sub(bLift)
+    .sub(slant.mul(bt.sub(0.55)))
+    .sub(f.browInk.w.mul(sin(one(bt).mul(Math.PI)).add(-0.35)).mul(1.5))
+  const bw = f.brow.z
+    .mul(smoothstep(-0.03, 0.16, bt))
+    .mul(pow(max(bt.oneMinus(), 0), 0.62))
+    .mul(1.15)
+  const brow = fill(
+    abs(by)
+      .sub(bw)
+      .add(max(bt.sub(1), 0))
+      .add(max(bt.negate(), 0)),
+  )
   col.assign(mix(col, f.browInk.xyz, brow.mul(0.94)))
 
   // --- nose: a hint of shadow under the tip ---
@@ -211,43 +280,80 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const mc = clamp(mx, -1.1, 1.1)
   const bow = arch(mc.mul(0.9), 0.7)
   const curve = f.nose.w.add(talk.z)
-  const lineY = f.mouth.x.add(curve.mul(0.021).mul(mc.mul(mc).sub(0.35))).add(cos(mc.mul(6.2)).mul(0.0012)).toVar()
+  const lineY = f.mouth.x
+    .add(curve.mul(0.021).mul(mc.mul(mc).sub(0.35)))
+    .add(cos(mc.mul(6.2)).mul(0.0012))
+    .toVar()
   const gape = talk.x
   const top = lineY.add(gape.mul(0.011).mul(bow)).toVar()
   const bot = lineY.sub(gape.mul(0.088).mul(pow(bow, 0.8)).mul(talk.y.mul(-0.3).add(1))).toVar()
   const my = p.y
   const full = f.mouth.z
   // Lips, tinted around the opening.
-  const lipTop = top.add(full.mul(0.0165).mul(arch(mc, 0.8)).mul(cos(mc.mul(4.2)).mul(-0.16).add(0.9)))
+  const lipTop = top.add(
+    full
+      .mul(0.0165)
+      .mul(arch(mc, 0.8))
+      .mul(cos(mc.mul(4.2)).mul(-0.16).add(0.9)),
+  )
   const lipBot = bot.sub(full.mul(0.024).mul(arch(mc.mul(1.12), 0.62)))
   const lips = fill(max(my.sub(lipTop), lipBot.sub(my)).add(max(abs(mx).sub(1), 0).mul(0.05)))
   col.assign(mix(col, f.lip.xyz, lips.mul(f.mouth.w)))
-  const shine = soft(length(vec2(mx.add(0.05).div(0.32), my.sub(mix(bot, lipBot, 0.45)).div(0.0042))), 1).mul(full).mul(f.mouth.w)
+  const shine = soft(length(vec2(mx.add(0.05).div(0.32), my.sub(mix(bot, lipBot, 0.45)).div(0.0042))), 1)
+    .mul(full)
+    .mul(f.mouth.w)
   col.assign(mix(col, f.lip.xyz.mul(1.35).add(0.06), shine.mul(0.55)))
-  const inside = max(my.sub(top), bot.sub(my)).add(max(abs(mx).sub(1), 0).mul(0.05)).toVar()
-  const hole = fill(inside).mul(smoothstep(0.02, 0.08, gape)).toVar()
+  const inside = max(my.sub(top), bot.sub(my))
+    .add(max(abs(mx).sub(1), 0).mul(0.05))
+    .toVar()
+  const hole = fill(inside)
+    .mul(smoothstep(0.02, 0.08, gape))
+    .toVar()
   const mouthCol = mix(vec3(0.2, 0.035, 0.045), vec3(0.075, 0.012, 0.02), smoothstep(0, 0.035, top.sub(my))).toVar()
   const tongue = fill(length(vec2(mx.div(0.62), my.sub(bot).div(gape.mul(0.04).add(0.002)))).sub(1))
   mouthCol.assign(mix(mouthCol, vec3(0.62, 0.17, 0.19), tongue))
   const teethTop = fill(max(top.sub(my).sub(gape.mul(0.008).add(0.0065)), abs(mx).sub(0.86).mul(0.05)))
-  const teethLow = fill(max(my.sub(bot).sub(0.007), abs(mx).sub(0.72).mul(0.05))).mul(smoothstep(0.75, 1, talk.w)).mul(smoothstep(0.55, 0.3, gape))
+  const teethLow = fill(max(my.sub(bot).sub(0.007), abs(mx).sub(0.72).mul(0.05)))
+    .mul(smoothstep(0.75, 1, talk.w))
+    .mul(smoothstep(0.55, 0.3, gape))
   mouthCol.assign(mix(mouthCol, vec3(0.86, 0.85, 0.84), max(teethTop, teethLow).mul(smoothstep(0.1, 0.4, talk.w))))
   col.assign(mix(col, mouthCol, hole))
-  const lineTh = float(0.0036).mul(mix(1, 0.35, smoothstep(0.2, 1, abs(mx)))).add(0.0009)
-  const shut = fill(abs(my.sub(top)).sub(lineTh).add(max(abs(mx).sub(1), 0).mul(0.05)))
+  const lineTh = float(0.0036)
+    .mul(mix(1, 0.35, smoothstep(0.2, 1, abs(mx))))
+    .add(0.0009)
+  const shut = fill(
+    abs(my.sub(top))
+      .sub(lineTh)
+      .add(max(abs(mx).sub(1), 0).mul(0.05)),
+  )
   const lipLine = mix(deep.mul(0.62), f.lip.xyz.mul(0.32), f.mouth.w.mul(0.6))
   col.assign(mix(col, lipLine, shut.mul(0.92)))
-  const lower = fill(abs(my.sub(bot)).sub(0.0014).add(max(abs(mx).sub(0.92), 0).mul(0.05))).mul(smoothstep(0.03, 0.1, gape))
+  const lower = fill(
+    abs(my.sub(bot))
+      .sub(0.0014)
+      .add(max(abs(mx).sub(0.92), 0).mul(0.05)),
+  ).mul(smoothstep(0.03, 0.1, gape))
   col.assign(mix(col, lipLine, lower.mul(0.7)))
   const below = soft(length(vec2(mx.div(0.5), my.sub(lipBot.sub(0.0125)).div(0.0085))), 1)
   col.assign(mix(col, deep, below.mul(0.2)))
 
   // --- lines of age ---
   const fold = abs(ax.sub(mix(0.062, 0.128, smoothstep(0.278, 0.15, p.y)))).sub(0.001)
-  const folds = soft(fold, 0.011).mul(smoothstep(0.13, 0.175, p.y)).mul(smoothstep(0.288, 0.262, p.y))
+  const folds = soft(fold, 0.011)
+    .mul(smoothstep(0.13, 0.175, p.y))
+    .mul(smoothstep(0.288, 0.262, p.y))
   col.assign(mix(col, deep, folds.mul(lines).mul(0.5)))
-  const forehead = (y: number, w: number): N => soft(abs(p.y.sub(y).sub(cos(p.x.mul(8)).mul(0.012))), 0.0065).mul(smoothstep(w, w * 0.4, ax))
-  col.assign(mix(col, deep, max(forehead(0.665, 0.2), forehead(0.705, 0.17)).mul(smoothstep(0.35, 1, lines)).mul(0.36)))
+  const forehead = (y: number, w: number): N =>
+    soft(abs(p.y.sub(y).sub(cos(p.x.mul(8)).mul(0.012))), 0.0065).mul(smoothstep(w, w * 0.4, ax))
+  col.assign(
+    mix(
+      col,
+      deep,
+      max(forehead(0.665, 0.2), forehead(0.705, 0.17))
+        .mul(smoothstep(0.35, 1, lines))
+        .mul(0.36),
+    ),
+  )
 
   // --- stubble ---
   const jaw = smoothstep(0.02, -0.05, p.y.sub(ax.mul(0.62).add(0.165)))
@@ -267,7 +373,16 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
     const h = clamp(dot(pa, ba).div(max(dot(ba, ba), 1e-6)), 0, 1)
     const w = abs(b.w).mul(mix(1, h.oneMinus().mul(0.85).add(0.15), step(b.w, 0)))
     const d = length(pa.sub(ba.mul(h))).sub(w)
-    col.assign(mix(col, b.xyz, fill(d).mul(open.oneMinus()).mul(step(1e-5, abs(b.w))).mul(0.92)))
+    col.assign(
+      mix(
+        col,
+        b.xyz,
+        fill(d)
+          .mul(open.oneMinus())
+          .mul(step(1e-5, abs(b.w)))
+          .mul(0.92),
+      ),
+    )
   })
 
   void exp

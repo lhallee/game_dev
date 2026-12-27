@@ -225,7 +225,11 @@ export function phasesFor(c: Clip, seconds: number): number[] | null {
 export function drawnOut(c: Clip, seconds: number): Warp {
   const hit = c.markers.hit ?? c.markers.release ?? c.length
   const rest = c.length - hit
-  if (seconds <= hit * 1.3) return Warp.through(c, [[seconds, hit], [seconds + rest, c.length]])
+  if (seconds <= hit * 1.3)
+    return Warp.through(c, [
+      [seconds, hit],
+      [seconds + rest, c.length],
+    ])
   const coil = hit * 0.62
   const strike = Math.min((hit - coil) * 0.9, seconds * 0.4)
   const raise = Math.min(coil * 1.8, seconds - strike - 0.05)

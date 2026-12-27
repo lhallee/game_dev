@@ -42,8 +42,8 @@ export interface FaceDef {
     /** Light coming from the eyes, for magic and monsters. */
     glow?: number
   }
-  brows?: { color?: string; thick?: number; /** Positive slants down toward the nose. */ angle?: number; arch?: number; long?: number }
-  mouth?: { width?: number; /** Lip fullness, 0..1. */ lips?: number; color?: string; /** Resting curve, -1..1. */ curve?: number }
+  brows?: { color?: string; thick?: number /** Positive slants down toward the nose. */; angle?: number; arch?: number; long?: number }
+  mouth?: { width?: number /** Lip fullness, 0..1. */; lips?: number; color?: string /** Resting curve, -1..1. */; curve?: number }
   blush?: number
   freckles?: number
   stubble?: number
@@ -105,7 +105,23 @@ export interface Expression {
   /** Extra glow in the eyes. */
   glow: number
 }
-export const neutral = (): Expression => ({ blinkL: 0, blinkR: 0, lookX: 0, lookY: 0, wide: 0, smile: 0, browUp: 0, browAngle: 0, open: 0, spread: 0, curve: 0, teeth: 0, flush: 0, pale: 0, glow: 0 })
+export const neutral = (): Expression => ({
+  blinkL: 0,
+  blinkR: 0,
+  lookX: 0,
+  lookY: 0,
+  wide: 0,
+  smile: 0,
+  browUp: 0,
+  browAngle: 0,
+  open: 0,
+  spread: 0,
+  curve: 0,
+  teeth: 0,
+  flush: 0,
+  pale: 0,
+  glow: 0,
+})
 
 /** Expressions by name. */
 export const EXPRESSIONS = {
@@ -234,7 +250,11 @@ export function faceData(body: Body, def: FaceDef, skin: string, hair: string): 
   const lipAmount = m.color ? 0.85 : lerp(0.2, lerp(0.16, 0.5, fig), grown)
   // Blood under the skin shows pink on light skin and deeper red on dark skin.
   const lum = base[0] * 0.3 + base[1] * 0.6 + base[2] * 0.1
-  const blush: [number, number, number] = [Math.min(1, base[0] * 1.04), base[1] * lerp(0.42, 0.6, smoothstep(0, 0.6, lum)), base[2] * lerp(0.4, 0.62, smoothstep(0, 0.6, lum))]
+  const blush: [number, number, number] = [
+    Math.min(1, base[0] * 1.04),
+    base[1] * lerp(0.42, 0.6, smoothstep(0, 0.6, lum)),
+    base[2] * lerp(0.4, 0.62, smoothstep(0, 0.6, lum)),
+  ]
   const v = (c: readonly number[], w: number) => new Vector4(c[0], c[1], c[2], w)
   const marks = def.marks ?? []
   if (marks.length > MAX_MARKS) throw new Error(`A face can have ${MAX_MARKS} marks, got ${marks.length}. Combine some, or mirror them.`)
@@ -246,15 +266,30 @@ export function faceData(body: Body, def: FaceDef, skin: string, hair: string): 
     irisLeft: v(left.c, irisR),
     glint: v(right.g, pupil),
     glintLeft: v(left.g, pupil),
-    brow: new Vector4(y + open + lerp(0.052, lerp(0.034, 0.058, fig), grown), lerp(0.12, 0.158, grown) * (b.long ?? 1), lerp(0.0092, lerp(0.0165, 0.0105, fig), grown) * (b.thick ?? 1), (b.angle ?? lerp(0, lerp(0.32, 0.08, fig), grown)) * 0.05),
+    brow: new Vector4(
+      y + open + lerp(0.052, lerp(0.034, 0.058, fig), grown),
+      lerp(0.12, 0.158, grown) * (b.long ?? 1),
+      lerp(0.0092, lerp(0.0165, 0.0105, fig), grown) * (b.thick ?? 1),
+      (b.angle ?? lerp(0, lerp(0.32, 0.08, fig), grown)) * 0.05,
+    ),
     browInk: v(browColor, (b.arch ?? lerp(0.5, lerp(0.45, 0.8, fig), grown)) * 0.02),
     lash: v(lash, lashes * s.lash),
-    mouth: new Vector4(lerp(0.156, 0.16, grown) + long * 0.003, lerp(0.041, lerp(0.056, 0.049, fig), grown) * (m.width ?? 1), m.lips ?? lerp(0.3, lerp(0.35, 0.65, fig), grown), lipAmount * lerp(1, 0.6, old)),
+    mouth: new Vector4(
+      lerp(0.156, 0.16, grown) + long * 0.003,
+      lerp(0.041, lerp(0.056, 0.049, fig), grown) * (m.width ?? 1),
+      m.lips ?? lerp(0.3, lerp(0.35, 0.65, fig), grown),
+      lipAmount * lerp(1, 0.6, old),
+    ),
     lip: v(lipTone, e.pupil === 'slit' ? 0.3 : 1),
     blush: v(blush, def.blush ?? lerp(0.62, lerp(0.16, 0.42, fig), grown) * lerp(1, 0.6, old)),
     age: new Vector4(def.lines ?? old, def.freckles ?? 0, def.stubble ?? 0, e.glow ?? 0),
     shadow: v(def.makeup?.shadow ? rgb(def.makeup.shadow) : blush, def.makeup ? (def.makeup.amount ?? 0.6) : lerp(0.1, 0.2, fig)),
-    nose: new Vector4(0.272 - (long + lerp(-0.45, lerp(0.35, -0.05, fig), grown)) * 0.012, lerp(0.5, 0.9, grown), grown * lerp(0.55, 0.18, fig), m.curve ?? 0.12),
+    nose: new Vector4(
+      0.272 - (long + lerp(-0.45, lerp(0.35, -0.05, fig), grown)) * 0.012,
+      lerp(0.5, 0.9, grown),
+      grown * lerp(0.55, 0.18, fig),
+      m.curve ?? 0.12,
+    ),
     markA: Array.from({ length: MAX_MARKS }, (_, i) => {
       const k = marks[i]
       // Mirrored marks are flagged by shifting x far to the side.
