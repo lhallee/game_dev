@@ -88,7 +88,8 @@ class Duel implements Performance {
     const again = this.fight !== null
     this.fight?.dispose()
     if (world.exists(this.hero)) world.destroy(this.hero)
-    const hp = mode === 'watch' ? 100 : 160
+    // The show should end well more often than not.
+    const hp = mode === 'watch' ? 140 : 160
     this.hero = world.spawn(
       at(0, 0, 10.5),
       Player(),

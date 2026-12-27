@@ -20,7 +20,7 @@ const VIEWS: Record<string, Viewpoint> = {
 export default demo({
   title: 'The real Earth',
   about:
-    'Geirangerfjord in Norway at true scale, streamed from public elevation surveys, with the sun where it stands on that day and hour. Any other place works the same way.',
+    'Geirangerfjord in Norway at true scale, with the sun where it stands on that day and hour. Heights stream from public surveys. What grows where was baked with `pnpm world bake`, and any other place works without that step, only with more guesswork. Elevation: Terrain Tiles on AWS, with data from Kartverket. Land cover: © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0.',
   techniques: ['real-world-terrain', 'atmospheric-perspective', 'water', 'planar-reflections'],
   async setup(ctx) {
     const { game, render } = ctx
@@ -28,7 +28,8 @@ export default demo({
     const elsewhere = params.has('lat')
     const frame = placeFrame(place)
     const date = { year: 2024, month: num('month', 8), day: 12, hour: num('hour', 9.5) }
-    const earth = params.get('source') === 'noise' ? null : await reach(earthSource({ frame, date }))
+    const earth =
+      params.get('source') === 'noise' ? null : await reach(earthSource({ frame, date, packs: elsewhere ? [] : 'land/geirangerfjord' }))
     const source = earth ?? noiseSource({ preset: 'fjords', seed: 5 })
     await game.use(landModule({ source, water: { sea: elsewhere ? 'sea' : 'glacial' } }))
     if (earth) applySky(render.environment, frame, date, { x: 0, z: 0 })

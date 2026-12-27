@@ -129,7 +129,7 @@ export default demo({
           left -= dt
           if (left <= 0 && t < 0.9) {
             left = 0.04
-            run.ghost(duelist.object, { seconds: 0.5 })
+            run.ghost(duelist.object, { seconds: 0.85 })
           }
           if (t === 1) trail.stop(0.2)
         })

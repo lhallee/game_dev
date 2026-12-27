@@ -1,5 +1,5 @@
 import { hash01, simplex2, smoothstep } from '@gf/core'
-import { type Building, type BuildingOptions, buildings, makeModel, procgenModule, props, type PropOptions, type V3 } from '@gf/procgen'
+import { type Building, type BuildingOptions, buildings, makeModel, type PropOptions, procgenModule, props, type V3 } from '@gf/procgen'
 import { Flora } from '@gf/procgen/flora/index'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -22,20 +22,20 @@ interface Lot extends Partial<BuildingOptions> {
 }
 const street: Lot[] = [
   { style: 'inn', z: -4, side: -1, seed: 4 },
-  { style: 'townhouses', z: -20.5, side: -1, seed: 3 },
+  { style: 'painted-houses', z: -20.8, side: -1, seed: 3 },
   { style: 'cottage', z: -36, side: -1, seed: 6, back: 1 },
   { style: 'plank-house', z: -47.5, side: -1, seed: 2, back: 1.4 },
-  { style: 'townhouses', z: -5.5, side: 1, seed: 9 },
+  { style: 'painted-houses', z: -5.5, side: 1, seed: 9 },
   { style: 'workshop', z: -23, side: 1, seed: 5, back: 0.4 },
   { style: 'cottage', z: -36, side: 1, seed: 11, back: 0.8 },
-  { style: 'inn', z: -49, side: 1, seed: 8 },
+  { style: 'townhouses', z: -49, side: 1, seed: 8 },
 ]
 /** Every style in one valley, each in its own corner. */
 const valley: [style: string, x: number, z: number, yaw: number][] = [
   ['keep', 0, -78, Math.PI],
   ['round-tower', 21, -73, Math.PI + 0.3],
   ['chapel', -24, -64, Math.PI - 0.4],
-  ['townhouses', -9, -44, Math.PI - 0.12],
+  ['painted-houses', -9, -44, Math.PI - 0.12],
   ['inn', 12.5, -45, Math.PI + 0.25],
   ['cottage', -29, -37, Math.PI - 0.7],
   ['plank-house', 29, -41, Math.PI + 0.6],

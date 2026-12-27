@@ -256,16 +256,37 @@ export function oak(height: number, seed: number, dark = '#2f5a30', light = '#93
       // Leaves buried in the next puff would never be seen.
       if (puffs.some((q, k) => k !== n && Math.hypot(at.x - q.x, at.y - q.y, at.z - q.z) < q.w * 0.86)) continue
       const size = height * lerp(0.021, 0.036, r(id, 5))
-      face.copy(out).add(corner.set(r(id, 6) - 0.5, r(id, 7) - 0.3, r(id, 8) - 0.5).multiplyScalar(1.1)).normalize()
+      face
+        .copy(out)
+        .add(corner.set(r(id, 6) - 0.5, r(id, 7) - 0.3, r(id, 8) - 0.5).multiplyScalar(1.1))
+        .normalize()
       along.set(r(id, 9) - 0.5, -0.45, r(id, 10) - 0.5).addScaledVector(out, 0.55)
       along.addScaledVector(face, -along.dot(face)).normalize()
       across.crossVectors(face, along)
       const tone = 0.34 + out.y * 0.34 + ((at.y - height * 0.66) / height) * 0.9 + (r(id, 11) - 0.5) * 0.3
       const v = pos.length / 3
       point(corner.copy(at).addScaledVector(along, -size), tone - 0.12)
-      point(corner.copy(at).addScaledVector(across, size * 0.62).addScaledVector(face, -size * 0.2), tone)
-      point(corner.copy(at).addScaledVector(across, -size * 0.62).addScaledVector(face, -size * 0.2), tone)
-      point(corner.copy(at).addScaledVector(along, size * 1.15).addScaledVector(face, -size * 0.3), tone + 0.12)
+      point(
+        corner
+          .copy(at)
+          .addScaledVector(across, size * 0.62)
+          .addScaledVector(face, -size * 0.2),
+        tone,
+      )
+      point(
+        corner
+          .copy(at)
+          .addScaledVector(across, -size * 0.62)
+          .addScaledVector(face, -size * 0.2),
+        tone,
+      )
+      point(
+        corner
+          .copy(at)
+          .addScaledVector(along, size * 1.15)
+          .addScaledVector(face, -size * 0.3),
+        tone + 0.12,
+      )
       index.push(v, v + 3, v + 1, v, v + 2, v + 3)
     }
   }

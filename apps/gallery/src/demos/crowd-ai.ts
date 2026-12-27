@@ -12,7 +12,7 @@ import { vfxModule } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { combatFx } from './lib/combat-fx.ts'
-import { courtyard } from './lib/courtyard.ts'
+import { courtyard, YARD } from './lib/courtyard.ts'
 import { type CastName, duelists } from './lib/duelist.ts'
 import { type Performance, takeOver } from './lib/takeover.ts'
 
@@ -134,28 +134,31 @@ class Brawl implements Performance {
 
 const mid = new THREE.Vector3()
 
-/** Looks down on the yard, so everyone's place in it can be read at once. */
+/** Looks down on the yard, close enough to read faces and wide enough to hold everyone still standing. */
 class Overlook implements Rig {
   private readonly brawl: Brawl
-  private readonly at = new THREE.Vector3(0, 0, 0)
+  private readonly at = new THREE.Vector3(0, 0, -1)
+  private back = 10
   constructor(brawl: Brawl) {
     this.brawl = brawl
   }
   update(dt: number, out: Pose) {
     const { world, time } = this.brawl.game
+    const { hero, foes } = this.brawl
+    const seen = [hero, ...foes].flatMap((e) => (this.brawl.standing(e) ? (world.get(e, Transform)?.viewPosition ?? []) : []))
     mid.set(0, 0, 0)
-    let n = 0
-    for (const e of [this.brawl.hero, this.brawl.hero, ...this.brawl.foes]) {
-      const p = this.brawl.standing(e) ? world.get(e, Transform)?.viewPosition : null
-      if (p) mid.add(p)
-      n += p ? 1 : 0
-    }
-    mid.multiplyScalar(1 / Math.max(1, n))
-    this.at.x = damp(this.at.x, mid.x * 0.7, 1.5, dt)
-    this.at.z = damp(this.at.z, mid.z * 0.7, 1.5, dt)
+    for (const p of seen) mid.addScaledVector(p, 1 / seen.length)
+    let wide = 0
+    for (const p of seen) wide = Math.max(wide, Math.hypot(p.x - mid.x, p.z - mid.z))
+    this.at.x = damp(this.at.x, mid.x, 1.8, dt)
+    this.at.z = damp(this.at.z, mid.z, 1.8, dt)
+    this.back = damp(this.back, Math.min(11, Math.max(7, 4.6 + wide)), 1.2, dt)
     const turn = Math.sin(time.elapsed * 0.07) * 20 * DEG + 14 * DEG
-    out.position.set(this.at.x + Math.sin(turn) * 11.5, 8.2, this.at.z + Math.cos(turn) * 11.5)
-    lookFrom(out.position, mid.set(this.at.x, 0.5, this.at.z - 0.4), 0, out.quaternion)
+    out.position.set(this.at.x + Math.sin(turn) * this.back, this.back * 0.66, this.at.z + Math.cos(turn) * this.back)
+    // Stay inside the walls.
+    const far = Math.hypot(out.position.x, out.position.z) / (YARD - 0.9)
+    if (far > 1) out.position.set(out.position.x / far, out.position.y, out.position.z / far)
+    lookFrom(out.position, mid.set(this.at.x, 0.7, this.at.z), 0, out.quaternion)
     out.fov = 42
   }
 }

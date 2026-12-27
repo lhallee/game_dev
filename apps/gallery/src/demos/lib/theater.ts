@@ -249,7 +249,10 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
       magic.clear()
       magic.memory.reset()
       game.service('vfx').clear()
-      game.service('destruction').reset()
+      const destruction = game.service('destruction')
+      // Stones about to be crushed don't survive a reset. Starting a repair calls them off, and the reset ends the repair.
+      if (tower) destruction.repair(tower, { seconds: 1 })
+      destruction.reset()
       const [x, z, turn] = home
       const t = game.world.need(hero, Transform)
       t.position.set(x, groundHeight(x, z), z)

@@ -17,9 +17,9 @@ const current = defineParticles({
   turbulence: { amount: 0.55, size: 1.1, speed: 0.6 },
   stretch: 0.055,
   heatOver: [
-    [0, 0.72],
-    [0.45, 0.4],
-    [1, 0],
+    [0, 0.6],
+    [0.5, 0.38],
+    [1, 0.08],
   ],
   sizeOver: [
     [0, 0],
@@ -105,9 +105,13 @@ export default demo({
       .flare({ size: 1.5, glow: 0.8 })
       .light({ bright: 1.1, reach: 11 })
       .stream(motes, 10, undefined, { spread: 6 })
-    const arms = ['arcane', 'fire', 'arcane', 'fire'].map((palette) =>
-      vfx.spawn({ at: heart, seconds: forever, palette }).stream(current, 560),
-    )
+    // Fire runs around the outside and starlight inside it, so the two colors stay two shapes.
+    const arms = [
+      { palette: 'arcane', far: 1.9, count: 460 },
+      { palette: 'fire', far: 3.5, count: 720 },
+      { palette: 'arcane', far: 1.9, count: 460 },
+      { palette: 'fire', far: 3.5, count: 720 },
+    ].map(({ palette, far, count }) => ({ far, fx: vfx.spawn({ at: heart, seconds: forever, palette }).stream(current, count) }))
     const glass = new SurfaceMaterial({ color: '#20242e', roughness: 0.12, metalness: 0.2 })
     const orbs = [
       { r: 0.46, far: 1.75 },
@@ -128,7 +132,7 @@ export default demo({
       .force({ look: 'swirl', strength: 5.5, reach: 2.6, grip: 6, inward: 0.25, lift: 0.75 })
     const arrange = () => {
       const t = vfx.now
-      arms.forEach((fx, i) => void fx.move(onDisc(t * 0.22 + (i * Math.PI) / 2, 3.3)))
+      arms.forEach(({ fx, far }, i) => void fx.move(onDisc(t * 0.22 + (i * Math.PI) / 2, far)))
       orbs.forEach(({ mesh, fx, far }, i) => {
         const p = onDisc(-t * 0.5 + 0.6 + i * 2.6, far)
         mesh.position.copy(p).sub(game.origin)

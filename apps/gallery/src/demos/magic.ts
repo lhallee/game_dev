@@ -126,6 +126,8 @@ class Projector {
   private readonly stage: Theater
   private readonly list: { spell: SpellDef; scene: SpellScene; start: number; length: number }[] = []
   private now = -1
+  /** Seconds into the film, and into this scene. One clock for all of them, so that no scene starts late. */
+  private clock = 0
   private t = 0
   private done = { cast: false, letGo: false, aimed: false, thrown: false }
   private foe: Entity | null = null
@@ -142,6 +144,8 @@ class Projector {
       start += length
     }
     this.begin(0)
+    // Pictures are taken by counting frames, so each one has to move the clock. Nobody can see hit stop in them anyway.
+    if (params.has('shot')) Object.assign(ctx.game.time, { hitStop() {}, slowMo() {} })
     ctx.game.system('fixed', Order.fixed.intent + 50, 'theater:bot', (dt) => this.step(dt))
   }
 
@@ -149,7 +153,7 @@ class Projector {
     const { ctx, stage } = this
     const { scene } = this.list[i]
     this.now = i
-    this.t = 0
+    this.t = this.clock - this.list[i].start
     this.done = { cast: false, letGo: false, aimed: false, thrown: false }
     stage.reset(scene.caster ?? [0, 9, 0])
     if (this.foe !== null) ctx.game.world.destroy(this.foe)
@@ -165,9 +169,10 @@ class Projector {
           at: new Vector3(x + dx, groundHeight(x, z) + y, z + dz),
           radius: 4,
           power: 42,
+          // Away from the caster, who would otherwise be too busy with flying stones to mend anything.
+          direction: new Vector3(-0.2, 0, -1).normalize(),
           element: 'physical',
         })
-      ctx.game.advance(2.5)
     }
     const env = ctx.render.environment
     env.setTimeOfDay(number('hour', scene.hour ?? 19.35))
@@ -185,6 +190,7 @@ class Projector {
     const lead = scene.lead ?? 0
     if (scene.incoming && !done.thrown) this.incoming(scene, go)
     if (!done.cast && this.t >= lead) done.cast = magic.cast(hero, spell.id, { point: place(scene.aim) })
+    this.clock += dt
     this.t += dt
     const letGo = spell.style.kind === 'channel' ? go + (scene.hold ?? 0) : lead + (scene.hold ?? Number.POSITIVE_INFINITY)
     if (!done.letGo && this.t >= letGo) {

@@ -28,7 +28,7 @@ export default demo({
   about:
     'A singularity takes a tower apart stone by stone while an explosion opens a house. Every piece knows its home, so afterwards they all fly back.',
   techniques: ['voronoi-fracture', 'rigid-body-physics'],
-  shotAt: 8.85,
+  shotAt: 8.38,
   async setup(ctx) {
     const { game, render, look } = ctx
     await game.use(procgenModule(), physicsModule())

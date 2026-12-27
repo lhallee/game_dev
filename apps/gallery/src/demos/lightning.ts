@@ -8,7 +8,7 @@ export default demo({
   about:
     'A thin leader feels its way down, then the sky cracks: a white core inside a colored glow, forked, and struck again along new paths. Arcs crawl over the ground and leap from stone to stone.',
   techniques: ['magic', 'particle-systems'],
-  shotAt: 2.31,
+  shotAt: 2.2,
   async setup(ctx) {
     const { look, render } = ctx
     const palette = new URLSearchParams(location.search).get('palette') ?? 'lightning'

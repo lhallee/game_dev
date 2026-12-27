@@ -137,7 +137,16 @@ export default demo({
       const a = Math.PI * (1.04 + hash01(i, 1) * 0.92)
       const r = 24 + hash01(i, 2) * 90
       const [x, z] = [Math.cos(a) * r, Math.sin(a) * r]
-      render.add(place(flora.make(['white pine', 'spruce', 'birch'][i % 3], { seed: (i % 2) + 1 }).mesh(2), x, height(x, z) - 0.2, z, 0.9 + hash01(i, 3) * 0.4, i))
+      render.add(
+        place(
+          flora.make(['white pine', 'spruce', 'birch'][i % 3], { seed: (i % 2) + 1 }).mesh(2),
+          x,
+          height(x, z) - 0.2,
+          z,
+          0.9 + hash01(i, 3) * 0.4,
+          i,
+        ),
+      )
     }
     field(ctx, {
       land: height,
