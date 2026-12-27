@@ -1,6 +1,7 @@
 import type { Game } from '@gf/core'
 import type { RenderOptions, RenderService } from '@gf/render'
 import type { Vector3 } from 'three'
+import type { TechniqueId } from './techniques.ts'
 
 export interface DemoContext {
   game: Game
@@ -15,8 +16,8 @@ export interface Demo {
   title: string
   /** What the technique does and what to look for, in one or two sentences. */
   about: string
-  /** Techniques shown, by the names used in docs/TECHNIQUES.md. */
-  techniques: string[]
+  /** Techniques this page demonstrates. */
+  techniques: TechniqueId[]
   /** Seconds to simulate before a screenshot. */
   shotAt?: number
   render?: Partial<RenderOptions>

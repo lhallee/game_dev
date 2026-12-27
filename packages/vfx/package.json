@@ -11,6 +11,8 @@
   "dependencies": {
     "@gf/core": "workspace:*",
     "three": "catalog:",
-    "@gf/render": "workspace:*"
+    "@gf/render": "workspace:*",
+    "@gf/physics": "workspace:*",
+    "@gf/procgen": "workspace:*"
   }
 }

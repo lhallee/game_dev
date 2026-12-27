@@ -134,6 +134,9 @@ importers:
       '@gf/physics':
         specifier: workspace:*
         version: link:../physics
+      '@gf/world':
+        specifier: workspace:*
+        version: link:../world
       three:
         specifier: 'catalog:'
         version: 0.188.0
@@ -143,6 +146,12 @@ importers:
       '@gf/core':
         specifier: workspace:*
         version: link:../core
+      '@gf/movement':
+        specifier: workspace:*
+        version: link:../movement
+      '@gf/procgen':
+        specifier: workspace:*
+        version: link:../procgen
       '@gf/render':
         specifier: workspace:*
         version: link:../render
@@ -266,6 +275,9 @@ importers:
       '@gf/physics':
         specifier: workspace:*
         version: link:../physics
+      '@gf/render':
+        specifier: workspace:*
+        version: link:../render
       three:
         specifier: 'catalog:'
         version: 0.188.0
@@ -344,6 +356,12 @@ importers:
       '@gf/core':
         specifier: workspace:*
         version: link:../core
+      '@gf/physics':
+        specifier: workspace:*
+        version: link:../physics
+      '@gf/procgen':
+        specifier: workspace:*
+        version: link:../procgen
       '@gf/render':
         specifier: workspace:*
         version: link:../render

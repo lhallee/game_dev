@@ -13,6 +13,7 @@
     "three": "catalog:",
     "@gf/combat": "workspace:*",
     "@gf/movement": "workspace:*",
-    "@gf/physics": "workspace:*"
+    "@gf/physics": "workspace:*",
+    "@gf/world": "workspace:*"
   }
 }

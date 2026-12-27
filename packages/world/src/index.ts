@@ -1,2 +1,5 @@
+export * from './geo/index.ts'
+export * from './plants/index.ts'
 export * from './source.ts'
+export * from './terrain/index.ts'
 export * from './types.ts'
