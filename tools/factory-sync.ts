@@ -13,7 +13,8 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { main, root, UserError } from './lib/games.ts'
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 const tryGit = (...args: string[]) => {
   try {
     return git(...args)
@@ -51,7 +52,7 @@ main(() => {
     console.log('Move these to the factory when they would help other games.')
   }
   if (values.status) {
-    console.log(`\n${behind} factory commits to bring in.`)
+    console.log(`\n${count(behind, 'factory commit')} to bring in.`)
     return
   }
   if (behind === 0) {
@@ -65,10 +66,10 @@ main(() => {
   const merged = tryGit(...args)
   if (merged === null) {
     const conflicts = git('diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean)
-    console.log(`\nMerge needs help with ${conflicts.length} files:`)
+    console.log(`\nMerge needs help with ${count(conflicts.length, 'file')}:`)
     for (const f of conflicts) console.log(`  ${f}`)
     console.log('\nResolve them, then run: git commit. To back out: git merge --abort')
     return 1
   }
-  console.log(`\nMerged ${behind} factory commits. Now run: pnpm install && pnpm check`)
+  console.log(`\nMerged ${count(behind, 'factory commit')}. Now run: pnpm install && pnpm check`)
 })
