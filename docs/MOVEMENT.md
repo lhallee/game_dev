@@ -99,7 +99,7 @@ The full table of when each move begins and ends is at the top of [`moves/index.
 | | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
 | Move, look | WASD, mouse | Sticks |
-| Jump, and again to open or fold the glider | Space | A |
+| Jump, and again to open or fold the glider. Just above the ground it counts for the landing | Space | A |
 | Sprint (automatic after a moment) | Shift | Left stick |
 | Slide or crouch | Ctrl or C | B |
 | Dash or roll | Alt or X | RB |
@@ -147,6 +147,32 @@ Every value is described in [`profile.ts`](../packages/movement/src/profile.ts) 
 - `body.mass` decides who gives way in a crowd, and `body.push` which crates move.
 
 Moves are free by default. For stamina, set `cost` values and `movement.spend = (entity, cost, move) => boolean`.
+
+### Unlocking moves
+
+Give the player a profile of their own, with the moves they have yet to earn switched off. Switch them on while playing, and they work from the next press:
+
+```ts
+const moves = defineMovement({ name: 'traveler', jump: { airJumps: 0 }, wallrun: { on: false }, glide: { on: false }, grapple: { on: false } })
+// Later, when the glider is found:
+moves.glide.on = true
+```
+
+| Move | Switch | How the player does it |
+| --- | --- | --- |
+| Air jump | `jump.airJumps`, how many. A new one counts from the next landing | Jump in the air |
+| Slide | `slide.on`. Off also removes crouching | Slide while running |
+| Dash | `dash.on`. `dash.air: 0` keeps it on the ground, `dash.style: 'roll'` makes it a roll, `dash.charges` is how many in a row | Dodge |
+| Running up walls | `climb.on`. `climb.speed: 0` leaves only ladders and vines | Jump at a wall and hold toward it |
+| Wall jump | `bounce.on` | Jump just after touching a wall |
+| Wall run | `wallrun.on` | Jump along a wall |
+| Vaulting and pulling up | `mantle.on` | By itself, or jump |
+| Glider | `glide.on` | Glide, or jump again with no air jumps left |
+| Grapple | `grapple.on` | Grapple |
+| Flight | `fly.on`, and `PlayerControl.fly = true` for as long as it lasts | |
+| Swimming | `swim.on` | |
+
+A profile isn't part of a saved game and outlives it. After loading, set every switch from what was saved, off as well as on. Everyone with the same profile shares its switches, which is why the player needs their own.
 
 ## Cameras
 

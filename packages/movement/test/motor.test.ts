@@ -2,7 +2,7 @@ import { at, Transform } from '@gf/core'
 import { Body, Layer, RAPIER } from '@gf/physics'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { drive, launch, Motor, MovementLab, movementProfile, movementProfiles, requestMove } from '../src/index.ts'
+import { defineMovement, drive, launch, Motor, MovementLab, movementProfile, movementProfiles, requestMove } from '../src/index.ts'
 import { hills, masher, messyCourse } from './course.ts'
 
 const RAD = Math.PI / 180
@@ -386,6 +386,53 @@ describe('any input at all', () => {
     },
     120_000,
   )
+
+  it('leaves out every move that is switched off, until it is switched on', async () => {
+    const groups = ['slide', 'dash', 'climb', 'bounce', 'wallrun', 'mantle', 'glide', 'grapple'] as const
+    const off = { on: false }
+    const p = defineMovement({
+      name: 'locked',
+      jump: { airJumps: 0 },
+      slide: off,
+      dash: off,
+      climb: off,
+      bounce: off,
+      wallrun: off,
+      mantle: off,
+      glide: off,
+      grapple: off,
+    })
+    const lab = await MovementLab.create()
+    messyCourse(lab, 'unlocks')
+    lab.spawn(0, hills(0, 0) + 1, 0, { profile: 'locked' })
+    const mash = masher(lab, 'unlocks')
+    const extras = ['airjump', 'slide', 'dash', 'dodge', 'climb', 'walljump', 'wallrun', 'glide', 'grapple'] as const
+    const missing = () => extras.filter((kind) => lab.count(kind) === 0)
+    lab.run(40, mash)
+    expect(lab.count('jump')).toBeGreaterThan(5)
+    expect(missing()).toEqual([...extras])
+
+    // Random input rarely finds a ledge, so run at a low wall on purpose.
+    const vaults = async () => {
+      const wall = await MovementLab.create()
+      wall.floor()
+      wall.box([0, 0.5, -6], [6, 1, 1])
+      wall.spawn(0, 0.05, 0, { profile: 'locked' })
+      wall.push(0)
+      wall.run(2)
+      return wall.count('mantle')
+    }
+    expect(await vaults()).toBe(0)
+
+    for (const k of groups) p[k].on = true
+    p.jump.airJumps = 1
+    expect(await vaults()).toBe(1)
+    for (let i = 0; i < 7200 && missing().length; i++) {
+      mash()
+      lab.step()
+    }
+    expect(missing()).toEqual([])
+  }, 120_000)
 
   it('takes the same path for the same input', async () => {
     const ends: string[] = []

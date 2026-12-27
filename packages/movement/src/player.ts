@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { type CameraService, focusOf } from './camera/index.ts'
 import { listen } from './camera/service.ts'
 import { Motor, type MotorData, requestMove } from './motor.ts'
-import { assist } from './profile.ts'
+import { assist, movementProfile } from './profile.ts'
 import { MoveState } from './state.ts'
 import { LockTarget } from './zones.ts'
 
@@ -33,6 +33,7 @@ interface Fights {
 const LOCK_RANGE = 32
 const LOCK_LOST = 45
 
+const DOWN = new Vector3(0, -1, 0)
 const look = new Vector3()
 const from = new Vector3()
 const chest = new Vector3()
@@ -112,12 +113,14 @@ export class PlayerDriver {
     i.jumpHeld = down('jump')
 
     // --- glider: its own button, or jump once more with no jumps left ---
-    const aloft = !m.grounded && m.mode !== 'swim' && m.mode !== 'climb' && m.mode !== 'mantle'
+    const aloft = movementProfile(m.profile).glide.on && !m.grounded && m.mode !== 'swim' && m.mode !== 'climb' && m.mode !== 'mantle'
     const nearWall = (s?.wallTime ?? 9) < 0.3
     const again =
       playing &&
+      aloft &&
       !nearWall &&
       ((m.mode === 'air' && s?.airJumps === 0 && s.airTime > 0.15) || m.mode === 'glide') &&
+      !this.landing(m, feet, wait) &&
       input.consume('jump', 0.1)
     // Pressing slide folds the wing, to land in a slide.
     if (!aloft || (tucked && c.glide)) c.glide = c.byJump = false
@@ -146,6 +149,15 @@ export class PlayerDriver {
       const box = focusOf(cam, cam.locked)
       if (box) i.face = yawOf(box.center.x - feet.x, box.center.z - feet.z)
     }
+  }
+
+  /** Is the ground less than `seconds` away? Then a jump pressed now is meant for the landing, not for the glider. */
+  private landing(m: MotorData, feet: Vector3, seconds: number): boolean {
+    const drop = seconds * (0.5 * movementProfile(m.profile).jump.fall * seconds - m.velocity.y)
+    if (drop <= 0) return false
+    from.copy(feet)
+    from.y += 0.2
+    return !!this.game.maybe('physics')?.raycast(from, DOWN, drop + 0.2, { layers: Solid })
   }
 
   /**

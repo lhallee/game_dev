@@ -77,10 +77,11 @@ export function dressPlayground(game: Game, render: RenderService, surfaces: Sur
   far.computeVertexNormals()
   const turf = surfaces.apply(new SurfaceMaterial({ traits: { rim: 0, wrap: 0.2 } }), 'meadow', { mapping: 'world', breakup: 'full' })
   // From high up the texture's patches would line up into a grid, so with distance it gives way to broad drifts of color.
-  const at = positionWorld.xz
-  const drift = noiseAt(at.div(230))
+  // The sizes divide 4096 m, so the drifts stay put when the render origin moves.
+  const at = positionWorld.xz.add(render.environment.u.originTile.xz)
+  const drift = noiseAt(at.div(256))
     .x.mul(0.55)
-    .add(noiseAt(at.div(61)).y.mul(0.45))
+    .add(noiseAt(at.div(64)).y.mul(0.45))
   const plain = mix(colorNode('#5c7031'), colorNode('#8f8f55'), smoothNode(0.32, 0.68, drift))
   turf.colorNode = mix(turf.colorNode as N, vec4(plain, 1), smoothNode(12, 75, positionView.z.negate()).mul(0.88))
   const land = new THREE.Mesh(g, turf)

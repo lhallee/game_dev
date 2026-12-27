@@ -1,7 +1,7 @@
 import { at, Transform } from '@gf/core'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
-import { assist, LockTarget, MoveState } from '../src/index.ts'
+import { assist, defineMovement, LockTarget, MoveState, PlayerControl } from '../src/index.ts'
 import { stage } from './stage.ts'
 
 const RAD = Math.PI / 180
@@ -131,6 +131,37 @@ describe('player control', () => {
     s.tap('jump')
     s.game.advance(0.1)
     expect(s.m.mode).toBe('air')
+  })
+
+  it('keeps a jump pressed just before landing, with a glider or without one', async () => {
+    defineMovement({ name: 'novice', jump: { airJumps: 0 }, glide: { on: false } })
+    for (const profile of ['novice', 'hero']) {
+      const s = await stage({ profile })
+      s.tap('jump')
+      s.game.advance(0.3)
+      // Use up the air jump as well.
+      if (profile === 'hero') s.tap('jump')
+      for (let i = 0; i < 200 && (s.m.velocity.y >= 0 || s.feet.y > -s.m.velocity.y * 0.08); i++) s.game.advance(1 / 60)
+      expect(s.m.grounded).toBe(false)
+      s.tap('jump')
+      s.game.advance(0.3)
+      expect([profile, s.count('jump'), s.count('glide')]).toEqual([profile, 2, 0])
+    }
+  })
+
+  it('opens the glider only once the game has unlocked it', async () => {
+    const p = defineMovement({ name: 'apprentice', jump: { airJumps: 0 }, glide: { on: false } })
+    const s = await stage({ profile: 'apprentice', start: [0, 90, 0] })
+    for (const button of ['jump', 'glide']) {
+      s.tap(button)
+      s.game.advance(0.2)
+      expect(s.m.mode).toBe('air')
+      expect(s.game.world.need(s.player, PlayerControl).glide).toBe(false)
+    }
+    p.glide.on = true
+    s.tap('jump')
+    s.game.advance(0.2)
+    expect(s.m.mode).toBe('glide')
   })
 
   it('supports pressing once instead of holding', async () => {
