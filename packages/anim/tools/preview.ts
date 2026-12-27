@@ -1,0 +1,55 @@
+/**
+ * Contact sheet of characters, drawn in software. Fast enough to run after every change:
+ *
+ *   node packages/anim/tools/preview.ts out.png                every member of the cast
+ *   node packages/anim/tools/preview.ts out.png hunter,elder   some of them
+ *   node packages/anim/tools/preview.ts out.png elder heads    close-ups of heads
+ *   node packages/anim/tools/preview.ts out.png elder backs    surfaces seen from behind in magenta, which a GPU would not draw
+ */
+import { writeFileSync } from 'node:fs'
+import { CAST } from '../src/cast.ts'
+import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
+import { debug, Raster, type RasterMesh } from './raster.ts'
+
+const [out = 'preview.png', list = '', mode = 'full', detail = '1'] = process.argv.slice(2)
+const names = list ? list.split(',') : Object.keys(CAST)
+
+const meshes = (m: CharacterModel): RasterMesh[] =>
+  [m.head, m.rest].map((b) => ({ position: b.position, normal: b.normal, color: b.tint, index: b.index, ao: b.extra.filter((_, i) => i % 2 === 1) }))
+
+const heads = mode === 'heads' || mode === 'backs-heads'
+debug.backs = mode.startsWith('backs')
+const cw = heads ? 300 : 230
+const ch = heads ? 300 : 420
+const views = heads ? 4 : 2
+const perRow = heads ? 1 : 5
+const rows = Math.ceil(names.length / perRow)
+const r = new Raster(cw * views * Math.min(perRow, names.length), ch * rows)
+names.forEach((name, i) => {
+  const def = (CAST as Record<string, Parameters<typeof buildCharacter>[0]>)[name]
+  if (!def) throw new Error(`No cast member "${name}". Try: ${Object.keys(CAST).join(', ')}`)
+  const t0 = performance.now()
+  const m = buildCharacter(def, Number(detail))
+  const ms = performance.now() - t0
+  console.log(`${name}: ${ms.toFixed(0)} ms, ${m.head.count + m.rest.count} vertices, ${m.head.triangles + m.rest.triangles} triangles, ${m.boneCount} bones, ${m.sheets.length} sheets`)
+  const g = meshes(m)
+  const x = (i % perRow) * cw * views
+  const y = Math.floor(i / perRow) * ch
+  const H = m.body.height
+  if (heads) {
+    const c = H - m.body.headHeight * 0.52
+    const d = m.body.headHeight
+    const shots: [number, number, number][] = [
+      [0, 0.1, -6],
+      [-3.6, 0.6, -4.8],
+      [-6, 0.4, 0],
+      [3.2, 1.4, 5],
+    ]
+    shots.forEach((s, k) => r.draw(g, { from: [s[0] * d, c + s[1] * d, s[2] * d], at: [0, c - 0.12 * d, 0.02], fov: 18 }, [x + k * cw, y, cw, ch]))
+  } else {
+    const s = H / 1.7
+    r.draw(g, { from: [-1.6 * s, 1.15 * s, -5 * s], at: [0, 0.87 * s, 0], fov: 23 }, [x, y, cw, ch])
+    r.draw(g, { from: [2.6 * s, 1.5 * s, 4.5 * s], at: [0, 0.87 * s, 0], fov: 23 }, [x + cw, y, cw, ch])
+  }
+})
+writeFileSync(out, r.png())
