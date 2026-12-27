@@ -17,5 +17,8 @@
     "@gf/render": "workspace:*",
     "@gf/vfx": "workspace:*",
     "@gf/procgen": "workspace:*"
+  },
+  "devDependencies": {
+    "@gf/audio": "workspace:*"
   }
 }

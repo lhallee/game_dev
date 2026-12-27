@@ -1,5 +1,6 @@
-import { defineComponent, type Entity } from '@gf/core'
+import { defineComponent, type Element, type Entity } from '@gf/core'
 import type { Vector3 } from 'three'
+import type { Magic } from './cast/service.ts'
 
 /** What a caster is aiming at. Give whichever parts are known; the service works out the rest. */
 export interface Aim {
@@ -24,8 +25,10 @@ export interface CasterData {
   cooldowns: Map<string, number>
   /** The cast in progress, if any. */
   casting: { spell: string; phase: CastPhase; time: number; aim: Aim } | null
-  /** Multiplies the size and strength of everything cast. */
+  /** Multiplies the strength of everything cast. */
   power: number
+  /** Upgrades owned, by spell id. Those under '*' apply to every spell. */
+  upgrades: Map<string, string[]>
 }
 
 export const Caster = defineComponent<CasterData>('Caster', () => ({
@@ -36,8 +39,10 @@ export const Caster = defineComponent<CasterData>('Caster', () => ({
   cooldowns: new Map(),
   casting: null,
   power: 1,
+  upgrades: new Map(),
 }))
 
+/** The part of magic that other packages rely on. `game.service('magic')` returns all of `Magic`. */
 export interface MagicService {
   /** Begin a spell. Held spells keep going until `release`. Returns false if it can't be cast right now. */
   cast(e: Entity, spell: string, aim?: Aim): boolean
@@ -52,10 +57,24 @@ export interface MagicService {
 
 declare module '@gf/core' {
   interface ServiceMap {
-    magic: MagicService
+    magic: Magic
   }
   interface GameEvents {
     'magic:cast': { entity: Entity; spell: string; phase: CastPhase; aim: Aim }
     'magic:end': { entity: Entity; spell: string; interrupted: boolean }
+    /** A player pressed for a spell and it couldn't be cast. `why` is what `magic.why` said: 'mana', 'cooldown', 'airborne'. */
+    'magic:refuse': { entity: Entity; spell: string; why: string }
+    /** A ward turned something back. */
+    'magic:reflect': { entity: Entity; at: Vector3 }
+    /** A weapon took on an element, or lost it again when `seconds` is 0. */
+    'magic:imbue': { entity: Entity; element: Element; seconds: number }
+    /** Buildings and ground within the radius are being put back together. */
+    'magic:mend': { entity: Entity; at: Vector3; radius: number; seconds: number }
+    /** Life surges here. Woods add trees, fields add grass, and seeds remember. `strength` is 0..1. */
+    'magic:grow': { by: Entity; at: Vector3; radius: number; strength: number }
+    /** Something was set on fire. Trees and thatch listen. */
+    'magic:fire': { at: Vector3; radius: number; strength: number }
+    /** The sky itself changed. People look up, animals flee, music shifts. `dark` is 0..1. */
+    'magic:sky': { by: Entity | null; element: Element; dark: number; seconds: number }
   }
 }
