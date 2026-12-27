@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import { boundsOf, type Face, faceArea, measure, type Measure, type ConvexSolid, solidOf } from './fracture.ts'
+import { boundsOf, type ConvexSolid, type Face, faceArea, type Measure, measure, solidOf } from './fracture.ts'
 import type { StructurePiece, StructurePlan } from './structure-types.ts'
 
 /** Turn and move a solid. */
@@ -54,7 +54,8 @@ export function contactBetween(a: ConvexSolid, b: ConvexSolid, gap = 0.03): Cont
   ] as const) {
     for (const f of s.faces) {
       let near = Infinity
-      for (const { loop: l } of o.faces) for (let i = 0; i < l.length; i += 3) near = Math.min(near, l[i] * f.nx + l[i + 1] * f.ny + l[i + 2] * f.nz - f.d)
+      for (const { loop: l } of o.faces)
+        for (let i = 0; i < l.length; i += 3) near = Math.min(near, l[i] * f.nx + l[i + 1] * f.ny + l[i + 2] * f.nz - f.d)
       if (near > gap) return null
       if (near > sep + 1e-5) {
         sep = near
@@ -104,7 +105,11 @@ export function trim(l: number[], nx: number, ny: number, nz: number, d: number)
 }
 
 /** Pairs of boxes that come within `gap` of each other. */
-export function touchingPairs(boxes: { min: ArrayLike<number>; max: ArrayLike<number> }[], gap: number, visit: (a: number, b: number) => void) {
+export function touchingPairs(
+  boxes: { min: ArrayLike<number>; max: ArrayLike<number> }[],
+  gap: number,
+  visit: (a: number, b: number) => void,
+) {
   const order = boxes.map((_, i) => i).sort((p, q) => boxes[p].min[0] - boxes[q].min[0] || p - q)
   for (let i = 0; i < order.length; i++) {
     const a = order[i]
@@ -138,7 +143,8 @@ const q = new Quaternion()
 const p = new Vector3()
 
 /** A piece's solid in the structure's coordinates. */
-export const pieceSolid = (piece: StructurePiece): ConvexSolid => placeSolid(solidOf(piece.shape), p.fromArray(piece.position), q.fromArray(piece.quaternion))
+export const pieceSolid = (piece: StructurePiece): ConvexSolid =>
+  placeSolid(solidOf(piece.shape), p.fromArray(piece.position), q.fromArray(piece.quaternion))
 
 /** The solid of a shape around its own center, and its measurements. Shared between pieces of the same shape. */
 export function shapeSolid(piece: StructurePiece): { solid: ConvexSolid; measure: Measure } {

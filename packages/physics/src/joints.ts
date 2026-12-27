@@ -200,7 +200,10 @@ export class Joint {
     this.pressed = 0
     if (this.strength === Number.POSITIVE_INFINITY) return false
     // The solver holds joints tight, so a gap means that it was overpowered.
-    return this.load > this.strength || (this.kind !== 'slider' && this.kind !== 'spring' && this.a.at(m1).distanceToSquared(this.b.at(m2)) > 0.09)
+    return (
+      this.load > this.strength ||
+      (this.kind !== 'slider' && this.kind !== 'spring' && this.a.at(m1).distanceToSquared(this.b.at(m2)) > 0.09)
+    )
   }
 
   /** @internal */
@@ -237,7 +240,14 @@ export class Hinge extends Joint {
     const frame = facing(axis, new Quaternion())
     const qa = a.turn(new Quaternion()).conjugate()
     const qb = b.turn(new Quaternion()).conjugate()
-    super(host, 'hinge', a, b, RAPIER.JointData.revoluteWithAxes(a.local, b.local, axis.clone().applyQuaternion(qa), axis.clone().applyQuaternion(qb)), o)
+    super(
+      host,
+      'hinge',
+      a,
+      b,
+      RAPIER.JointData.revoluteWithAxes(a.local, b.local, axis.clone().applyQuaternion(qa), axis.clone().applyQuaternion(qb)),
+      o,
+    )
     this.pin = this.raw as RAPIER.RevoluteImpulseJoint
     // Matching frames make its angle 0 right now.
     this.pin.setFrameX1(this.frameA.copy(qa).multiply(frame))

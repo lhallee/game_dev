@@ -1,7 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat'
 import { type Entity, hash01 } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
-import { boundsOf, type Cell, measure, type ConvexSolid } from './fracture.ts'
+import { boundsOf, type Cell, type ConvexSolid, measure } from './fracture.ts'
+import { type Block, blocksOf } from './structure-blocks.ts'
 import { type Contact, contactBetween, pieceSolid, placeSolid, shapeSolid } from './structure-geometry.ts'
 import { materialStrength } from './structure-materials.ts'
 import { StressSolver } from './structure-stress.ts'
@@ -110,6 +111,7 @@ class Blueprint {
   readonly max = new Vector3(-Infinity, -Infinity, -Infinity)
   ready = false
   private placed: ConvexSolid[] = []
+  private grouped: ReturnType<typeof blocksOf> | null = null
 
   constructor(plan: StructurePlan) {
     this.plan = plan
@@ -134,6 +136,19 @@ class Blueprint {
     for (let i = 0; i < n; i++) r = Math.max(r, this.homes[i].distanceTo(this.middle) + this.sizes[i].radius)
     this.reach = r
     this.bonds = [...plan.bonds, ...this.hangers()]
+  }
+
+  /** Its pieces in groups that share a collider until something happens to them. */
+  get blocks(): Block[] {
+    return this.groups.blocks
+  }
+  /** The block that each piece is in. */
+  get blockOf(): Uint32Array {
+    return this.groups.of
+  }
+  private get groups() {
+    this.grouped ??= blocksOf(this.plan, this.solids, this.homes)
+    return this.grouped
   }
 
   /**
@@ -275,7 +290,10 @@ export class Structure {
   readonly bonds: Bond[] = []
   stress: StressSolver | null = null
   /** @internal Collision for each part, by index. */
-  readonly colliders: (RAPIER.Collider | null)[] = []
+  /** Colliders of single parts, by node. Missing while a part is still in a block, and null once it has none. */
+  readonly colliders: (RAPIER.Collider | null | undefined)[] = []
+  /** Colliders of the blocks in `blueprint.blocks` that nothing has touched yet. */
+  readonly blocks: (RAPIER.Collider | null)[] = []
   /** World position of its middle, and the distance from there to its farthest corner. */
   readonly middle = new Vector3()
   readonly reach: number
@@ -364,7 +382,15 @@ export class Structure {
     this.version++
   }
 
-  private node(piece: number, parent: StructureNode | null, solid: ConvexSolid, center: Vector3, volume: number, radius: number, anchored: boolean): StructureNode {
+  private node(
+    piece: number,
+    parent: StructureNode | null,
+    solid: ConvexSolid,
+    center: Vector3,
+    volume: number,
+    radius: number,
+    anchored: boolean,
+  ): StructureNode {
     const p = this.plan.pieces[piece]
     const home = center.clone().applyQuaternion(turn.fromArray(p.quaternion)).add(tmp.fromArray(p.position))
     const node: StructureNode = {
@@ -440,7 +466,12 @@ export class Structure {
   /** The speed of a blow that breaks a part in pieces. */
   shatterSpeed(n: StructureNode): number {
     const s = materialStrength[n.material]
-    return s.shatter * Math.sqrt(0.5 / Math.max(0.12, n.radius * 1.4)) * (0.35 + 0.65 * n.sound) * (0.85 + 0.3 * hash01(n.id, n.piece, 3, this.seed))
+    return (
+      s.shatter *
+      Math.sqrt(0.5 / Math.max(0.12, n.radius * 1.4)) *
+      (0.35 + 0.65 * n.sound) *
+      (0.85 + 0.3 * hash01(n.id, n.piece, 3, this.seed))
+    )
   }
 
   breakBond(b: Bond) {
@@ -485,7 +516,8 @@ export class Structure {
       if (m.state !== 'home' || m.depth > 0) continue
       b.broken = false
       b.health = 1
-      b.stress = this.stress?.addBond(b.a.stress, b.b.stress, b.area, b.x, b.y, b.z, b.nx, b.ny, b.nz, stiffness(b.a.material, b.b.material)) ?? -1
+      b.stress =
+        this.stress?.addBond(b.a.stress, b.b.stress, b.area, b.x, b.y, b.z, b.nx, b.ny, b.nz, stiffness(b.a.material, b.b.material)) ?? -1
     }
     this.version++
   }
@@ -568,7 +600,11 @@ export class Structure {
    * enough falls out. Slivers below `smallest` cubic meters aren't worth
    * tracking; they come back as `lost` for the dust.
    */
-  split(node: StructureNode, cells: Cell[], o: { hold: number; smallest: number }): { nodes: StructureNode[]; lost: Vector3[]; lostVolume: number } {
+  split(
+    node: StructureNode,
+    cells: Cell[],
+    o: { hold: number; smallest: number },
+  ): { nodes: StructureNode[]; lost: Vector3[]; lostVolume: number } {
     const made: (StructureNode | null)[] = []
     const lost: Vector3[] = []
     let lostVolume = 0
@@ -611,7 +647,10 @@ export class Structure {
         const other = b.a === node ? b.b : b.a
         if (other.state !== node.state) continue
         const there = this.placedSolid(other)
-        const k = (b.energy / Math.max(1e-9, b.area * Math.min(materialStrength[b.a.material].joint, materialStrength[b.b.material].joint) * this.strength)) * b.health
+        const k =
+          (b.energy /
+            Math.max(1e-9, b.area * Math.min(materialStrength[b.a.material].joint, materialStrength[b.b.material].joint) * this.strength)) *
+          b.health
         made.forEach((n, i) => {
           if (!n) return
           const c = contactBetween(placed[i] as ConvexSolid, there, 0.06)
@@ -629,7 +668,18 @@ export class Structure {
         for (const b of n.bonds) {
           const m = b.a === n ? b.b : b.a
           if (b.stress < 0 && m.stress >= 0)
-            b.stress = this.stress.addBond(b.a.stress, b.b.stress, b.area, b.x, b.y, b.z, b.nx, b.ny, b.nz, stiffness(b.a.material, b.b.material))
+            b.stress = this.stress.addBond(
+              b.a.stress,
+              b.b.stress,
+              b.area,
+              b.x,
+              b.y,
+              b.z,
+              b.nx,
+              b.ny,
+              b.nz,
+              stiffness(b.a.material, b.b.material),
+            )
         }
       }
     }

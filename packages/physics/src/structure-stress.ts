@@ -491,7 +491,19 @@ class Coarse {
       offset[i * 3 + 1] = center[i * 3 + 1] - s[1] / s[3]
       offset[i * 3 + 2] = center[i * 3 + 2] - s[2] / s[3]
     }
-    const add = (A: number, B: number, k: number, kr: number, x: number, y: number, z: number, p: number, q: number, r: number, sign: number) => {
+    const add = (
+      A: number,
+      B: number,
+      k: number,
+      kr: number,
+      x: number,
+      y: number,
+      z: number,
+      p: number,
+      q: number,
+      r: number,
+      sign: number,
+    ) => {
       if (B > A) return
       const o = A * 6 * size + B * 6
       const s = size

@@ -1,6 +1,6 @@
 import { hashInt, Rng } from '@gf/core'
-import { ConvexHull } from 'three/addons/math/ConvexHull.js'
 import { Vector3 } from 'three'
+import { ConvexHull } from 'three/addons/math/ConvexHull.js'
 import type { Shape } from './service.ts'
 import type { StructureMaterial } from './structure-types.ts'
 
@@ -42,7 +42,14 @@ const EPS = 1e-7
 
 export function boxSolid(hx: number, hy: number, hz: number): ConvexSolid {
   const c = (x: number, y: number, z: number) => [x * hx, y * hy, z * hz]
-  const face = (nx: number, ny: number, nz: number, d: number, ...corners: number[][]): Face => ({ nx, ny, nz, d, loop: corners.flat(), tag: OUTER })
+  const face = (nx: number, ny: number, nz: number, d: number, ...corners: number[][]): Face => ({
+    nx,
+    ny,
+    nz,
+    d,
+    loop: corners.flat(),
+    tag: OUTER,
+  })
   return {
     faces: [
       face(1, 0, 0, hx, c(1, -1, 1), c(1, -1, -1), c(1, 1, -1), c(1, 1, 1)),
@@ -226,7 +233,12 @@ function orderLoop(rim: number[], nx: number, ny: number, nz: number, tol: numbe
     if (out.length && same(i, out.length - 3, out)) continue
     out.push(rim[i], rim[i + 1], rim[i + 2])
   }
-  if (out.length > 3 && Math.abs(out[0] - out[out.length - 3]) <= tol && Math.abs(out[1] - out[out.length - 2]) <= tol && Math.abs(out[2] - out[out.length - 1]) <= tol)
+  if (
+    out.length > 3 &&
+    Math.abs(out[0] - out[out.length - 3]) <= tol &&
+    Math.abs(out[1] - out[out.length - 2]) <= tol &&
+    Math.abs(out[2] - out[out.length - 1]) <= tol
+  )
     out.length -= 3
   return out
 }
@@ -312,7 +324,8 @@ export function measure(s: ConvexSolid): Measure {
   y *= k
   z *= k
   let r = 0
-  for (const { loop: l } of s.faces) for (let i = 0; i < l.length; i += 3) r = Math.max(r, (l[i] - x) ** 2 + (l[i + 1] - y) ** 2 + (l[i + 2] - z) ** 2)
+  for (const { loop: l } of s.faces)
+    for (let i = 0; i < l.length; i += 3) r = Math.max(r, (l[i] - x) ** 2 + (l[i + 1] - y) ** 2 + (l[i + 2] - z) ** 2)
   return { volume: v6 / 6, x, y, z, radius: Math.sqrt(r) }
 }
 
@@ -466,7 +479,8 @@ export function voronoi(solid: ConvexSolid, sites: ArrayLike<number>, stretch?: 
 
 const farthest = (s: ConvexSolid, x: number, y: number, z: number) => {
   let r = 0
-  for (const { loop: l } of s.faces) for (let i = 0; i < l.length; i += 3) r = Math.max(r, (l[i] - x) ** 2 + (l[i + 1] - y) ** 2 + (l[i + 2] - z) ** 2)
+  for (const { loop: l } of s.faces)
+    for (let i = 0; i < l.length; i += 3) r = Math.max(r, (l[i] - x) ** 2 + (l[i + 1] - y) ** 2 + (l[i + 2] - z) ** 2)
   return r
 }
 
@@ -563,7 +577,11 @@ export function fracture(solid: ConvexSolid, o: FractureOptions): Cell[] {
   const within = (v: number, i: number) => Math.max(min[i], Math.min(max[i], v))
   const hit: [number, number, number] = o.at
     ? [within(o.at.x, 0), within(o.at.y, 1), within(o.at.z, 2)]
-    : [mid[0] + rng.sign() * size[0] * rng.range(0.25, 0.5), mid[1] + rng.sign() * size[1] * rng.range(0.25, 0.5), mid[2] + rng.sign() * size[2] * rng.range(0.25, 0.5)]
+    : [
+        mid[0] + rng.sign() * size[0] * rng.range(0.25, 0.5),
+        mid[1] + rng.sign() * size[1] * rng.range(0.25, 0.5),
+        mid[2] + rng.sign() * size[2] * rng.range(0.25, 0.5),
+      ]
   const near = (spread: number, power: number): [number, number, number] => {
     // Uniform direction, distance bunched toward the hit.
     const u = rng.range(-1, 1)
@@ -579,7 +597,8 @@ export function fracture(solid: ConvexSolid, o: FractureOptions): Cell[] {
     for (let t = 0; t < tries; t++) {
       const c = t === 0 ? best : anywhere()
       let d = (c[0] - hit[0]) ** 2 + (c[1] - hit[1]) ** 2 + (c[2] - hit[2]) ** 2
-      for (let i = 0; i < sites.length; i += 3) d = Math.min(d, (c[0] - sites[i]) ** 2 + (c[1] - sites[i + 1]) ** 2 + (c[2] - sites[i + 2]) ** 2)
+      for (let i = 0; i < sites.length; i += 3)
+        d = Math.min(d, (c[0] - sites[i]) ** 2 + (c[1] - sites[i + 1]) ** 2 + (c[2] - sites[i + 2]) ** 2)
       if (d > bestD) {
         bestD = d
         best = c
@@ -633,7 +652,10 @@ export function fracture(solid: ConvexSolid, o: FractureOptions): Cell[] {
       const w = thinnest
       const u = (w + 1) % 3
       const v = (w + 2) % 3
-      const reach = Math.hypot(Math.max(Math.abs(hit[u] - min[u]), Math.abs(max[u] - hit[u])), Math.max(Math.abs(hit[v] - min[v]), Math.abs(max[v] - hit[v])))
+      const reach = Math.hypot(
+        Math.max(Math.abs(hit[u] - min[u]), Math.abs(max[u] - hit[u])),
+        Math.max(Math.abs(hit[v] - min[v]), Math.abs(max[v] - hit[v])),
+      )
       const spokes = Math.max(5, Math.min(13, Math.round(Math.sqrt(count) * 1.9)))
       const rings = Math.max(1, Math.round(count / spokes))
       const growth = 2.05

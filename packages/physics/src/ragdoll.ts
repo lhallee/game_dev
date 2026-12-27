@@ -32,16 +32,44 @@ export interface RagdollPart {
 export const humanRagdoll: readonly RagdollPart[] = [
   { bone: 'hips', to: 'spine', radius: 0.072, share: 0.17, bend: {} },
   { bone: 'spine', parent: 'hips', to: 'neck', radius: 0.078, share: 0.33, bend: { x: [-0.85, 0.35], y: [-0.55, 0.55], z: [-0.4, 0.4] } },
-  { bone: 'head', parent: 'spine', to: [0, 0.095, 0], radius: 0.055, share: 0.08, bend: { x: [-0.7, 0.6], y: [-0.9, 0.9], z: [-0.5, 0.5] } },
+  {
+    bone: 'head',
+    parent: 'spine',
+    to: [0, 0.095, 0],
+    radius: 0.055,
+    share: 0.08,
+    bend: { x: [-0.7, 0.6], y: [-0.9, 0.9], z: [-0.5, 0.5] },
+  },
   ...(['left', 'right'] as const).flatMap((s): RagdollPart[] => {
     // Limits are written for the left side, and mirrored for the right.
     const m = (a: number, b: number): Range => (s === 'left' ? [a, b] : [-b, -a])
     return [
-      { bone: `${s}UpperArm`, parent: 'spine', to: `${s}LowerArm`, radius: 0.026, share: 0.03, bend: { x: [-1.2, 1.2], y: m(-1.9, 0.7), z: m(-1.2, 1.65) } },
+      {
+        bone: `${s}UpperArm`,
+        parent: 'spine',
+        to: `${s}LowerArm`,
+        radius: 0.026,
+        share: 0.03,
+        bend: { x: [-1.2, 1.2], y: m(-1.9, 0.7), z: m(-1.2, 1.65) },
+      },
       { bone: `${s}LowerArm`, parent: `${s}UpperArm`, to: `${s}Hand`, radius: 0.021, share: 0.025, bend: { y: m(-2.4, 0) } },
-      { bone: `${s}UpperLeg`, parent: 'hips', to: `${s}LowerLeg`, radius: 0.04, share: 0.105, bend: { x: [-0.35, 1.9], y: [-0.5, 0.5], z: m(-0.7, 0.35) } },
+      {
+        bone: `${s}UpperLeg`,
+        parent: 'hips',
+        to: `${s}LowerLeg`,
+        radius: 0.04,
+        share: 0.105,
+        bend: { x: [-0.35, 1.9], y: [-0.5, 0.5], z: m(-0.7, 0.35) },
+      },
       { bone: `${s}LowerLeg`, parent: `${s}UpperLeg`, to: `${s}Foot`, radius: 0.029, share: 0.055, bend: { x: [-2.3, 0] } },
-      { bone: `${s}Foot`, parent: `${s}LowerLeg`, to: `${s}Toes`, radius: 0.02, share: 0.02, bend: { x: [-0.6, 0.5], y: [-0.25, 0.25], z: [-0.3, 0.3] } },
+      {
+        bone: `${s}Foot`,
+        parent: `${s}LowerLeg`,
+        to: `${s}Toes`,
+        radius: 0.02,
+        share: 0.02,
+        bend: { x: [-0.6, 0.5], y: [-0.25, 0.25], z: [-0.3, 0.3] },
+      },
     ]
   }),
 ]
@@ -115,16 +143,29 @@ export class Ragdoll {
     for (const part of o.parts ?? humanRagdoll) {
       const position = new Vector3()
       const quaternion = new Quaternion()
-      if (!o.pose(part.bone, position, quaternion)) throw new Error(`The ragdoll needs a bone named "${part.bone}", and pose() has none. Pass \`parts\` that match this skeleton.`)
+      if (!o.pose(part.bone, position, quaternion))
+        throw new Error(`The ragdoll needs a bone named "${part.bone}", and pose() has none. Pass \`parts\` that match this skeleton.`)
       quaternion.normalize()
       // Which way the limb runs, in the bone's own space.
       const along = new Vector3()
       if (typeof part.to === 'string') {
-        if (!o.pose(part.to, along, new Quaternion())) throw new Error(`The ragdoll needs a bone named "${part.to}", where "${part.bone}" ends, and pose() has none.`)
+        if (!o.pose(part.to, along, new Quaternion()))
+          throw new Error(`The ragdoll needs a bone named "${part.to}", where "${part.bone}" ends, and pose() has none.`)
         along.sub(position).applyQuaternion(quaternion.clone().conjugate())
       } else along.fromArray(part.to).multiplyScalar(this.height)
-      if (part.parent && !this.limbs.has(part.parent)) throw new Error(`Ragdoll part "${part.bone}" hangs from "${part.parent}", which must come earlier in the list.`)
-      const limb: Limb = { part, body: null, joint: null, start: [], middle: along.multiplyScalar(0.5), position, quaternion, lastPosition: position.clone(), lastQuaternion: quaternion.clone() }
+      if (part.parent && !this.limbs.has(part.parent))
+        throw new Error(`Ragdoll part "${part.bone}" hangs from "${part.parent}", which must come earlier in the list.`)
+      const limb: Limb = {
+        part,
+        body: null,
+        joint: null,
+        start: [],
+        middle: along.multiplyScalar(0.5),
+        position,
+        quaternion,
+        lastPosition: position.clone(),
+        lastQuaternion: quaternion.clone(),
+      }
       this.limbs.set(part.bone, limb)
       this.ordered.push(limb)
     }
@@ -136,7 +177,11 @@ export class Ragdoll {
     const { physics } = this.host
     for (const l of this.ordered) {
       physics.local(l.position, p)
-      const desc = RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(l.quaternion).setLinearDamping(0.05).setAngularDamping(0.9)
+      const desc = RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(p.x, p.y, p.z)
+        .setRotation(l.quaternion)
+        .setLinearDamping(0.05)
+        .setAngularDamping(0.9)
       l.body = physics.world.createRigidBody(desc.setCcdEnabled((velocity?.length() ?? 0) > 12))
       const radius = l.part.radius * this.height
       const half = Math.max(1e-3, l.middle.length())
@@ -183,7 +228,7 @@ export class Ragdoll {
       limit(3, bend[k] as Range, now)
     } else {
       l.joint = world.createImpulseJoint(RAPIER.JointData.spherical(at, zero), a, b, true)
-      AXES.forEach((k, i) => limit(3 + i, bend[k] ?? [0, 0], 2 * Math.asin(clamp(q[k], -1, 1))))
+      for (const [i, k] of AXES.entries()) limit(3 + i, bend[k] ?? [0, 0], 2 * Math.asin(clamp(q[k], -1, 1)))
     }
     l.joint.setContactsEnabled(false)
   }
@@ -191,7 +236,10 @@ export class Ragdoll {
   /** How strongly the muscles hold on to the pose it had when it went limp, 0..1. Set it for someone who is stunned and not dead. */
   tense(tone: number) {
     this.tone = tone
-    for (const { joint, start } of this.ordered) if (joint) start.forEach((a, i) => driveAxis(joint, 3 + i, a, 160 * tone * tone, 3 + 14 * tone))
+    for (const { joint, start } of this.ordered) {
+      if (!joint) continue
+      for (const [i, a] of start.entries()) driveAxis(joint, 3 + i, a, 160 * tone * tone, 3 + 14 * tone)
+    }
   }
 
   get root(): Vector3 {

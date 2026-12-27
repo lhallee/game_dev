@@ -34,7 +34,8 @@ const families: [StructureMaterial, RegExp][] = [
 ]
 
 /** The building material that a surface such as `planks` or `fieldstone` is made of. */
-export const materialOf = (surface: string, or: StructureMaterial = 'wood'): StructureMaterial => families.find(([, test]) => test.test(surface))?.[0] ?? or
+export const materialOf = (surface: string, or: StructureMaterial = 'wood'): StructureMaterial =>
+  families.find(([, test]) => test.test(surface))?.[0] ?? or
 
 const cylinder = (r: number, half: number) => Math.PI * r * r * 2 * half
 
@@ -59,7 +60,8 @@ export function volumeOf(s: Shape): number {
  *   game.world.spawn(at(0, 1, 0), Body(bodyOf(model)), Breakable({ plan: model.plan }))
  */
 export function bodyOf(model: SolidModel, o: BodyOfOptions = {}): Partial<BodyData> {
-  if (!model.colliders.length) throw new Error('This model has no colliders, so it can\'t have a body. Build it with `collide` set to something other than "none".')
+  if (!model.colliders.length)
+    throw new Error('This model has no colliders, so it can\'t have a body. Build it with `collide` set to something other than "none".')
   const volumes = model.colliders.map((c) => volumeOf(c.shape))
   const total = volumes.reduce((a, b) => a + b, 0)
   const density = (c: SolidModel['colliders'][number]) => materialStrength[materialOf(c.surface)].density

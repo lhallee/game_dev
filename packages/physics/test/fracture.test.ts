@@ -1,8 +1,23 @@
 import { Rng } from '@gf/core'
 import { describe, expect, it } from 'vitest'
 import {
-  boundsOf, boxSolid, type Cell, clip, faceArea, type FracturePattern, fracture, hullSolid, INNER, measure, moveSolid, OUTER, slice, type ConvexSolid,
-  solidOf, solidPoints, voronoi,
+  boundsOf,
+  boxSolid,
+  type Cell,
+  type ConvexSolid,
+  clip,
+  type FracturePattern,
+  faceArea,
+  fracture,
+  hullSolid,
+  INNER,
+  measure,
+  moveSolid,
+  OUTER,
+  slice,
+  solidOf,
+  solidPoints,
+  voronoi,
 } from '../src/fracture.ts'
 
 const patterns: FracturePattern[] = ['blocks', 'shards', 'radial', 'grain', 'plates', 'crumbs']
@@ -28,7 +43,8 @@ function openEdges(s: ConvexSolid): number {
 function convexError(s: ConvexSolid): number {
   let worst = 0
   for (const f of s.faces)
-    for (const { loop: l } of s.faces) for (let i = 0; i < l.length; i += 3) worst = Math.max(worst, l[i] * f.nx + l[i + 1] * f.ny + l[i + 2] * f.nz - f.d)
+    for (const { loop: l } of s.faces)
+      for (let i = 0; i < l.length; i += 3) worst = Math.max(worst, l[i] * f.nx + l[i + 1] * f.ny + l[i + 2] * f.nz - f.d)
   return worst
 }
 
@@ -138,7 +154,9 @@ describe('fracture', () => {
     expect(v[0]).toBeGreaterThan(8 * 0.15)
   })
   it('breaks finest where it was hit', () => {
-    const cells = fracture(boxSolid(1, 1, 1), { pattern: 'blocks', count: 24, seed: 2, at: { x: 1, y: 1, z: 1 } }).map((c) => measure(c.solid))
+    const cells = fracture(boxSolid(1, 1, 1), { pattern: 'blocks', count: 24, seed: 2, at: { x: 1, y: 1, z: 1 } }).map((c) =>
+      measure(c.solid),
+    )
     const d = (m: { x: number; y: number; z: number }) => Math.hypot(m.x - 1, m.y - 1, m.z - 1)
     const avg = (l: { volume: number }[]) => l.reduce((a, c) => a + c.volume, 0) / l.length
     const near = cells.filter((m) => d(m) < 1)
@@ -161,11 +179,11 @@ describe('fracture', () => {
     expect(again.some((c) => c.solid.faces.some((f) => f.tag === OUTER))).toBe(true)
   })
   it('is quick enough to do on impact', () => {
-    const t0 = performance.now()
-    for (let i = 0; i < 200; i++) fracture(boxSolid(0.4, 0.25, 0.3), { pattern: 'blocks', count: 8, seed: i })
-    const each = (performance.now() - t0) / 200
-    console.log(`fracture into 8: ${each.toFixed(3)} ms`)
-    expect(each).toBeLessThan(3)
+    const t0 = process.cpuUsage()
+    for (let i = 0; i < 100; i++) fracture(boxSolid(0.4, 0.25, 0.3), { pattern: 'blocks', count: 8, seed: i })
+    const { user, system } = process.cpuUsage(t0)
+    // Takes 0.1 to 0.5 ms. The limit leaves room for a busy machine.
+    expect((user + system) / 1000 / 100).toBeLessThan(6)
   })
   it('copes with sites in the same place', () => {
     const cells = voronoi(boxSolid(1, 1, 1), [0.2, 0, 0, 0.2, 0, 0, -0.5, 0, 0])

@@ -3,12 +3,13 @@ import {
   defineComponent,
   type Element,
   type Entity,
-  type Game,
+  Game,
   type GameModule,
   hash01,
   hashInt,
   hashString,
   type Impact,
+  MemoryStorage,
   Order,
   Transform,
   tune,
@@ -16,13 +17,14 @@ import {
 import { Quaternion, Vector3 } from 'three'
 import { Field, type FieldOptions, type Movable, type ReleaseOptions } from './destruction-fields.ts'
 import { Repair, type RepairOptions } from './destruction-repair.ts'
-import { boundsOf, type Cell, clip, fracture, INNER, type ConvexSolid } from './fracture.ts'
+import { boundsOf, type Cell, type ConvexSolid, clip, fracture, INNER } from './fracture.ts'
 import { Layer } from './layers.ts'
-import { materialOf } from './props.ts'
-import { Body, type BodyData, type BodyPart, describe, type PhysicsService, type Shape, shapeVolume } from './service.ts'
+import { materialOf, volumeOf } from './props.ts'
+import { Body, type BodyData, type BodyPart, describe, type PhysicsService, physicsModule, type Shape } from './service.ts'
+import { type Bond, Structure, type StructureNode, type StructureOptions } from './structure.ts'
+import { towerPlan } from './structure-build.ts'
 import { Cluster } from './structure-cluster.ts'
 import { materialStrength } from './structure-materials.ts'
-import { type Bond, Structure, type StructureNode, type StructureOptions } from './structure.ts'
 import type { StructureMaterial, StructurePlan } from './structure-types.ts'
 
 declare module '@gf/core' {
@@ -118,6 +120,15 @@ export const Breakable = defineComponent<BreakableData>('Breakable', () => ({
   structure: null,
 }))
 
+/** What a collider belongs to: one part, or a whole block of pieces. */
+interface Owner {
+  structure: Structure
+  /** The node, or -1 for a block. */
+  index: number
+  /** The block, or -1 for a single part. */
+  block: number
+}
+
 interface Crash {
   a: StructureNode | null
   b: StructureNode | null
@@ -174,6 +185,10 @@ const V0 = new Vector3()
 const v1 = new Vector3()
 const v2 = new Vector3()
 const v3 = new Vector3()
+// `pieceAt` runs inside other people's queries, so it keeps its own.
+const probe = new Vector3()
+const inside = new Vector3()
+const facing = new Quaternion()
 const q1 = new Quaternion()
 const BINS = 24
 /** Mass per square meter that stops about two thirds of a blast: a meter of stone. */
@@ -196,7 +211,7 @@ class LooseBody implements Movable {
   constructor(entity: Entity, data: BodyData) {
     this.entity = entity
     this.data = data
-    this.radius = Math.cbrt(shapeVolume(data.shape)) * 0.8
+    this.radius = Math.cbrt(volumeOf(data.shape)) * 0.8
   }
   get alive() {
     return this.data.rigid !== null
@@ -250,7 +265,9 @@ export class DestructionService {
   readonly physics: PhysicsService
   private readonly resting = new Set<Cluster>()
   private readonly busy = new Set<Structure>()
-  private readonly owners = new Map<number, { structure: Structure; index: number }>()
+  private readonly owners = new Map<number, Owner>()
+  /** Blocks that lost their shared collider since the last step. */
+  private readonly opened: { s: Structure; k: number }[] = []
   private readonly loose = new Map<Entity, LooseBody>()
   private readonly byEntity = new Map<Entity, Structure>()
   private readonly saved = new Map<string, SavedStructure>()
@@ -288,11 +305,15 @@ export class DestructionService {
 
   /** Make something breakable. Buildings get their collision from the plan. */
   add(o: StructureOptions): Structure {
-    const s = new Structure({ ...o, strength: (o.strength ?? 1) * feel.strength, seed: o.seed || (o.id ? hashString(o.id) : hashInt(Math.round(o.position.x * 8), Math.round(o.position.z * 8))) })
+    const s = new Structure({
+      ...o,
+      strength: (o.strength ?? 1) * feel.strength,
+      seed: o.seed || (o.id ? hashString(o.id) : hashInt(Math.round(o.position.x * 8), Math.round(o.position.z * 8))),
+    })
     this.structures.add(s)
     this.frail.set(s, frailty(!s.plan.pieces.some((p) => p.anchored)))
     if (s.entity !== null) this.byEntity.set(s.entity, s)
-    s.plan.pieces.forEach((_, i) => this.addHome(s, i))
+    this.enclose(s)
     if (!s.blueprint.ready) this.preparing.push(s)
     this.game.events.emit('structure:add', { structure: s, entity: s.entity })
     const saved = s.id ? this.saved.get(s.id) : undefined
@@ -306,8 +327,7 @@ export class DestructionService {
     if (s.id && s.active) this.saved.set(s.id, this.record(s))
     for (const r of this.repairs.slice()) if (r.structure === s) this.repairs.splice(this.repairs.indexOf(r), 1)
     this.clear(s)
-    for (const c of s.colliders) if (c) this.dropCollider(c)
-    s.colliders.length = 0
+    this.expose(s)
     this.forget(s)
     this.busy.delete(s)
     if (s.entity !== null) this.byEntity.delete(s.entity)
@@ -354,7 +374,15 @@ export class DestructionService {
       .filter((n) => n.position.distanceTo(at) - n.radius < radius && n.mass <= (o.maxMass ?? 2500))
       .sort((a, b) => a.position.distanceToSquared(at) - b.position.distanceToSquared(at) || a.id - b.id)
       .slice(0, count)
-    const f = this.field({ kind: 'attract', at, radius: Math.max(radius, 3) * 1.5, orbit: Math.max(1.2, radius * 0.5), pull: 0, hold: count, ...o })
+    const f = this.field({
+      kind: 'attract',
+      at,
+      radius: Math.max(radius, 3) * 1.5,
+      orbit: Math.max(1.2, radius * 0.5),
+      pull: 0,
+      hold: count,
+      ...o,
+    })
     for (const n of near) this.tear(n, v3.subVectors(at, n.position).setLength(3).setY(4), o.source ?? null)
     return f
   }
@@ -362,7 +390,8 @@ export class DestructionService {
   /** Throw everything every singularity holds. Returns how many pieces were sent flying. */
   throwAll(direction: Vector3, speed = 38, o: Omit<ReleaseOptions, 'direction' | 'speed'> = {}): number {
     let n = 0
-    for (const f of this.fields.slice()) if (f.kind === 'attract' || f.kind === 'levitate' || f.kind === 'freeze') n += f.release({ direction, speed, ...o })
+    for (const f of this.fields.slice())
+      if (f.kind === 'attract' || f.kind === 'levitate' || f.kind === 'freeze') n += f.release({ direction, speed, ...o })
     return n
   }
 
@@ -415,7 +444,14 @@ export class DestructionService {
           f.kicked.push(node)
         }
         this.stir(s)
-        this.game.events.emit('structure:break', { structure: s, at: point.clone(), count: made, mass: 0, energy: 2e4, material: s.nodes[0].material })
+        this.game.events.emit('structure:break', {
+          structure: s,
+          at: point.clone(),
+          count: made,
+          mass: 0,
+          energy: 2e4,
+          material: s.nodes[0].material,
+        })
       }
     }
     return made
@@ -542,6 +578,7 @@ export class DestructionService {
     for (const c of this.clusters) if (c.forming && form > 0) form -= this.form(c, form)
     for (let k = 0; k < 2 && this.crushing.length; k++) this.crush(this.crushing.shift() as StructureNode)
     this.elements(dt)
+    this.separate()
   }
 
   /** @internal Between the solver and everyone else: note what hit what, then where things ended up. */
@@ -559,7 +596,9 @@ export class DestructionService {
     crashes.length = 0
     this.settle(dt)
     this.hurt(dt)
-    if (this.shake > 0.02) this.game.events.emit('camera:shake', { strength: Math.min(1.2, this.shake), seconds: 0.35, at: this.shakeAt.clone() })
+    this.separate()
+    if (this.shake > 0.02)
+      this.game.events.emit('camera:shake', { strength: Math.min(1.2, this.shake), seconds: 0.35, at: this.shakeAt.clone() })
     this.shake = 0
   }
 
@@ -593,6 +632,75 @@ export class DestructionService {
 
   // --- colliders and bodies ---
 
+  /** Give an intact structure its collision. */
+  private enclose(s: Structure) {
+    const { pieces } = s.plan
+    // Small things break all at once, so sharing would only be extra work.
+    if (pieces.length <= 12) for (let i = 0; i < pieces.length; i++) this.addHome(s, i)
+    else for (let k = 0; k < s.blueprint.blocks.length; k++) this.addBlock(s, k)
+  }
+  /** Take all of it away. */
+  private expose(s: Structure) {
+    for (const c of [...s.colliders, ...s.blocks]) if (c) this.dropCollider(c)
+    s.colliders.length = 0
+    s.blocks.length = 0
+  }
+
+  private addBlock(s: Structure, k: number) {
+    const b = s.blueprint.blocks[k]
+    const { material } = s.plan.pieces[b.pieces[0]]
+    const m = materialStrength[material]
+    const { collider } = this.physics.addStatic({ kind: 'mesh', vertices: b.vertices, indices: b.indices }, s.position, s.quaternion, {
+      surface: material,
+      entity: s.entity ?? undefined,
+      friction: m.friction,
+      restitution: m.restitution,
+      pick: (at) => {
+        const part = this.pieceAt(s, k, at)
+        return { part, surface: s.plan.pieces[part].material }
+      },
+    })
+    s.blocks[k] = collider
+    this.owners.set(collider.handle, { structure: s, index: -1, block: k })
+  }
+  /** The piece of a block that is closest to a point. */
+  private pieceAt(s: Structure, k: number, at: Vector3): number {
+    s.toLocal(at, probe)
+    const { blocks, solids } = s.blueprint
+    let best = blocks[k].pieces[0]
+    let least = Infinity
+    for (const i of blocks[k].pieces) {
+      const { position, quaternion } = s.plan.pieces[i]
+      inside
+        .set(probe.x - position[0], probe.y - position[1], probe.z - position[2])
+        .applyQuaternion(facing.fromArray(quaternion).conjugate())
+      let d = -Infinity
+      for (const f of solids[i].faces) d = Math.max(d, inside.x * f.nx + inside.y * f.ny + inside.z * f.nz - f.d)
+      if (d >= least) continue
+      least = d
+      best = i
+    }
+    return best
+  }
+  /** A block is about to lose a piece or carry a load, so from now on each of its pieces stands for itself. */
+  private open(s: Structure, k: number) {
+    const c = s.blocks[k]
+    if (!c) return
+    this.dropCollider(c)
+    s.blocks[k] = null
+    this.opened.push({ s, k })
+  }
+  /** Give the pieces of opened blocks their own colliders. Waits until the step's breaking is done, to leave out those that went. */
+  private separate() {
+    for (const { s, k } of this.opened) {
+      // It may have been removed or mended since.
+      if (!this.structures.has(s) || s.blocks[k] !== null) continue
+      for (const i of s.blueprint.blocks[k].pieces)
+        if (s.colliders[i] === undefined && (s.nodes[i]?.state ?? 'home') === 'home') this.addHome(s, i)
+    }
+    this.opened.length = 0
+  }
+
   private addHome(s: Structure, index: number) {
     const n = s.nodes[index]
     const piece = s.plan.pieces[n ? n.piece : index]
@@ -607,9 +715,15 @@ export class DestructionService {
       q1.copy(s.quaternion).multiply(q2.fromArray(piece.quaternion))
     }
     const m = materialStrength[piece.material]
-    const h = this.physics.addStatic(shape, v1, q1, { surface: piece.material, entity: s.entity ?? undefined, part: index, friction: m.friction, restitution: m.restitution })
+    const h = this.physics.addStatic(shape, v1, q1, {
+      surface: piece.material,
+      entity: s.entity ?? undefined,
+      part: index,
+      friction: m.friction,
+      restitution: m.restitution,
+    })
     s.colliders[index] = h.collider
-    this.owners.set(h.collider.handle, { structure: s, index })
+    this.owners.set(h.collider.handle, { structure: s, index, block: -1 })
   }
 
   private dropCollider(c: RAPIER.Collider) {
@@ -620,6 +734,7 @@ export class DestructionService {
   /** Take away a part's collision. If it was lying in a pile, it no longer is. */
   private bare(n: StructureNode) {
     const s = n.structure
+    if (!n.parent) this.open(s, s.blueprint.blockOf[n.piece])
     const c = s.colliders[n.id]
     if (c) this.dropCollider(c)
     s.colliders[n.id] = null
@@ -641,7 +756,11 @@ export class DestructionService {
     const p = this.physics.local(middle)
     const fast = velocity.length() + momentum / mass > 18
     const large = nodes.length > FORM
-    const desc = (large ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic()).setTranslation(p.x, p.y, p.z).setRotation(frame).setLinearDamping(0.02).setAngularDamping(0.25)
+    const desc = (large ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic())
+      .setTranslation(p.x, p.y, p.z)
+      .setRotation(frame)
+      .setLinearDamping(0.02)
+      .setAngularDamping(0.25)
     // Enough to keep a fast chunk from skipping through the ground, and far cheaper than full continuous collision.
     if (fast) desc.setSoftCcdPrediction(0.8)
     const body = this.physics.world.createRigidBody(desc)
@@ -670,7 +789,11 @@ export class DestructionService {
       if (nodes.length === 1) {
         const n = nodes[0]
         const k = Math.min(9, c.velocity.length() * 0.35)
-        twist.add(v3.set(hash01(n.id, 1, 21, s.seed) - 0.5, hash01(n.id, 2, 21, s.seed) - 0.5, hash01(n.id, 3, 21, s.seed) - 0.5).multiplyScalar(k * 2))
+        twist.add(
+          v3
+            .set(hash01(n.id, 1, 21, s.seed) - 0.5, hash01(n.id, 2, 21, s.seed) - 0.5, hash01(n.id, 3, 21, s.seed) - 0.5)
+            .multiplyScalar(k * 2),
+        )
       }
       c.setSpin(twist.add(spin))
     }
@@ -710,7 +833,12 @@ export class DestructionService {
       const size = v2.set(max[0] - min[0], max[1] - min[1], max[2] - min[2])
       size.multiplyScalar(0.5 * Math.min(1, Math.cbrt((n.volume * 1.35) / Math.max(1e-9, size.x * size.y * size.z))))
       desc = RAPIER.ColliderDesc.cuboid(Math.max(0.01, size.x), Math.max(0.01, size.y), Math.max(0.01, size.z))
-      at.add(v3.set((max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2).sub(n.center).applyQuaternion(n.turn))
+      at.add(
+        v3
+          .set((max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2)
+          .sub(n.center)
+          .applyQuaternion(n.turn),
+      )
     } else desc = describe({ kind: 'hull', points: nodePoints(n, SKIN) })
     desc.setTranslation(at.x, at.y, at.z).setRotation(n.turn).setMass(n.mass)
     desc.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(Math.max(40, n.mass * 45))
@@ -719,11 +847,18 @@ export class DestructionService {
     if (slick) desc.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
     const col = this.physics.addCollider(
       desc,
-      { layer: layerOf(n), friction: slick ? 0.01 : m.friction, restitution: m.restitution, surface: n.material, entity: s.entity ?? undefined, part: n.id },
+      {
+        layer: layerOf(n),
+        friction: slick ? 0.01 : m.friction,
+        restitution: m.restitution,
+        surface: n.material,
+        entity: s.entity ?? undefined,
+        part: n.id,
+      },
       c.body,
     )
     s.colliders[n.id] = col
-    this.owners.set(col.handle, { structure: s, index: n.id })
+    this.owners.set(col.handle, { structure: s, index: n.id, block: -1 })
   }
 
   /** Forget a body. Its parts must be moved on by the caller. */
@@ -788,7 +923,14 @@ export class DestructionService {
     n.state = 'gone'
     n.structure.version++
     this.burning.delete(n)
-    this.game.events.emit('debris:bits', { at: n.position.clone(), velocity: velocity.clone(), count: Math.min(14, 3 + Math.round(n.volume * 400)), volume: n.volume, spread: n.radius, material: n.material })
+    this.game.events.emit('debris:bits', {
+      at: n.position.clone(),
+      velocity: velocity.clone(),
+      count: Math.min(14, 3 + Math.round(n.volume * 400)),
+      volume: n.volume,
+      spread: n.radius,
+      material: n.material,
+    })
   }
 
   // --- coming apart ---
@@ -868,7 +1010,11 @@ export class DestructionService {
     f.bare.length = 0
     if (s.measureStanding() < 0.5 && !f.ruined && !f.loose) {
       f.ruined = true
-      this.game.events.emit('structure:ruined', { structure: s, entity: s.entity, source: s.nodes.find((n) => n.source !== null)?.source ?? null })
+      this.game.events.emit('structure:ruined', {
+        structure: s,
+        entity: s.entity,
+        source: s.nodes.find((n) => n.source !== null)?.source ?? null,
+      })
     }
   }
 
@@ -918,7 +1064,8 @@ export class DestructionService {
       // Joints that are pulled open just crack. Stones that are pressed too hard burst, and the hole beside them grows.
       if (!crushed || bursts >= 5) continue
       const n = b.a.depth <= b.b.depth && b.a.volume > b.b.volume * 0.4 ? b.a : b.b
-      if (n.state !== 'home' || n.depth > 1 || n.volume < this.grain(s) * 10 || this.cells < 8 || materialStrength[n.material].burns > 0.5) continue
+      if (n.state !== 'home' || n.depth > 1 || n.volume < this.grain(s) * 10 || this.cells < 8 || materialStrength[n.material].burns > 0.5)
+        continue
       bursts++
       const at = v2.clone()
       for (const p of this.breakPart(n, at, 1.4, 0)) {
@@ -1064,7 +1211,7 @@ export class DestructionService {
       if (i.direction) away.multiplyScalar(0.45).add(v2.copy(i.direction).normalize())
       else away.y += 0.22
       // A stone in a wall can't leave sideways through its neighbors. It goes out through the face.
-      if (n.state === 'home' && escape(n, v2)) {
+      if (n.state === 'home' && wayOut(n, v2)) {
         let way = v2.dot(away)
         if (Math.abs(way) < 0.25 && !i.direction) way = v2.dot(v3.subVectors(n.position, s.middle).setY(0))
         away.multiplyScalar(0.55).addScaledVector(v2, way < 0 ? -0.9 : 0.9)
@@ -1160,7 +1307,15 @@ export class DestructionService {
     const { nodes, lost, lostVolume } = s.split(n, cells, { hold, smallest: this.grain(s) })
     this.burning.delete(n)
     if (n.burning > 0) for (const p of nodes) this.burning.add(p)
-    if (lost.length) this.game.events.emit('debris:bits', { at: n.position.clone(), velocity: n.kick.clone(), count: lost.length * 2 + 2, volume: lostVolume, spread: n.radius, material: n.material })
+    if (lost.length)
+      this.game.events.emit('debris:bits', {
+        at: n.position.clone(),
+        velocity: n.kick.clone(),
+        count: lost.length * 2 + 2,
+        volume: lostVolume,
+        spread: n.radius,
+        material: n.material,
+      })
     if (c) {
       c.nodes.splice(c.nodes.indexOf(n), 1, ...nodes)
       for (const p of nodes) {
@@ -1186,7 +1341,11 @@ export class DestructionService {
     const c = n.cluster as Cluster | null
     n.slick = this.time + SLIDE
     this.bare(n)
-    const { nodes } = n.structure.split(n, [low, high].map((solid: ConvexSolid) => ({ solid, neighbors: [] })), { hold: 1, smallest: this.grain(n.structure) * 0.3 })
+    const { nodes } = n.structure.split(
+      n,
+      [low, high].map((solid: ConvexSolid) => ({ solid, neighbors: [] })),
+      { hold: 1, smallest: this.grain(n.structure) * 0.3 },
+    )
     if (c) {
       c.nodes.splice(c.nodes.indexOf(n), 1, ...nodes)
       for (const p of nodes) {
@@ -1349,7 +1508,13 @@ export class DestructionService {
     // Take the old body away first, so the pieces don't start out inside it.
     this.physics.removeBody(b)
     data.rigid = null
-    const s = new Structure({ plan, position: t.position, quaternion: t.quaternion, seed: info?.seed || hashInt(e, 17), strength: (info?.strength ?? 1) * feel.strength })
+    const s = new Structure({
+      plan,
+      position: t.position,
+      quaternion: t.quaternion,
+      seed: info?.seed || hashInt(e, 17),
+      strength: (info?.strength ?? 1) * feel.strength,
+    })
     this.structures.add(s)
     this.frail.set(s, frailty(true, true))
     s.activate()
@@ -1368,10 +1533,20 @@ export class DestructionService {
       }
       const hit = s.nodes.slice()
       for (const n of hit) if (n.kick.length() * 1.4 > s.shatterSpeed(n) && this.cells > 4) this.breakPart(n, p, 1.2, 0.2)
-      this.sever(s, s.nodes.filter((n) => n.state === 'moving'))
+      this.sever(
+        s,
+        s.nodes.filter((n) => n.state === 'moving'),
+      )
       c.dirty = true
     }
-    this.game.events.emit('structure:break', { structure: s, at: center, count: s.nodes.length, mass: c.mass, energy: 0.5 * c.mass * speed * speed, material: s.nodes[0].material })
+    this.game.events.emit('structure:break', {
+      structure: s,
+      at: center,
+      count: s.nodes.length,
+      mass: c.mass,
+      energy: 0.5 * c.mass * speed * speed,
+      material: s.nodes[0].material,
+    })
     world.destroy(e)
     return s
   }
@@ -1388,6 +1563,7 @@ export class DestructionService {
     const { touched, crashes, physics } = this
     if (!touched.length) return
     const order: number[] = []
+    const laden = new Set<Owner>()
     for (let i = 0; i < touched.length; i += 3) {
       const a = this.owners.get(touched[i])
       const b = this.owners.get(touched[i + 1])
@@ -1400,9 +1576,11 @@ export class DestructionService {
       // Most of these are heavy things at rest. Leave them out before the costly part.
       const quick = (n: StructureNode | undefined) => {
         const c = n?.cluster as Cluster | null | undefined
-        return c ? c.velocityAt((n as StructureNode).position, v1).lengthSq() : n || a === b ? 0 : 99
+        return c ? c.velocityAt((n as StructureNode).position, v1).lengthSq() : 0
       }
-      if ((na || a) && (nb || b) && quick(na) < 1 && quick(nb) < 1) continue
+      // A load has to rest on single pieces to count.
+      for (const o of [a, b]) if (o && o.block >= 0 && o.structure.active) laden.add(o)
+      if (a && b && quick(na) < 1 && quick(nb) < 1) continue
       order.push(i)
     }
     if (order.length > 40) order.sort((x, y) => touched[y + 2] - touched[x + 2] || x - y).length = 40
@@ -1424,8 +1602,9 @@ export class DestructionService {
       })
       if (!found) continue
       physics.absolute(at, at)
-      const na = a ? (a.structure.nodes[a.index] ?? null) : null
-      const nb = b ? (b.structure.nodes[b.index] ?? null) : null
+      const node = (o: Owner | undefined) => o?.structure.nodes[o.block < 0 ? o.index : this.pieceAt(o.structure, o.block, at)] ?? null
+      const na = node(a)
+      const nb = node(b)
       const ta = physics.tagOf(ca)
       const tb = physics.tagOf(cb)
       const ea = a ? null : (ta?.entity ?? null)
@@ -1449,6 +1628,7 @@ export class DestructionService {
       // An intact building was hit. Its parts have no nodes yet.
       if (closing > 4) for (const o of [a, b]) if (o && !o.structure.active) this.wake(o.structure)
     }
+    for (const { structure, block } of laden) this.open(structure, block)
     touched.length = 0
   }
 
@@ -1542,7 +1722,10 @@ export class DestructionService {
 
   /** Chunks of a crushed stone are pressed out sideways. */
   private squeeze(p: StructureNode, s: Structure) {
-    p.kick.subVectors(p.position, s.middle).setY(0).setLength(1.2 + 2.6 * hash01(p.id, 8, 51, s.seed))
+    p.kick
+      .subVectors(p.position, s.middle)
+      .setY(0)
+      .setLength(1.2 + 2.6 * hash01(p.id, 8, 51, s.seed))
   }
 
   private speedAt(n: StructureNode | null, e: Entity | null, at: Vector3, to: Vector3): Vector3 {
@@ -1583,7 +1766,8 @@ export class DestructionService {
         const limit = n.structure.shatterSpeed(n)
         // The weight behind a stone crushes it at speeds it would survive on its own.
         const crush = speed * Math.min(2.4, Math.max(1, Math.sqrt((c.mass * 0.15) / n.mass)))
-        if (crush > limit && n.depth < 3 && n.volume > this.grain(n.structure) * 16) this.smash(n, at, crush / limit, v3.copy(normal).multiplyScalar(sign), speed)
+        if (crush > limit && n.depth < 3 && n.volume > this.grain(n.structure) * 16)
+          this.smash(n, at, crush / limit, v3.copy(normal).multiplyScalar(sign), speed)
       } else if (n && n.state === 'home' && other !== Infinity) {
         const thrown = (n === a ? b : a)?.cluster as Cluster | null | undefined
         this.knock(n, at, v1.copy(normal).multiplyScalar(sign).clone(), x.speed * feel.crash, other, thrown)
@@ -1602,7 +1786,10 @@ export class DestructionService {
     if (energy > 40)
       this.game.events.emit('debris:hit', {
         at: at.clone(),
-        normal: v3.copy(normal).multiplyScalar(main === a ? -1 : 1).clone(),
+        normal: v3
+          .copy(normal)
+          .multiplyScalar(main === a ? -1 : 1)
+          .clone(),
         speed: x.speed,
         mass: loud,
         size: main ? main.radius : 0.4,
@@ -1765,7 +1952,9 @@ export class DestructionService {
       const light = Math.min(1.6, (0.12 / Math.max(0.02, p.radius)) ** 0.5 + 0.3)
       v.setLength(scatter * light * (0.35 + 0.9 * hash01(p.id, 3, 41, s.seed)))
       v.addScaledVector(out, scatter * light * 0.5 * hash01(p.id, 4, 41, s.seed)).add(from[k])
-      const spin = v1.set(hash01(p.id, 5, 41, s.seed) - 0.5, hash01(p.id, 6, 41, s.seed) - 0.5, hash01(p.id, 7, 41, s.seed) - 0.5).multiplyScalar(scatter * light * 2.4)
+      const spin = v1
+        .set(hash01(p.id, 5, 41, s.seed) - 0.5, hash01(p.id, 6, 41, s.seed) - 0.5, hash01(p.id, 7, 41, s.seed) - 0.5)
+        .multiplyScalar(scatter * light * 2.4)
       if ((k > 0 || !alone) && (this.births <= 0 || !this.room(p.volume))) {
         this.crumble(p, v)
         return
@@ -1776,7 +1965,14 @@ export class DestructionService {
       made.thrown = keep.thrown
     })
     s.version++
-    this.game.events.emit('debris:bits', { at: at.clone(), velocity: dust.addScaledVector(out, scatter * 0.6), count: 6 + lost.length * 2, volume: lostVolume + n.volume * 0.02, spread: n.radius * 0.7, material: n.material })
+    this.game.events.emit('debris:bits', {
+      at: at.clone(),
+      velocity: dust.addScaledVector(out, scatter * 0.6),
+      count: 6 + lost.length * 2,
+      volume: lostVolume + n.volume * 0.02,
+      spread: n.radius * 0.7,
+      material: n.material,
+    })
   }
 
   // --- retiring ---
@@ -1852,11 +2048,24 @@ export class DestructionService {
     if (this.physics.overlapSphere(n.position, n.radius + 0.3, { layers: Layer.character, stale: true }).length) return true
     return this.fighters().some((e) => {
       const t = this.game.world.get(e, Transform)
-      return t !== undefined && v1.copy(t.position).setY(t.position.y + 0.9).distanceTo(n.position) < n.radius + 1
+      return (
+        t !== undefined &&
+        v1
+          .copy(t.position)
+          .setY(t.position.y + 0.9)
+          .distanceTo(n.position) <
+          n.radius + 1
+      )
     })
   }
 
-  private combat(): { near(at: Vector3, radius: number): Entity[]; hostile(a: Entity, b: Entity): boolean; strike(e: Entity, spec: object, from: object): unknown } | undefined {
+  private combat():
+    | {
+        near(at: Vector3, radius: number): Entity[]
+        hostile(a: Entity, b: Entity): boolean
+        strike(e: Entity, spec: object, from: object): unknown
+      }
+    | undefined {
     return this.game.maybe('combat' as never) as never
   }
   private fighters(): Entity[] {
@@ -1930,6 +2139,11 @@ export class DestructionService {
     f.kicked.length = 0
     f.bare.length = 0
     this.busy.delete(s)
+    this.crushing = this.crushing.filter((n) => n.structure !== s)
+    for (const n of s.nodes) {
+      this.borne.delete(n)
+      this.bearing.delete(n)
+    }
   }
   /** @internal A whole piece is back in place. */
   mended(s: Structure, piece: number) {
@@ -1938,16 +2152,12 @@ export class DestructionService {
   }
   /** @internal Everything is home: forget it was ever broken. */
   restored(s: Structure) {
-    for (let i = 0; i < s.colliders.length; i++) {
-      const c = s.colliders[i]
-      if (c) this.dropCollider(c)
-    }
-    s.colliders.length = 0
+    this.expose(s)
     this.forget(s)
     s.reset()
     this.frail.set(s, frailty(false))
     this.busy.delete(s)
-    s.plan.pieces.forEach((_, i) => this.addHome(s, i))
+    this.enclose(s)
     if (s.id) this.saved.delete(s.id)
     this.game.events.emit('structure:repair', { structure: s, done: true })
   }
@@ -1972,7 +2182,11 @@ export class DestructionService {
       if (n.state === 'settled' || n.state === 'moving') {
         const p = s.toLocal(n.position)
         const q = q1.copy(s.quaternion).invert().multiply(n.quaternion)
-        rubble.push([i, ...[p.x, p.y, p.z].map((v) => Math.round(v * 1000) / 1000), ...[q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1e4) / 1e4)])
+        rubble.push([
+          i,
+          ...[p.x, p.y, p.z].map((v) => Math.round(v * 1000) / 1000),
+          ...[q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1e4) / 1e4),
+        ])
       }
     }
     return { out, rubble }
@@ -1984,7 +2198,7 @@ export class DestructionService {
     const lying = new Map(saved.rubble.map((r) => [r[0], r]))
     for (const i of saved.out) {
       const n = s.nodes[i]
-      if (!n || n.state !== 'home') continue
+      if (n?.state !== 'home') continue
       for (const b of n.bonds) s.breakBond(b)
       this.drop(s, [n])
       this.bare(n)
@@ -2000,6 +2214,7 @@ export class DestructionService {
     const f = this.state(s)
     f.ruined = s.measureStanding() < 0.5
     s.version++
+    this.separate()
   }
 
   save(): Record<string, SavedStructure> {
@@ -2075,7 +2290,7 @@ function nodePoints(n: StructureNode, inset: number): Float32Array {
 }
 
 /** The direction in which a part has no neighbors, if there is one: through the face of a wall, or up from a floor. */
-function escape(n: StructureNode, out: Vector3): boolean {
+function wayOut(n: StructureNode, out: Vector3): boolean {
   let best = -1
   let least = Infinity
   let total = 0
@@ -2120,7 +2335,7 @@ function binOf(d: Vector3): number {
 
 /** A plan for something made of one solid. */
 function solo(shape: Shape, material: StructureMaterial): StructurePlan {
-  return { pieces: [{ shape, position: [0, 0, 0], quaternion: [0, 0, 0, 1], volume: shapeVolume(shape), material }], bonds: [] }
+  return { pieces: [{ shape, position: [0, 0, 0], quaternion: [0, 0, 0, 1], volume: volumeOf(shape), material }], bonds: [] }
 }
 
 /** Shapes that were only ever held together by being one body. */
@@ -2129,7 +2344,7 @@ function loosely(parts: BodyPart[], material: (p: BodyPart) => StructureMaterial
     shape: p.shape,
     position: [...(p.position ?? [0, 0, 0])] as [number, number, number],
     quaternion: [...(p.quaternion ?? [0, 0, 0, 1])] as [number, number, number, number],
-    volume: shapeVolume(p.shape),
+    volume: volumeOf(p.shape),
     material: material(p),
   }))
   return { pieces, bonds: [] }
@@ -2139,6 +2354,28 @@ export interface DestructionOptions {
   /** Budgets. By default they follow the graphics quality. */
   quality?: 'low' | 'medium' | 'high' | 'ultra'
   limits?: Partial<DestructionLimits>
+  /** Break a tower out of sight while loading, so that the first real hit doesn't stall. By default this happens only in browsers. */
+  rehearse?: boolean
+}
+
+let rehearsed: Promise<void> | undefined
+/**
+ * Browsers compile code when it first runs, and breaking a building runs a lot
+ * of it at once. So do it once in a world of its own, before anybody is watching.
+ */
+const rehearse = () => {
+  rehearsed ??= (async () => {
+    const game = new Game({ id: 'rehearsal', storage: new MemoryStorage() })
+    await game.use(physicsModule(), destructionModule({ quality: 'low', rehearse: false }))
+    game.service('physics').addStatic({ kind: 'box', half: [40, 1, 40] }, new Vector3(0, -1, 0), null, { layer: Layer.terrain })
+    const d = game.service('destruction')
+    d.add({ plan: towerPlan({ height: 3.4, radius: 1.3, top: 'roof' }), position: new Vector3(), seed: 1 })
+    game.advance(0.1)
+    d.impact({ at: new Vector3(1, 1, 0), radius: 2.2, power: 45, element: 'physical' })
+    game.advance(0.8)
+    game.dispose()
+  })()
+  return rehearsed
 }
 
 /** Breakable buildings and props. Needs `physicsModule`. Drawing is separate: see `destructionViewModule` in `@gf/vfx`. */
@@ -2146,7 +2383,8 @@ export function destructionModule(o: DestructionOptions = {}): GameModule {
   return {
     name: 'destruction',
     needs: ['physics'],
-    init(game) {
+    async init(game) {
+      if (o.rehearse ?? typeof document !== 'undefined') await rehearse()
       const physics = game.service('physics')
       const quality = o.quality ?? (game.maybe('render' as never) as { quality?: { name?: string } } | undefined)?.quality?.name ?? 'high'
       const d = new DestructionService(game, physics, { ...(destructionLimits[quality] ?? destructionLimits.high), ...o.limits })
@@ -2157,8 +2395,18 @@ export function destructionModule(o: DestructionOptions = {}): GameModule {
         const t = world.get(e, Transform)
         if (!b?.plan || !t || b.structure || world.has(e, Body)) return
         if (!b.plan.pieces.some((p) => p.anchored))
-          throw new Error(`Breakable entity ${e} has no anchored pieces and no Body. Mark the pieces that rest on the ground as anchored, or add a Body if it should move.`)
-        b.structure = d.add({ plan: b.plan, position: t.position, quaternion: t.quaternion, id: b.id, seed: b.seed, strength: b.strength, entity: e })
+          throw new Error(
+            `Breakable entity ${e} has no anchored pieces and no Body. Mark the pieces that rest on the ground as anchored, or add a Body if it should move.`,
+          )
+        b.structure = d.add({
+          plan: b.plan,
+          position: t.position,
+          quaternion: t.quaternion,
+          id: b.id,
+          seed: b.seed,
+          strength: b.strength,
+          entity: e,
+        })
       }
       // Components arrive one at a time, so wait until the whole entity exists.
       const fresh = new Set<Entity>()

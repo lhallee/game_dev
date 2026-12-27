@@ -1,7 +1,18 @@
 import { at, Game, MemoryStorage, Transform } from '@gf/core'
 import { Quaternion, Vector2, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { Body, Breakable, destructionModule, humanRagdoll, Layer, mechanicsModule, physicsModule, type Ragdoll, Rope, towerPlan } from '../src/index.ts'
+import {
+  Body,
+  Breakable,
+  destructionModule,
+  humanRagdoll,
+  Layer,
+  mechanicsModule,
+  physicsModule,
+  type Ragdoll,
+  type Rope,
+  towerPlan,
+} from '../src/index.ts'
 
 async function world(floor = true) {
   const game = new Game({ id: 't', storage: new MemoryStorage() })
@@ -124,7 +135,7 @@ describe('ropes', () => {
     const r = mechanics.rope({ from: { at: V(-3, 5, 0) }, to: { at: V(3, 5, 0) }, length: 7 })
     game.advance(8)
     // A catenary 6 m wide and 7 m long hangs 1.55 m.
-    expect(5 - r.at(0.5).y).toBeCloseTo(1.55, 0)
+    expect(Math.abs(5 - r.at(0.5).y - 1.55)).toBeLessThan(0.2)
     expect(r.resting).toBe(true)
     const was = r.at(0.5)
     game.advance(1)
@@ -169,23 +180,22 @@ describe('ropes', () => {
 
   it('goes down with the tower it is tied to', async () => {
     const { game, mechanics, destruction } = await world()
-    game.world.spawn(at(0, 0, 0), Breakable({ plan: towerPlan({ seed: 2 }), id: 'tower' }))
+    game.world.spawn(at(0, 0, 0), Breakable({ plan: towerPlan({ seed: 2, height: 4.5, radius: 1.3 }), id: 'tower' }))
     game.advance(0.1)
     const [s] = destruction.structures
     // Somewhere on its wall, halfway up.
-    let hook = V(0, 0, 0)
-    const i = s.blueprint.homes.findIndex((h) => h.y > 4)
-    hook = s.toWorld(s.blueprint.homes[i])
+    const hook = s.toWorld(s.blueprint.homes[s.blueprint.homes.findIndex((h) => h.y > 2.6)])
     const on = mechanics.holderAt(hook)
     expect(on).toMatchObject({ structure: s })
     const lantern = game.world.spawn(at(hook.x * 1.6, hook.y - 0.8, hook.z * 1.6), box([0.12, 0.2, 0.12]))
     const r = mechanics.rope({ from: { on, at: hook }, to: { on: lantern, at: V(hook.x * 1.6, hook.y - 0.6, hook.z * 1.6) } })
-    game.advance(1)
-    expect(game.world.need(lantern, Transform).position.y).toBeGreaterThan(1.9)
-    game.events.emit('world:impact', { at: V(0, 1, 0), radius: 6, power: 60, element: 'physical' })
-    game.advance(5)
-    expect(game.world.need(lantern, Transform).position.y).toBeLessThan(1.6)
-    expect(r.at(0).y).toBeLessThan(3)
+    const height = () => game.world.need(lantern, Transform).position.y
+    game.advance(0.6)
+    expect(height()).toBeGreaterThan(1.2)
+    game.events.emit('world:impact', { at: V(0, 0.6, 0), radius: 3, power: 60, element: 'physical' })
+    game.advance(2)
+    expect(height()).toBeLessThan(0.9)
+    expect(r.at(0).y).toBeLessThan(hook.y - 1)
   })
 })
 
@@ -230,7 +240,10 @@ describe('carts', () => {
       [-1, 1].map((z) => {
         const p = V(x * 0.62, 0.45, z * 0.6)
         const turn = new Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2)
-        const wheel = game.world.spawn(Transform({ position: p.clone(), quaternion: turn }), Body({ shape: { kind: 'cylinder', halfHeight: 0.05, radius: 0.45 }, density: 500, friction: 1 }))
+        const wheel = game.world.spawn(
+          Transform({ position: p.clone(), quaternion: turn }),
+          Body({ shape: { kind: 'cylinder', halfHeight: 0.05, radius: 0.45 }, density: 500, friction: 1 }),
+        )
         return { wheel, at: p }
       }),
     )
@@ -254,12 +267,23 @@ describe('carts', () => {
 /** A person in a T-pose, 1.7 m tall, by bone name. */
 function person(at0: Vector3, turn = new Quaternion()) {
   const bones: Record<string, [number, number, number]> = {
-    hips: [0, 0.93, 0], spine: [0, 1.03, 0], neck: [0, 1.42, 0], head: [0, 1.5, 0],
+    hips: [0, 0.93, 0],
+    spine: [0, 1.03, 0],
+    neck: [0, 1.42, 0],
+    head: [0, 1.5, 0],
   }
-  for (const [s, x] of [['left', -1], ['right', 1]] as const) {
+  for (const [s, x] of [
+    ['left', -1],
+    ['right', 1],
+  ] as const) {
     Object.assign(bones, {
-      [`${s}UpperArm`]: [x * 0.17, 1.37, 0], [`${s}LowerArm`]: [x * 0.44, 1.37, 0], [`${s}Hand`]: [x * 0.68, 1.37, 0],
-      [`${s}UpperLeg`]: [x * 0.09, 0.88, 0], [`${s}LowerLeg`]: [x * 0.09, 0.48, 0], [`${s}Foot`]: [x * 0.09, 0.09, 0], [`${s}Toes`]: [x * 0.09, 0.02, -0.14],
+      [`${s}UpperArm`]: [x * 0.17, 1.37, 0],
+      [`${s}LowerArm`]: [x * 0.44, 1.37, 0],
+      [`${s}Hand`]: [x * 0.68, 1.37, 0],
+      [`${s}UpperLeg`]: [x * 0.09, 0.88, 0],
+      [`${s}LowerLeg`]: [x * 0.09, 0.48, 0],
+      [`${s}Foot`]: [x * 0.09, 0.09, 0],
+      [`${s}Toes`]: [x * 0.09, 0.02, -0.14],
     })
   }
   return (name: string, p: Vector3, q: Quaternion) => {
@@ -356,9 +380,11 @@ describe('water', () => {
     let fastest = 0
     for (let i = 0; i < 360; i++) {
       game.advance(1 / 60)
-      for (const n of stone?.nodes ?? []) if (n.state === 'moving' && n.position.y < -1.5) fastest = Math.max(fastest, n.cluster?.velocity.length() ?? 0)
+      for (const n of stone?.nodes ?? [])
+        if (n.state === 'moving' && n.position.y < -1.5) fastest = Math.max(fastest, n.cluster?.velocity.length() ?? 0)
     }
-    const heights = (s: typeof wood) => (s?.nodes ?? []).filter((n) => n.state === 'moving' || n.state === 'settled').map((n) => n.position.y)
+    const heights = (s: typeof wood) =>
+      (s?.nodes ?? []).filter((n) => n.state === 'moving' || n.state === 'settled').map((n) => n.position.y)
     expect(heights(wood).length).toBeGreaterThan(0)
     for (const y of heights(wood)) expect(Math.abs(y)).toBeLessThan(0.35)
     for (const y of heights(stone)) expect(y).toBeLessThan(-7)

@@ -1,6 +1,6 @@
 import { Rng } from '@gf/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import { boxSolid, clip, INNER, type ConvexSolid, solidPoints } from './fracture.ts'
+import { boxSolid, type ConvexSolid, clip, INNER, solidPoints } from './fracture.ts'
 import { planFrom } from './structure-geometry.ts'
 import type { StructureMaterial, StructurePiece, StructurePlan } from './structure-types.ts'
 
@@ -108,7 +108,8 @@ export function towerPlan(o: TowerOptions = {}): StructurePlan {
   }
   const holes: Hole[] = []
   if (door) holes.push({ a: 0, half: 0.62 / radius, y0: 0, y1: 2.3 })
-  for (let y = 3.4, k = 0; y < height - 2.2; y += 2.1, k++) holes.push({ a: (k * 2.2 + 1.7) % (Math.PI * 2), half: 0.17 / radius, y0: y, y1: y + 1.15 })
+  for (let y = 3.4, k = 0; y < height - 2.2; y += 2.1, k++)
+    holes.push({ a: (k * 2.2 + 1.7) % (Math.PI * 2), half: 0.17 / radius, y0: y, y1: y + 1.15 })
 
   let y = 0
   let course = 0
@@ -136,7 +137,10 @@ export function towerPlan(o: TowerOptions = {}): StructurePlan {
       const extra = 0.34 / radius
       block(w.a - w.half - extra, w.a + w.half + extra, y, y + h, inner, r1 + 0.05)
     }
-    const gaps = [...open.map((w) => [w.a - w.half, w.a + w.half]), ...lintel.map((w) => [w.a - w.half - 0.34 / radius, w.a + w.half + 0.34 / radius])]
+    const gaps = [
+      ...open.map((w) => [w.a - w.half, w.a + w.half]),
+      ...lintel.map((w) => [w.a - w.half - 0.34 / radius, w.a + w.half + 0.34 / radius]),
+    ]
     for (let i = 0; i < count; i++) {
       let parts = [[edges[i], edges[i + 1]]]
       for (const [g0, g1] of gaps)
@@ -174,7 +178,8 @@ export function towerPlan(o: TowerOptions = {}): StructurePlan {
   if (top === 'battlement') {
     const n = 14
     const out = radius + 0.34
-    for (let i = 0; i < n * 2; i++) block((i / n / 2) * Math.PI * 2, ((i + 1) / n / 2) * Math.PI * 2, height, height + 0.34, inner + 0.05, out)
+    for (let i = 0; i < n * 2; i++)
+      block((i / n / 2) * Math.PI * 2, ((i + 1) / n / 2) * Math.PI * 2, height, height + 0.34, inner + 0.05, out)
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2
       const w = Math.PI / n
@@ -186,7 +191,8 @@ export function towerPlan(o: TowerOptions = {}): StructurePlan {
     const eave = radius + 0.4
     const foot = height + 0.24
     const pitch = 1.75
-    for (let i = 0; i < n; i++) block((i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2, height, foot, radius - 0.42, radius - 0.06, false, 'wood')
+    for (let i = 0; i < n; i++)
+      block((i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2, height, foot, radius - 0.42, radius - 0.06, false, 'wood')
     // The rafters rest on that ring and hang over the wall.
     const at = (a: number, r: number, lift = 0): P3 => [Math.sin(a) * r, foot + 0.06 + (radius - 0.24 - r) * pitch + lift, -Math.cos(a) * r]
     const peak = at(0, 0)[1]
@@ -216,7 +222,8 @@ export function towerPlan(o: TowerOptions = {}): StructurePlan {
 
 function disc(r: number, y0: number, y1: number, n: number): number[] {
   const pts: number[] = []
-  for (let i = 0; i < n; i++) for (const y of [y0, y1]) pts.push(Math.cos((i / n) * Math.PI * 2) * r, y, Math.sin((i / n) * Math.PI * 2) * r)
+  for (let i = 0; i < n; i++)
+    for (const y of [y0, y1]) pts.push(Math.cos((i / n) * Math.PI * 2) * r, y, Math.sin((i / n) * Math.PI * 2) * r)
   return pts
 }
 
@@ -369,7 +376,8 @@ export function housePlan(o: HouseOptions = {}): StructurePlan {
   const pairs = bays * 2
   for (let i = 0; i <= pairs; i++) {
     const x = -X + (i / pairs) * length
-    for (const s of [-1, 1]) b.beam('wood', [x, eave + 0.08 - over * pitch * 0.8, s * (Z + over * 0.8)], [x, ridge + 0.08 - 0.07 * pitch, s * 0.07], 0.13, 0.17)
+    for (const s of [-1, 1])
+      b.beam('wood', [x, eave + 0.08 - over * pitch * 0.8, s * (Z + over * 0.8)], [x, ridge + 0.08 - 0.07 * pitch, s * 0.07], 0.13, 0.17)
   }
 
   // Roof cover, laid in overlapping courses.
@@ -443,6 +451,10 @@ export function housePlan(o: HouseOptions = {}): StructurePlan {
 
 function shift(s: ConvexSolid, x: number, y: number, z: number): ConvexSolid {
   return {
-    faces: s.faces.map((f) => ({ ...f, d: f.d + f.nx * x + f.ny * y + f.nz * z, loop: f.loop.map((v, i) => v + (i % 3 === 0 ? x : i % 3 === 1 ? y : z)) })),
+    faces: s.faces.map((f) => ({
+      ...f,
+      d: f.d + f.nx * x + f.ny * y + f.nz * z,
+      loop: f.loop.map((v, i) => v + (i % 3 === 0 ? x : i % 3 === 1 ? y : z)),
+    })),
   }
 }

@@ -173,7 +173,9 @@ export class Cart {
 
   constructor(mechanics: Mechanics, chassis: Entity, o: CartOptions) {
     this.chassis = chassis
-    this.wheels = o.wheels.map(({ wheel, at }) => mechanics.hinge(chassis, wheel, { at, axis: o.axle, drag: o.drag ?? 0.25, strength: o.strength }))
+    this.wheels = o.wheels.map(({ wheel, at }) =>
+      mechanics.hinge(chassis, wheel, { at, axis: o.axle, drag: o.drag ?? 0.25, strength: o.strength }),
+    )
   }
 
   /** Turn the wheels at a steady speed, in radians per second. */

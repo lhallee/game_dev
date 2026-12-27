@@ -35,6 +35,8 @@ export interface ColliderOptions {
   entity?: Entity
   /** Which part of that entity this is, for things made of many colliders. Queries report it as `hit.part`. */
   part?: number
+  /** For one collider that stands for many parts: says which of them is at a point. */
+  pick?: (point: Vector3) => { part: number; surface: string }
 }
 
 /** One of several shapes that make up a body. Queries report its place in the list as `hit.part`. */
@@ -115,6 +117,7 @@ export interface Tag {
   layer: number
   surface: string
   part: number
+  pick?: ColliderOptions['pick']
 }
 
 /** Two colliders pressed together harder than either one's force threshold. */
@@ -364,7 +367,11 @@ export class PhysicsService {
       if (body.parts && p.position) shape.setTranslation(...p.position)
       if (body.parts && p.quaternion) shape.setRotation({ x: p.quaternion[0], y: p.quaternion[1], z: p.quaternion[2], w: p.quaternion[3] })
       if (body.type === 'dynamic') shape.setDensity(p.density ?? body.density)
-      this.create(shape, { layer: body.type === 'dynamic' ? Layer.dynamic : Layer.static, ...body, ...p, entity: e, part: body.parts ? i : -1 }, rigid)
+      this.create(
+        shape,
+        { layer: body.type === 'dynamic' ? Layer.dynamic : Layer.static, ...body, ...p, entity: e, part: body.parts ? i : -1 },
+        rigid,
+      )
     })
     body.rigid = rigid
   }
@@ -429,7 +436,7 @@ export class PhysicsService {
     desc.setFriction(o.friction ?? 0.7).setRestitution(o.restitution ?? 0.05)
     if (layer === Layer.trigger) desc.setSensor(true)
     const c = this.world.createCollider(desc, parent)
-    this.tags.set(c.handle, { entity: o.entity ?? null, layer, surface: o.surface ?? 'stone', part: o.part ?? -1 })
+    this.tags.set(c.handle, { entity: o.entity ?? null, layer, surface: o.surface ?? 'stone', part: o.part ?? -1, pick: o.pick })
     this.stale = true
     return c
   }
@@ -485,15 +492,16 @@ export class PhysicsService {
 
   private hit(c: RAPIER.Collider, distance: number, point: Vector3, normal: { x: number; y: number; z: number }): Hit {
     const tag = this.tags.get(c.handle)
+    const picked = tag?.pick?.(point)
     return {
       point,
       normal: new Vector3(normal.x, normal.y, normal.z),
       distance,
       entity: tag?.entity ?? null,
       layer: tag?.layer ?? Layer.static,
-      surface: tag?.surface ?? 'stone',
+      surface: picked?.surface ?? tag?.surface ?? 'stone',
       collider: c,
-      part: tag?.part ?? -1,
+      part: picked?.part ?? tag?.part ?? -1,
     }
   }
 
@@ -554,14 +562,6 @@ export function describe(s: Shape): RAPIER.ColliderDesc {
 }
 
 /** The volume of a shape in cubic meters, close enough for mass and debris budgets. */
-export function shapeVolume(s: Shape): number {
-  if (s.kind === 'box') return 8 * s.half[0] * s.half[1] * s.half[2]
-  if (s.kind === 'sphere') return (4 / 3) * Math.PI * s.radius ** 3
-  if (s.kind === 'capsule') return Math.PI * s.radius ** 2 * (2 * s.halfHeight + (4 / 3) * s.radius)
-  if (s.kind === 'cylinder') return Math.PI * s.radius ** 2 * 2 * s.halfHeight
-  return 1
-}
-
 /** Loaded once for every game on the page. Overlapping loads would each create a separate solver, and mixing those corrupts memory. */
 let loading: Promise<void> | undefined
 const loadRapier = () => (loading ??= RAPIER.init())

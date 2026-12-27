@@ -63,7 +63,11 @@ export interface Movable {
   source: Entity | null
   thrown: number
   readonly seat: { ring: number; radius: number; tilt: number; speed: number; since: number }
-  readonly body: { setGravityScale(k: number, wake: boolean): void; setBodyType(t: number, wake: boolean): void; enableCcd(on: boolean): void }
+  readonly body: {
+    setGravityScale(k: number, wake: boolean): void
+    setBodyType(t: number, wake: boolean): void
+    enableCcd(on: boolean): void
+  }
   setVelocity(v: Vector3): void
   setSpin(v: Vector3): void
 }
@@ -286,10 +290,18 @@ export class Field {
       case 'attract':
         return this.circle(m, dt)
       case 'levitate': {
-        const lift = this.at.y + this.radius * (0.1 + 0.5 * m.seat.radius * (1 / Math.max(0.1, this.orbit))) + Math.sin(this.age * 1.3 + m.seat.tilt * 40) * 0.25
+        const lift =
+          this.at.y +
+          this.radius * (0.1 + 0.5 * m.seat.radius * (1 / Math.max(0.1, this.orbit))) +
+          Math.sin(this.age * 1.3 + m.seat.tilt * 40) * 0.25
         want.set(m.velocity.x * 0.6, Math.max(-3, Math.min(4, (lift - m.center.y) * 1.6)), m.velocity.z * 0.6)
         this.steer(m, dt, this.strength)
-        return m.setSpin(out.copy(m.spin).multiplyScalar(1 - dt * 0.8).addScaledVector(side.set(m.seat.tilt, m.seat.speed - 1, -m.seat.tilt), dt * 2))
+        return m.setSpin(
+          out
+            .copy(m.spin)
+            .multiplyScalar(1 - dt * 0.8)
+            .addScaledVector(side.set(m.seat.tilt, m.seat.speed - 1, -m.seat.tilt), dt * 2),
+        )
       }
       case 'repel': {
         rel.subVectors(m.center, this.at)
@@ -331,8 +343,13 @@ export class Field {
     }
     this.steer(m, dt, this.strength * Math.min(1.4, (400 / m.mass) ** 0.25))
     // Tumble slowly while circling.
-    side.set(hash01(m.seat.ring, Math.floor(R * 997), 1), hash01(ring, Math.floor(R * 997), 2), hash01(ring, Math.floor(R * 997), 3)).subScalar(0.5)
-    out.copy(n).multiplyScalar((around / Math.max(0.5, R)) * 0.7).addScaledVector(side, 2.4 * speed)
+    side
+      .set(hash01(m.seat.ring, Math.floor(R * 997), 1), hash01(ring, Math.floor(R * 997), 2), hash01(ring, Math.floor(R * 997), 3))
+      .subScalar(0.5)
+    out
+      .copy(n)
+      .multiplyScalar((around / Math.max(0.5, R)) * 0.7)
+      .addScaledVector(side, 2.4 * speed)
     m.setSpin(side.copy(m.spin).lerp(out, Math.min(1, dt * 2.5)))
   }
 

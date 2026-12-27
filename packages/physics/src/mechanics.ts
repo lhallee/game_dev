@@ -2,7 +2,20 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { clamp, type Entity, type Game, type GameModule, hash01, type Impact, Order, Transform } from '@gf/core'
 import { Quaternion, type Vector2, Vector3 } from 'three'
 import type { DestructionService } from './destruction.ts'
-import { Ball, type BallOptions, Grip, Hinge, type HingeOptions, type Holder, Joint, type JointHost, type JointOptions, Slider, type SliderOptions, type SpringOptions } from './joints.ts'
+import {
+  Ball,
+  type BallOptions,
+  Grip,
+  Hinge,
+  type HingeOptions,
+  type Holder,
+  Joint,
+  type JointHost,
+  type JointOptions,
+  Slider,
+  type SliderOptions,
+  type SpringOptions,
+} from './joints.ts'
 import { Cart, type CartOptions, Door, type DoorOptions } from './mechanisms.ts'
 import { Ragdoll, type RagdollOptions } from './ragdoll.ts'
 import { Rope, type RopeOptions } from './ropes.ts'
@@ -136,12 +149,23 @@ export class Mechanics implements JointHost {
   spring(a: Holder, b: Entity, o: SpringOptions): Joint {
     const ga = this.grip(a, o.at)
     const gb = this.grip(b, o.to)
-    return this.keep(new Joint(this, 'spring', ga, gb, RAPIER.JointData.spring(o.length ?? o.at.distanceTo(o.to), o.stiffness ?? 800, o.damping ?? 20, ga.local, gb.local), o))
+    return this.keep(
+      new Joint(
+        this,
+        'spring',
+        ga,
+        gb,
+        RAPIER.JointData.spring(o.length ?? o.at.distanceTo(o.to), o.stiffness ?? 800, o.damping ?? 20, ga.local, gb.local),
+        o,
+      ),
+    )
   }
   /** Hang something by a point on it, so that it swings in the wind: a lantern, a sign, a cage. */
   hang(entity: Entity, o: HangOptions): Joint {
     const from = o.on ?? null
-    const j = o.axis ? this.hinge(from, entity, { ...o, axis: o.axis, limits: undefined, drag: o.drag ?? 0.7 }) : this.ball(from, entity, { drag: 0.7, ...o })
+    const j = o.axis
+      ? this.hinge(from, entity, { ...o, axis: o.axis, limits: undefined, drag: o.drag ?? 0.7 })
+      : this.ball(from, entity, { drag: 0.7, ...o })
     this.sails.set(j, { entity, area: o.sail ?? 0.1 })
     return j
   }
@@ -177,7 +201,18 @@ export class Mechanics implements JointHost {
 
   /** Make an entity with a `Body` into a door. */
   door(entity: Entity, o: DoorOptions): Door {
-    const d = new Door(this, entity, this.hinge(o.on ?? null, entity, { at: o.at, axis: o.axis ?? UP, limits: o.swing ?? [-1.9, 1.9], strength: o.strength ?? 45_000, drag: 1.4 }), o)
+    const d = new Door(
+      this,
+      entity,
+      this.hinge(o.on ?? null, entity, {
+        at: o.at,
+        axis: o.axis ?? UP,
+        limits: o.swing ?? [-1.9, 1.9],
+        strength: o.strength ?? 45_000,
+        drag: 1.4,
+      }),
+      o,
+    )
     this.doors.add(d)
     return d
   }

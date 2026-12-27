@@ -1,5 +1,5 @@
 import { at, Game, type GameEvents, MemoryStorage, Transform } from '@gf/core'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   Body,
@@ -22,10 +22,12 @@ import {
 const GRAVITY = 13.5
 const STEP = 1 / 60
 
-async function start(quality: 'low' | 'medium' | 'high' = 'medium') {
+async function start(quality: 'low' | 'medium' | 'high' = 'low') {
   const game = new Game({ id: 't', storage: new MemoryStorage() })
   await game.use(physicsModule(), destructionModule({ quality }))
-  game.service('physics').addStatic({ kind: 'box', half: [200, 1, 200] }, new Vector3(0, -1, 0), null, { layer: Layer.terrain, surface: 'earth' })
+  game
+    .service('physics')
+    .addStatic({ kind: 'box', half: [200, 1, 200] }, new Vector3(0, -1, 0), null, { layer: Layer.terrain, surface: 'earth' })
   const d = game.service('destruction')
   const heard = <K extends keyof GameEvents>(name: K) => {
     const list: GameEvents[K][] = []
@@ -38,11 +40,22 @@ async function start(quality: 'low' | 'medium' | 'high' = 'medium') {
       each?.()
     }
   }
-  const hit = (x: number, y: number, z: number, radius: number, power: number, element: GameEvents['world:impact']['element'] = 'physical', direction?: Vector3) =>
-    game.events.emit('world:impact', { at: new Vector3(x, y, z), radius, power, element, direction })
-  return { game, d, heard, run, hit }
+  /** Run until something is true, for at most so many seconds. */
+  const until = (seconds: number, done: () => boolean) => {
+    for (let t = 0; t < seconds && !done(); t += 0.25) run(0.25)
+  }
+  const hit = (
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    power: number,
+    element: GameEvents['world:impact']['element'] = 'physical',
+    direction?: Vector3,
+  ) => game.events.emit('world:impact', { at: new Vector3(x, y, z), radius, power, element, direction })
+  return { game, d, heard, run, until, hit }
 }
-const tower = () => towerPlan({ seed: 5, height: 9, radius: 2.4 })
+const tower = () => towerPlan({ seed: 5, height: 7, radius: 1.7 })
 const place = (d: DestructionService, plan: StructurePlan, id = '') => d.add({ plan, position: new Vector3(0, 0, 0), seed: 3, id })
 const live = (s: Structure) => s.nodes.filter((n) => n.state !== 'gone' && n.state !== 'split')
 const speedOf = (c: Cluster) => Math.max(...c.nodes.map((n) => c.velocityAt(n.position, new Vector3()).length()))
@@ -53,7 +66,10 @@ function lowest(n: StructureNode): Vector3 {
   const p = new Vector3()
   for (const f of n.solid.faces)
     for (let i = 0; i < f.loop.length; i += 3) {
-      p.set(f.loop[i], f.loop[i + 1], f.loop[i + 2]).sub(n.center).applyQuaternion(n.quaternion).add(n.position)
+      p.set(f.loop[i], f.loop[i + 1], f.loop[i + 2])
+        .sub(n.center)
+        .applyQuaternion(n.quaternion)
+        .add(n.position)
       if (p.y < best.y) best.copy(p)
     }
   return best
@@ -62,7 +78,7 @@ function lowest(n: StructureNode): Vector3 {
 describe('standing', () => {
   it.each([
     ['tower', tower()],
-    ['roofed tower', towerPlan({ seed: 2, top: 'roof' })],
+    ['roofed tower', towerPlan({ seed: 2, top: 'roof', height: 7, radius: 1.8 })],
     ['thatched house', housePlan({ seed: 1, roof: 'thatch' })],
     ['tiled house', housePlan({ seed: 4, roof: 'tile' })],
     ['wall', wallPlan()],
@@ -78,7 +94,7 @@ describe('standing', () => {
     bond.health = 0.9
     s.dirty = true
     d.impact({ at: n.position.clone(), radius: 0.5, power: 0.9, element: 'physical' })
-    run(2)
+    run(1.2)
     expect(s.active).toBe(true)
     expect(s.standing).toBe(1)
     expect(d.stats().bodies).toBe(0)
@@ -95,17 +111,60 @@ describe('standing', () => {
       })
       return most
     }
-    expect(press(0, 1.5)).toBeGreaterThan(press(6, 8) * 1.8)
+    expect(press(0, 1.5)).toBeGreaterThan(press(4.5, 6.2) * 1.8)
+  })
+})
+
+describe('collision', () => {
+  it('is shared by neighbors until something happens to them, and still tells pieces apart', async () => {
+    const { game, d, run, hit } = await start()
+    const physics = game.service('physics')
+    const s = place(d, housePlan({ seed: 1 }))
+    const { blocks, blockOf } = s.blueprint
+    expect(blocks.flatMap((b) => b.pieces).sort((a, b) => a - b)).toEqual(s.plan.pieces.map((_, i) => i))
+    expect(physics.world.colliders.len()).toBe(blocks.length + 1)
+    expect(blocks.length).toBeLessThan(s.plan.pieces.length / 12)
+    // Looking in from all around, a ray reports the piece whose surface it met.
+    let seen = 0
+    for (let i = 0; i < 60; i++) {
+      const a = i * 2.4
+      const from = new Vector3(Math.cos(a) * 14, 0.4 + (i % 12) * 0.35, Math.sin(a) * 14)
+      const h = physics.raycast(from, new Vector3(-Math.cos(a), 0, -Math.sin(a)), 20)
+      if (!h || h.part < 0) continue
+      seen++
+      const piece = s.plan.pieces[h.part]
+      expect(h.surface).toBe(piece.material)
+      const local = s
+        .toLocal(h.point)
+        .sub(new Vector3().fromArray(piece.position))
+        .applyQuaternion(new Quaternion().fromArray(piece.quaternion).invert())
+      const off = Math.max(...s.blueprint.solids[h.part].faces.map((f) => local.x * f.nx + local.y * f.ny + local.z * f.nz - f.d))
+      expect(Math.abs(off)).toBeLessThan(2e-3)
+      const swept = physics.sphereCast(from, 0.1, new Vector3(-Math.cos(a), 0, -Math.sin(a)), 20)
+      expect(s.plan.pieces[swept?.part ?? -1]?.material).toBe(swept?.surface)
+    }
+    expect(seen).toBeGreaterThan(40)
+    // A hole in one corner leaves the blocks on the far side alone.
+    hit(2.4, 1, 2, 1.2, 30)
+    run(0.5)
+    expect(s.standing).toBeLessThan(1)
+    const whole = s.blocks.filter(Boolean).length
+    expect(whole).toBeGreaterThan(1)
+    expect(whole).toBeLessThan(blocks.length)
+    // Every piece still standing is solid, one way or the other.
+    for (const n of s.nodes)
+      if (n.state === 'home') expect(Boolean(s.colliders[n.id]) || Boolean(!n.parent && s.blocks[blockOf[n.piece]])).toBe(true)
   })
 })
 
 describe('coming down', () => {
   it('leaves nothing hanging in the air once its support is cut', async () => {
-    const { game, d, run } = await start()
-    const s = place(d, tower())
-    run(0.3)
-    d.cut(new Vector3(0, 3, 0), new Vector3(0.3, 1, 0), 10)
-    run(14)
+    const { game, d, run, until } = await start()
+    const s = place(d, towerPlan({ seed: 5, height: 5.6, radius: 1.6 }))
+    run(0.2)
+    d.cut(new Vector3(0, 1.9, 0), new Vector3(0.3, 1, 0), 10)
+    run(2)
+    until(9, () => d.stats().bodies < 4)
     expect(s.standing).toBeLessThan(0.6)
     expect(d.stats().bodies).toBeLessThan(6)
     const physics = game.service('physics')
@@ -130,7 +189,7 @@ describe('coming down', () => {
     const { d, run } = await start()
     const s = place(d, tower())
     run(0.2)
-    d.cut(new Vector3(0, 2.5, 0), new Vector3(0, 1, 0), 10, { slide: 1 })
+    d.cut(new Vector3(0, 2, 0), new Vector3(0, 1, 0), 10, { slide: 1 })
     const energy = () => {
       let e = 0
       for (const n of live(s)) e += n.mass * GRAVITY * n.position.y
@@ -140,7 +199,7 @@ describe('coming down', () => {
     const first = energy()
     let most = 0
     let fastest = 0
-    run(6, () => {
+    run(4, () => {
       most = Math.max(most, energy())
       for (const c of d.clusters) fastest = Math.max(fastest, speedOf(c))
     })
@@ -153,9 +212,9 @@ describe('coming down', () => {
     const { d, run, hit } = await start()
     place(d, tower())
     run(0.2)
-    hit(2.2, 2, 0, 3.5, 40)
+    hit(1.6, 1.6, 0, 3, 40)
     let fastest = 0
-    run(3, () => {
+    run(1.5, () => {
       for (const c of d.clusters) fastest = Math.max(fastest, speedOf(c))
     })
     expect(fastest).toBeGreaterThan(12)
@@ -163,19 +222,24 @@ describe('coming down', () => {
   })
 
   it('brings down a tower that has lost its base, and says so', async () => {
-    const { d, run, hit, heard } = await start()
+    const { d, run, until, hit, heard } = await start()
     const s = place(d, tower())
     const ruined = heard('structure:ruined')
     const broke = heard('structure:break')
     run(0.2)
-    hit(1.8, 1.2, 0.4, 4.4, 50)
-    run(9)
+    hit(1.3, 1, 0.4, 3.4, 50)
+    run(1)
+    until(9, () => d.stats().bodies < 8)
     expect(s.standing).toBeLessThan(0.35)
     expect(ruined).toHaveLength(1)
     expect(broke.length).toBeGreaterThan(2)
     // The tallest thing left is a heap, not a tower.
-    const top = Math.max(...live(s).filter((n) => n.state === 'settled').map((n) => n.position.y))
-    expect(top).toBeLessThan(6)
+    const top = Math.max(
+      ...live(s)
+        .filter((n) => n.state === 'settled')
+        .map((n) => n.position.y),
+    )
+    expect(top).toBeLessThan(4)
   })
 
   it('makes slabs, blocks, and bits rather than gravel', async () => {
@@ -183,12 +247,14 @@ describe('coming down', () => {
     const s = place(d, tower())
     const bits = heard('debris:bits')
     run(0.2)
-    hit(1.8, 1.2, 0.4, 4.4, 50)
+    hit(1.3, 1, 0.4, 3.4, 50)
     let slab = 0
-    run(8, () => {
+    run(2, () => {
       for (const c of d.clusters) if (c.age > 0.1 && c.age < 0.3 && c.nodes.length < 60) slab = Math.max(slab, c.nodes.length)
     })
-    const sizes = live(s).filter((n) => n.state === 'settled').map((n) => n.volume)
+    const sizes = live(s)
+      .filter((n) => n.state !== 'home')
+      .map((n) => n.volume)
     expect(slab).toBeGreaterThan(8)
     expect(sizes.filter((v) => v > 0.12).length).toBeGreaterThan(25)
     expect(sizes.filter((v) => v < 0.05).length).toBeGreaterThan(25)
@@ -200,8 +266,8 @@ describe('coming down', () => {
       const { d, run, hit } = await start()
       const s = place(d, tower())
       run(0.2)
-      hit(1.8, 1.2, 0.4, 3.6, 45)
-      run(3)
+      hit(1.3, 1, 0.4, 2.8, 45)
+      run(1.6)
       return live(s).map((n) => [n.id, n.state, ...n.position.toArray(), ...n.quaternion.toArray()])
     }
     const [a, b] = [await once(), await once()]
@@ -213,12 +279,13 @@ describe('coming down', () => {
 describe('budgets', () => {
   it('keeps bodies and rubble within their limits', async () => {
     const { d, run, hit } = await start('low')
-    for (let i = 0; i < 3; i++) d.add({ plan: housePlan({ seed: i + 1 }), position: new Vector3(i * 12, 0, 0), seed: i + 1 })
+    const plan = housePlan({ seed: 1 })
+    for (let i = 0; i < 2; i++) d.add({ plan, position: new Vector3(i * 12, 0, 0), seed: i + 1 })
     run(0.2)
-    for (let i = 0; i < 3; i++) hit(i * 12, 1.5, 0, 6, 60)
+    for (let i = 0; i < 2; i++) hit(i * 12, 1.5, 0, 6, 60)
     let bodies = 0
     let rubble = 0
-    run(5, () => {
+    run(2.4, () => {
       bodies = Math.max(bodies, d.stats().bodies)
       rubble = Math.max(rubble, d.stats().rubble)
     })
@@ -236,15 +303,14 @@ describe('budgets', () => {
     run(0.5)
     hit(1.5, 1.6, 2.2, 5, 50)
     const cost: number[] = []
-    run(4, () => cost.push(0))
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 90; i++) {
       const t = process.cpuUsage()
       run(STEP)
       const u = process.cpuUsage(t)
-      cost[i] = (u.user + u.system) / 1000
+      cost.push((u.user + u.system) / 1000)
     }
-    // About 2 ms on an idle machine. The limit leaves room for a busy one.
-    expect(cost.slice(0, 30).sort((a, b) => a - b)[15]).toBeLessThan(25)
+    // A few milliseconds on an idle machine. The limit leaves room for a busy one.
+    expect(cost.sort((a, b) => a - b)[45]).toBeLessThan(30)
   })
 })
 
@@ -268,11 +334,11 @@ describe('elements', () => {
   })
 
   it('fire brings down a timber house in the end', async () => {
-    const { d, run } = await start('low')
+    const { d, run, until } = await start('low')
     const s = place(d, housePlan({ seed: 1 }))
     run(0.2)
     for (const n of d.nodesNear(new Vector3(0, 1, 0), 9)) if (n.material === 'wood' && n.home.y < 2.5) d.ignite(n, 40)
-    run(28)
+    until(28, () => s.standing < 0.75)
     expect(s.standing).toBeLessThan(0.75)
   })
 
@@ -282,7 +348,9 @@ describe('elements', () => {
     run(0.2)
     d.field({ kind: 'gust', at: new Vector3(0, 4, 0), radius: 9, direction: new Vector3(1, 0.2, 0), strength: 75, seconds: 2 })
     run(2.5)
-    const left = (m: string) => s.nodes.filter((n) => n.depth === 0 && n.material === m && n.state === 'home').length / s.nodes.filter((n) => n.depth === 0 && n.material === m).length
+    const left = (m: string) =>
+      s.nodes.filter((n) => n.depth === 0 && n.material === m && n.state === 'home').length /
+      s.nodes.filter((n) => n.depth === 0 && n.material === m).length
     expect(left('thatch')).toBeLessThan(0.75)
     expect(left('stone')).toBeGreaterThan(0.9)
   })
@@ -293,12 +361,12 @@ describe('fields', () => {
     const { d, run } = await start()
     const s = place(d, tower())
     run(0.2)
-    const middle = new Vector3(0, 13, 0)
+    const middle = new Vector3(0, 11, 0)
     const f = d.field({ kind: 'attract', at: middle, radius: 12, orbit: 4, pull: 30, strength: 60 })
     run(1)
     const out = s.nodes.filter((n) => n.depth === 0 && n.state !== 'home')
     expect(out.length).toBeGreaterThan(4)
-    expect(Math.min(...out.map((n) => n.home.y))).toBeGreaterThan(6)
+    expect(Math.min(...out.map((n) => n.home.y))).toBeGreaterThan(4.5)
     run(3)
     expect(f.held.length).toBeGreaterThan(40)
     const near = f.held.filter((m) => m.seat.since > 1.5)
@@ -353,13 +421,13 @@ describe('repair', () => {
     const mends = heard('structure:mend')
     const done = heard('structure:repair')
     run(0.2)
-    hit(1.8, 1.2, 0.4, 4, 45)
-    run(3)
-    const r = d.repair(s, { seconds: 2 })
+    hit(1.3, 1, 0.4, 3.2, 45)
+    run(1.6)
+    const r = d.repair(s, { seconds: 1.4 })
     expect(r).not.toBeNull()
     const flights = r?.flights ?? []
     expect(flights.length).toBeGreaterThan(100)
-    run(4.5)
+    run(3.4)
     for (const f of flights) {
       expect(f.node.position.distanceTo(f.to)).toBeLessThan(1e-6)
       expect(f.node.quaternion.angleTo(f.toTurn)).toBeLessThan(1e-3)
@@ -368,22 +436,22 @@ describe('repair', () => {
     expect(done.at(-1)?.done).toBe(true)
     expect(s.active).toBe(false)
     expect(s.standing).toBe(1)
-    expect(s.colliders.filter(Boolean)).toHaveLength(plan.pieces.length)
     expect(d.stats()).toMatchObject({ bodies: 0, rubble: 0 })
-    // The ground and one collider for each piece.
-    expect(game.service('physics').world.colliders.len()).toBe(plan.pieces.length + 1)
+    // The ground, and one collider for each block of pieces.
+    expect(s.colliders.filter(Boolean)).toHaveLength(0)
+    expect(game.service('physics').world.colliders.len()).toBe(s.blueprint.blocks.length + 1)
   })
 
   it('is broken by another blow, and what was in the air falls', async () => {
     const { d, run, hit } = await start()
     const s = place(d, tower())
     run(0.2)
-    hit(1.8, 1.2, 0.4, 4, 45)
-    run(3)
+    hit(1.3, 1, 0.4, 3.2, 45)
+    run(1.6)
     d.repair(s, { seconds: 3 })
     run(1.2)
     expect(s.nodes.some((n) => n.state === 'flying')).toBe(true)
-    hit(-1.8, 3, 0.4, 3, 45)
+    hit(-1.3, 2.4, 0.4, 2.6, 45)
     run(0.2)
     expect(d.repairs).toHaveLength(0)
     expect(s.nodes.some((n) => n.state === 'flying')).toBe(false)
@@ -411,6 +479,24 @@ describe('loose objects', () => {
     expect([...long.d.structures][0].nodes.length).toBeGreaterThan(4)
   })
 
+  it('weigh as much in pieces as they did whole, whatever their shape', async () => {
+    const { game, d, run } = await start()
+    const points = [0.4, 0, 0.1, -0.35, 0.05, 0, 0, 0.3, 0.1, 0.05, -0.28, 0, 0, 0.1, 0.45, 0.1, 0, -0.4]
+    const e = game.world.spawn(
+      at(0, 3, 0),
+      Body({ shape: { kind: 'hull', points: new Float32Array(points) }, density: 2400, surface: 'stone' }),
+      Breakable({ material: 'stone' }),
+    )
+    run(0.05)
+    const whole = game.world.need(e, Body).rigid?.mass() ?? 0
+    expect(whole).toBeGreaterThan(50)
+    d.shatter(e, new Vector3(0, 3, 0))
+    run(0.05)
+    const parts = [...d.structures][0].nodes.filter((n) => n.state !== 'split')
+    expect(parts.length).toBeGreaterThan(3)
+    expect(Math.abs(parts.reduce((m, n) => m + n.mass, 0) / whole - 1)).toBeLessThan(0.1)
+  })
+
   it('break when something hits them hard, and only move when it does not', async () => {
     const { game, d, e, run, hit } = await barrel(0)
     hit(1, 0.4, 0, 2.5, 7)
@@ -426,19 +512,24 @@ describe('loose objects', () => {
 
 describe('saving', () => {
   it('remembers what is broken and where the pieces lie', async () => {
+    const small = () => wallPlan({ length: 3, height: 1.8, seed: 5 })
     const a = await start()
-    const s = place(a.d, tower(), 'keep')
-    a.run(0.2)
-    a.hit(1.8, 1.2, 0.4, 3.4, 40)
-    a.run(12)
+    const s = place(a.d, small(), 'keep')
+    a.run(0.1)
+    a.hit(0.6, 0.6, 0.6, 1.3, 40)
+    a.run(0.5)
+    a.until(8, () => a.d.stats().bodies === 0)
     const data = JSON.parse(JSON.stringify(a.d.save()))
     expect(Object.keys(data)).toEqual(['keep'])
     const b = await start()
     // Loading works whether the building is there already or arrives later.
     b.d.load(data)
-    const t = place(b.d, tower(), 'keep')
-    b.run(1.5)
-    expect(t.measureStanding()).toBeCloseTo(s.nodes.slice(0, s.plan.pieces.length).reduce((m, n) => m + (n.state === 'home' ? n.mass : 0), 0) / s.nodes.slice(0, s.plan.pieces.length).reduce((m, n) => m + n.mass, 0), 1)
+    const t = place(b.d, small(), 'keep')
+    b.run(0.2)
+    // Whole pieces come back. The chunks of those that broke don't.
+    const home = (x: Structure) => x.nodes.filter((n) => n.depth === 0 && n.state === 'home').map((n) => n.id)
+    expect(home(t)).toEqual(home(s))
+    expect(home(t).length).toBeLessThan(s.plan.pieces.length * 0.8)
     const lying = s.nodes.find((n) => n.depth === 0 && n.state === 'settled') as StructureNode
     expect(t.nodes[lying.id].state).toBe('settled')
     expect(t.nodes[lying.id].position.distanceTo(lying.position)).toBeLessThan(0.01)

@@ -1,4 +1,4 @@
-import { patternOf, type FracturePattern } from './fracture.ts'
+import { type FracturePattern, patternOf } from './fracture.ts'
 import type { StructureMaterial } from './structure-types.ts'
 
 /** How a building material behaves when something hits it. */
@@ -33,7 +33,20 @@ const m = (
   [shatter, pieces]: [number, number],
   [friction, restitution]: [number, number],
   [burns, freezes, soaks]: [number, number, number],
-) => ({ density, joint, tension: tension * 1e6, shear: shear * 1e6, compression: compression * 1e6, shatter, pieces, friction, restitution, burns, freezes, soaks })
+) => ({
+  density,
+  joint,
+  tension: tension * 1e6,
+  shear: shear * 1e6,
+  compression: compression * 1e6,
+  shatter,
+  pieces,
+  friction,
+  restitution,
+  burns,
+  freezes,
+  soaks,
+})
 
 /**
  * Tuned for spectacle at the game's scale rather than copied from an

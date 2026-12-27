@@ -33,6 +33,9 @@ export type Breeze = (at: Vector3, out: Vector3) => Vector3
 const SUBSTEPS = 6
 const a = new Vector3()
 const b = new Vector3()
+const c = new Vector3()
+const away = new Vector3()
+const axis = new Vector3()
 const air = new Vector3()
 const DOWN = new Vector3(0, -1, 0)
 
@@ -67,6 +70,8 @@ export class Rope {
   private look = 0
   private still = 0
   private leash: RAPIER.ImpulseJoint | null = null
+  /** The length that the leash was made for. */
+  private tied = 0
 
   constructor(host: JointHost, o: RopeOptions, line?: { points: Float64Array; last: Float64Array; to: Grip | null; from: Grip | null }) {
     this.host = host
@@ -88,7 +93,7 @@ export class Rope {
       this.points = new Float64Array(n * 3)
       // Start out hanging, so that it doesn't drop into place.
       const end = o.to?.at ?? a.copy(o.from.at).addScaledVector(DOWN, this.length)
-      const sag = o.to ? Math.sqrt(Math.max(0, this.length ** 2 - apart ** 2) * 0.375) : 0
+      const sag = o.to ? Math.sqrt(Math.max(0, this.length ** 2 - apart ** 2) * 0.1875) : 0
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1)
         this.points[i * 3] = lerp(o.from.at.x, end.x, t)
@@ -161,7 +166,6 @@ export class Rope {
     this.leash.setContactsEnabled(true)
     this.tied = this.length
   }
-  private tied = 0
   private untie() {
     if (this.leash?.isValid()) this.host.physics.world.removeImpulseJoint(this.leash, true)
     this.leash = null
@@ -213,7 +217,11 @@ export class Rope {
     const [l0, l1] = split(this.last)
     const [w0, w1] = split(this.was)
     this.untie()
-    const rest = new Rope(this.host, { from: { at: a }, kind: this.kind, radius: this.radius, strength: this.strength, length: this.length * (1 - share) }, { points: p1, last: l1, from: null, to: this.to })
+    const rest = new Rope(
+      this.host,
+      { from: { at: a }, kind: this.kind, radius: this.radius, strength: this.strength, length: this.length * (1 - share) },
+      { points: p1, last: l1, from: null, to: this.to },
+    )
     rest.was = w1
     this.to = null
     this.length *= share
@@ -229,7 +237,7 @@ export class Rope {
 
   /** @internal */
   step(dt: number, gravity: number, breeze: Breeze | null) {
-    const { points: p, last, from, to, host } = this
+    const { points: p, last, from, to } = this
     // Pegs and bodies wake it when they move.
     const n = this.count
     if (this.resting) {
@@ -286,12 +294,69 @@ export class Rope {
       // There and back, so that neither end is favored.
       for (let i = 0; i < n - 1; i++) this.pull(i, rest, i === 0 && from !== null, i === n - 2 && to !== null)
       for (let i = n - 2; i >= 0; i--) this.pull(i, rest, i === 0 && from !== null, i === n - 2 && to !== null)
+      if (from && to) this.straighten(rest)
+      else if (from) this.reach(0, rest)
+      else if (to) this.reach(n - 1, rest)
       this.rest(heavy)
     }
     for (let i = 0; i < p.length; i++) fastest = Math.max(fastest, Math.abs(p[i] - was[i]))
     this.still = fastest < 0.0012 && !(breeze && air.lengthSq() > 0.3) ? this.still + 1 : 0
     if (this.still > 40) this.resting = true
-    void host
+  }
+
+  /**
+   * Keep every point as near to both ends as the rope between allows. Neighbors
+   * alone pass a hard pull along too slowly, and a taut chain would bow and stretch.
+   */
+  private straighten(rest: number) {
+    const { points: p, count: n } = this
+    a.fromArray(p, 0)
+    b.fromArray(p, (n - 1) * 3)
+    const d = a.distanceTo(b)
+    const length = Math.max(rest * (n - 1), d)
+    // With this much slack, the neighbors do better by themselves.
+    if (d < length * 0.8) return
+    for (let i = 1; i < n - 1; i++) {
+      const s = (length * i) / (n - 1)
+      const t = length - s
+      c.fromArray(p, i * 3)
+      const [r, q] = [c.distanceTo(a), c.distanceTo(b)]
+      if (r <= s && q <= t) continue
+      if (r > s)
+        away
+          .copy(c)
+          .sub(a)
+          .multiplyScalar(s / r)
+          .add(a)
+      else
+        away
+          .copy(c)
+          .sub(b)
+          .multiplyScalar(t / q)
+          .add(b)
+      if (r > s ? away.distanceTo(b) > t : away.distanceTo(a) > s) {
+        // Too far from both: the nearest place that suits both is on the rim they share.
+        axis.copy(b).sub(a).divideScalar(d)
+        const along = (s * s - t * t + d * d) / (2 * d)
+        c.sub(a).addScaledVector(axis, -c.dot(axis))
+        c.setLength(Math.sqrt(Math.max(0, s * s - along * along)))
+        away.copy(a).addScaledVector(axis, along).add(c)
+      }
+      away.toArray(p, i * 3)
+    }
+  }
+  /** The same with one end free. */
+  private reach(end: number, rest: number) {
+    const { points: p, count: n } = this
+    a.fromArray(p, end * 3)
+    for (let i = 0; i < n; i++) {
+      const most = Math.abs(i - end) * rest
+      b.fromArray(p, i * 3).sub(a)
+      if (b.lengthSq() > most * most)
+        b.setLength(most)
+          .add(a)
+          .toArray(p, i * 3)
+    }
   }
 
   /** Bring two neighbors within reach of each other. Rope pulls and never pushes. */

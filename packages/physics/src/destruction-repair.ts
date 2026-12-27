@@ -59,7 +59,8 @@ export class Repair {
       const gone = n.state === 'gone'
       owner.carry(n)
       const h = (k: number) => hash01(n.id, k, 61, s.seed)
-      const rank = order === 'bottom' ? Math.max(0, n.home.y) / top : order === 'nearest' ? n.position.distanceTo(s.position) / farthest : h(0)
+      const rank =
+        order === 'bottom' ? Math.max(0, n.home.y) / top : order === 'nearest' ? n.position.distanceTo(s.position) / farthest : h(0)
       const from = n.position.clone()
       if (gone) from.y -= n.radius
       const to = s.toWorld(n.home)
