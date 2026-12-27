@@ -57,7 +57,9 @@ export interface ScatterPart {
   geometry: THREE.BufferGeometry
   /**
    * May carry a `PlaceVertex` in `userData.place` to add wind or billboarding,
-   * and for cutouts, just their opacity as a node in `userData.alpha`.
+   * and for cutouts, a function in `userData.alpha` that returns just their
+   * opacity as a node. Never put a node there directly: three copies
+   * `userData` through JSON whenever it clones a material, textures and all.
    */
   material: THREE.Material
   /** Copied to each mesh's `userData`, for materials that read per-object values. */
@@ -644,7 +646,7 @@ export class Scatter {
     if (use === 'depth') {
       material = new THREE.MeshBasicNodeMaterial({ side: source.side, alphaTest: source.alphaTest, colorWrite: false, fog: false })
       material.name = `${source.name} depth`
-      material.colorNode = vec4(0, 0, 0, source.userData.alpha ?? (source as any).colorNode.a)
+      material.colorNode = vec4(0, 0, 0, source.userData.alpha?.() ?? (source as any).colorNode.a)
     } else material = source.clone()
     if (use === 'over depth') {
       // Its depth is already there. A hair nearer, so rounding can't hide a leaf behind itself.

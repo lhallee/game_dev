@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { Environment, sunAndMoonAt } from '../src/environment.ts'
+import { noiseAtCpu } from '../src/noise-texture.ts'
 import { ImageSky } from '../src/sky/image-sky.ts'
 import { paintSun } from '../src/sky/panorama.ts'
 
@@ -78,6 +79,19 @@ describe('weather', () => {
     e.wind.speed = 50
     e.update(0.1, zero)
     expect(Math.abs(e.u.windOffset.value.x - before)).toBeLessThanOrEqual(5.001)
+  })
+
+  it('opens in a gap between clouds, so the ground at the start is sunlit around noon', () => {
+    // The same lookup as the shader: where the line from the ground to the sun meets the cloud layer.
+    const shade = (e: Environment) => {
+      const { keyDir, cloudHeight, cloudTile, cloudCover, windOffset } = e.u
+      const reach = (cloudHeight.value + cloudTile.value * 0.02) / keyDir.value.y
+      const u = (keyDir.value.x * reach - windOffset.value.x * 4) / cloudTile.value
+      const v = (keyDir.value.z * reach - windOffset.value.y * 4) / cloudTile.value
+      const edge = 0.74 + (0.2 - 0.74) * cloudCover.value
+      return (noiseAtCpu(u, v, 0) * 0.62 + noiseAtCpu(u * 2 + 0.37, v * 2 + 0.37, 1) * 0.38 - edge) / 0.2
+    }
+    for (const hour of [10, 11, 12, 13, 14]) expect(shade(at(hour))).toBeLessThan(0)
   })
 
   it('keeps the cloud pattern on a power of two, so it lines up when the origin moves', () => {

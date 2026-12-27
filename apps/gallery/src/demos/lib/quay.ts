@@ -1,6 +1,6 @@
 /** A small stone quay on a lake, with a crane. A place where heavy things get dropped, swung, and lost overboard. */
 import { hash01, smoothstep } from '@gf/core'
-import { type Builder, makeModel, type Model } from '@gf/procgen'
+import { type Model, makeModel } from '@gf/procgen'
 import { noiseAtCpu } from '@gf/render'
 import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '@gf/world'
 
@@ -8,7 +8,8 @@ import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '@gf/world'
 export const DECK = 1.35
 export const EDGE = 9
 
-const wander = (x: number, z: number, size: number, seed: number) => noiseAtCpu(x / size / 4 + seed * 0.173, z / size / 4 + seed * 0.291, 0) * 2 - 1
+const wander = (x: number, z: number, size: number, seed: number) =>
+  noiseAtCpu(x / size / 4 + seed * 0.173, z / size / 4 + seed * 0.291, 0) * 2 - 1
 
 export function shoreHeight(x: number, z: number): number {
   let h = 1.2 + wander(x, z, 9, 1) * 0.12
@@ -51,7 +52,9 @@ export const shore: LandSource = {
         t.heights[k] = h
         t.water[k] = h < 1 && wx > 0 && wx < 260 && Math.abs(wz) < 260 ? 0 : DRY
         const worn = Math.abs(wz + 0.5) < 9 && wx > -9 && wx < EDGE
-        t.kinds[k] = kind(h < 0.45 ? (h < -1.5 ? 'mud' : 'pebbles') : worn ? 'dirt' : h > 60 ? 'forest' : wander(wx, wz, 7, 9) > 0.35 ? 'meadow' : 'grass')
+        t.kinds[k] = kind(
+          h < 0.45 ? (h < -1.5 ? 'mud' : 'pebbles') : worn ? 'dirt' : h > 60 ? 'forest' : wander(wx, wz, 7, 9) > 0.35 ? 'meadow' : 'grass',
+        )
         t.trees[k] = h > 3.4 && Math.hypot(wx, wz) > 40 ? 190 : 0
         t.moisture[k] = 120
       }
@@ -67,18 +70,33 @@ export const quay = (): Model =>
   makeModel(
     (b) => {
       const [length, from] = [15, -8]
-      b.use({ surface: 'cobble', bevel: 0.02, wear: 0.6 }).box([EDGE + 1.4, 0.3, length], { at: [(EDGE - 1.4) / 2 - 0.4, DECK - 0.16, from + length / 2] })
+      b.use({ surface: 'cobble', bevel: 0.02, wear: 0.6 }).box([EDGE + 1.4, 0.3, length], {
+        at: [(EDGE - 1.4) / 2 - 0.4, DECK - 0.16, from + length / 2],
+      })
       b.use({ surface: 'cut-stone', tint: '#d8cfbf', bevel: 0.03, wear: 0.9, loose: 0.012 })
       for (let i = 0; i < 12; i++) {
         const w = length / 12
         const z = from + (i + 0.5) * w
         b.box([0.72, 0.36, w - 0.015], { at: [EDGE - 0.3, DECK - 0.15, z] })
-        for (let k = 0; k < 4; k++) b.box([0.8, 0.62, w - 0.02], { at: [EDGE - 0.44, DECK - 0.64 - k * 0.63, z + (k % 2 ? w / 2 : 0)], tint: k > 1 ? '#8f8d78' : '#c4bba9' })
+        for (let k = 0; k < 4; k++)
+          b.box([0.8, 0.62, w - 0.02], {
+            at: [EDGE - 0.44, DECK - 0.64 - k * 0.63, z + (k % 2 ? w / 2 : 0)],
+            tint: k > 1 ? '#8f8d78' : '#c4bba9',
+          })
       }
-      for (const z of [from, from + length]) for (let k = 0; k < 4; k++) for (let i = 0; i < 6; i++) b.box([1.7, 0.62, 0.7], { at: [EDGE - 1.2 - i * 1.72, DECK - 0.64 - k * 0.63, z] })
+      for (const z of [from, from + length])
+        for (let k = 0; k < 4; k++)
+          for (let i = 0; i < 6; i++) b.box([1.7, 0.62, 0.7], { at: [EDGE - 1.2 - i * 1.72, DECK - 0.64 - k * 0.63, z] })
       // Posts for mooring.
       b.use({ surface: 'wood-dark', bevel: 0.02, wear: 0.9 })
-      for (const z of [-6.2, 1.4, 5.8]) b.log([[EDGE - 0.35, DECK - 0.1, z], [EDGE - 0.35, DECK + 0.62, z]], 0.13)
+      for (const z of [-6.2, 1.4, 5.8])
+        b.log(
+          [
+            [EDGE - 0.35, DECK - 0.1, z],
+            [EDGE - 0.35, DECK + 0.62, z],
+          ],
+          0.13,
+        )
     },
     { seed: 3, lods: false, collide: 'none' },
   )
@@ -95,7 +113,12 @@ export const crane = (): Model =>
       b.beam([0, 6.9, -1.5], [0, 7.05, 4.6], 0.24, 0.3)
       b.beam([0, 4.2, 0.1], [0, 6.85, 2.7], 0.2, 0.22)
       b.beam([0, 5.2, -0.1], [0, 6.85, -1.3], 0.16, 0.18)
-      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const [x, z] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
         b.beam([0, 0.14, 0], [x * 1.5, 0.14, z * 1.5], 0.26, 0.28)
         b.beam([x * 1.25, 0.2, z * 1.25], [x * 0.12, 1.9, z * 0.12], 0.16, 0.18)
       }
@@ -107,7 +130,8 @@ export const crane = (): Model =>
           const a = (i / 18) * Math.PI * 2
           b.box([0.05, 0.02, 0.5], { at: [Math.cos(a) * 1, Math.sin(a) * 1, 0], turn: [0, 0, a] })
         }
-        for (let i = 0; i < 4; i++) for (const y of [-0.24, 0.24]) b.box([1.98, 0.09, 0.05], { at: [0, 0, y], turn: [0, 0, (i / 4) * Math.PI] })
+        for (let i = 0; i < 4; i++)
+          for (const y of [-0.24, 0.24]) b.box([1.98, 0.09, 0.05], { at: [0, 0, y], turn: [0, 0, (i / 4) * Math.PI] })
       })
       b.use({ surface: 'iron', bevel: 0.006 })
       b.beam([-0.3, 2.7, 0], [1, 2.7, 0], 0.09, 0.09)
@@ -122,7 +146,10 @@ export const crane = (): Model =>
 export const wreckingBall = (r: number): Model =>
   makeModel(
     (b) => {
-      b.use({ surface: 'stone', tint: '#a8a49c', wear: 1, bevel: 0 }).ball(r, { crease: 180, bump: (a, y) => (hash01(Math.round(a * 4), Math.round(y * 9)) - 0.5) * 0.014 })
+      b.use({ surface: 'stone', tint: '#a8a49c', wear: 1, bevel: 0 }).ball(r, {
+        crease: 180,
+        bump: (a, y) => (hash01(Math.round(a * 4), Math.round(y * 9)) - 0.5) * 0.014,
+      })
       b.use({ surface: 'iron', bevel: 0.006, wear: 0.8 })
       for (const a of [0, 1, 2]) b.ring(r * 1.01, 0.035, { turn: [Math.PI / 2, 0, (a / 3) * Math.PI], sides: 5, segments: 30 })
       b.ring(r * 1.01, 0.04, { sides: 5, segments: 30 })
@@ -148,7 +175,13 @@ export const trestle = (): Model =>
   makeModel(
     (b) => {
       b.use({ surface: 'wood-dark', bevel: 0.014, wear: 0.9 })
-      b.log([[-0.55, 0.62, 0], [0.55, 0.62, 0]], 0.09)
+      b.log(
+        [
+          [-0.55, 0.62, 0],
+          [0.55, 0.62, 0],
+        ],
+        0.09,
+      )
       for (const x of [-0.42, 0.42]) for (const s of [-1, 1]) b.beam([x, 0, s * 0.42], [x, 0.66, 0], 0.11, 0.11)
     },
     { seed: 5, lods: false, collide: 'none' },

@@ -1,7 +1,7 @@
 /** Stand-in scenery made from primitives, so pages about light have something worth lighting. */
 import { clamp, hash01, lerp, smoothstep } from '@gf/core'
 import { noiseAt, noiseAtCpu, SurfaceMaterial } from '@gf/render'
-import { attribute, mix, type N, positionWorld, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
+import { attribute, mix, type N, normalViewGeometry, positionWorld, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three/webgpu'
 
@@ -111,6 +111,8 @@ const leaf = (c: string, lit: string) => {
     m = new SurfaceMaterial({ roughness: 0.9, side: THREE.DoubleSide, traits: { rim: 0.4, wrap: 0.35, translucency: color(lit).mul(0.5) } })
     const n = noiseAt(positionWorld.xz.add(positionWorld.y).div(3.1))
     m.colorNode = mix(color(c), color(lit), attribute('tone', 'float').mul(0.75).add(n.x.sub(0.5).mul(0.6)).clamp(0, 1))
+    // Both sides of a leaf take the light of the whole crown. Without this, the backs turn dark.
+    m.normalNode = normalViewGeometry
     LEAF.set(key, m)
   }
   return m
@@ -186,7 +188,10 @@ export function pine(height: number, seed: number, dark = '#23402f', light = '#5
   crown.setAttribute('tone', new THREE.Float32BufferAttribute(shade, 1))
   crown.setIndex(index)
   const leaves = new THREE.Mesh(crown, leaf(dark, light))
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(height * 0.008, height * 0.026, height * 0.7, 9).translate(0, height * 0.35, 0), bark)
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(height * 0.008, height * 0.026, height * 0.7, 9).translate(0, height * 0.35, 0),
+    bark,
+  )
   group.add(leaves, trunk)
   for (const m of [leaves, trunk]) m.castShadow = m.receiveShadow = true
   group.rotation.y = hash01(seed, 4) * 6.28
@@ -194,32 +199,81 @@ export function pine(height: number, seed: number, dark = '#23402f', light = '#5
   return group
 }
 
-/** A round-crowned tree built from overlapping leafy masses. */
+/** A round-crowned tree: puffs of leaves on spreading limbs. */
 export function oak(height: number, seed: number, dark = '#2f5a30', light = '#93b552'): THREE.Group {
   const group = new THREE.Group()
-  const blobs: THREE.BufferGeometry[] = []
+  const r = (i: number, k: number) => hash01(i, k, seed)
   const spread = height * 0.34
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.4 + hash01(i, 1, seed)
-    const k = Math.sqrt((i + 0.5) / 13)
-    const r = height * lerp(0.23, 0.13, k)
-    const y = height * (0.66 + (1 - k * k) * 0.22) + (hash01(i, 2, seed) - 0.5) * height * 0.12
-    const g = lumpy(new THREE.IcosahedronGeometry(r, 4), 0.9, 1.1 / r / 3, seed + i)
-    g.translate(Math.cos(a) * spread * k, y, Math.sin(a) * spread * k)
-    blobs.push(g)
-  }
-  const crown = mergeGeometries(blobs) as THREE.BufferGeometry
-  // Aim normals away from the middle, so the crown shades as one mass.
-  const p = crown.attributes.position
-  const nm = crown.attributes.normal
-  const v = new THREE.Vector3()
+  const PUFFS = 17
+  const puffs = Array.from({ length: PUFFS }, (_, i) => {
+    const a = i * 2.4 + r(i, 1)
+    const k = Math.sqrt((i + 0.5) / PUFFS)
+    return new THREE.Vector4(
+      Math.cos(a) * spread * k,
+      height * (0.655 + (1 - k * k) * 0.2 + (r(i, 2) - 0.5) * 0.15),
+      Math.sin(a) * spread * k,
+      height * lerp(0.19, 0.115, k) * lerp(0.86, 1.14, r(i, 3)),
+    )
+  })
+  const middle = new THREE.Vector3(0, height * 0.6, 0)
+  const pos: number[] = []
+  const nor: number[] = []
+  const shade: number[] = []
+  const index: number[] = []
+  const at = new THREE.Vector3()
   const out = new THREE.Vector3()
-  for (let i = 0; i < p.count; i++) {
-    out.set(p.getX(i), (p.getY(i) - height * 0.62) * 1.3, p.getZ(i)).normalize()
-    v.fromBufferAttribute(nm, i).lerp(out, 0.55).normalize()
-    nm.setXYZ(i, v.x, v.y, v.z)
+  const mass = new THREE.Vector3()
+  const [face, along, across] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  const point = (p: THREE.Vector3, tone: number) => {
+    pos.push(p.x, p.y, p.z)
+    // Half the puff, half the whole crown: clumps read as round and the tree still shades as one mass.
+    mass.copy(p).sub(middle).normalize().multiplyScalar(0.8).add(out).normalize()
+    nor.push(mass.x, mass.y, mass.z)
+    shade.push(clamp(tone, 0, 1))
   }
-  tone(crown, (_x, y) => smoothstep(height * 0.5, height * 0.98, y))
+  const corner = new THREE.Vector3()
+  let id = 0
+  for (const [n, c] of puffs.entries()) {
+    // Dark filling behind the leaves, so no sky shows through the middle.
+    const core = new THREE.IcosahedronGeometry(c.w * 0.84, 1)
+    const cp = core.attributes.position
+    for (let i = 0; i < cp.count; i++) {
+      at.fromBufferAttribute(cp, i)
+      out.copy(at).normalize()
+      point(at.add(corner.set(c.x, c.y, c.z)), 0.08 + out.y * 0.12)
+      index.push(pos.length / 3 - 1)
+    }
+    const leaves = Math.round(5200 * (c.w / height) ** 2)
+    for (let i = 0; i < leaves; i++, id++) {
+      const y = 1 - (2 * (i + 0.5)) / leaves
+      const a = i * 2.39996 + n
+      const flat = Math.sqrt(1 - y * y)
+      out.set(Math.cos(a) * flat, y, Math.sin(a) * flat)
+      at.copy(out).multiplyScalar(c.w * lerp(0.84, 1.13, r(id, 4)))
+      at.x += c.x
+      at.y += c.y
+      at.z += c.z
+      // Leaves buried in the next puff would never be seen.
+      if (puffs.some((q, k) => k !== n && Math.hypot(at.x - q.x, at.y - q.y, at.z - q.z) < q.w * 0.86)) continue
+      const size = height * lerp(0.021, 0.036, r(id, 5))
+      face.copy(out).add(corner.set(r(id, 6) - 0.5, r(id, 7) - 0.3, r(id, 8) - 0.5).multiplyScalar(1.1)).normalize()
+      along.set(r(id, 9) - 0.5, -0.45, r(id, 10) - 0.5).addScaledVector(out, 0.55)
+      along.addScaledVector(face, -along.dot(face)).normalize()
+      across.crossVectors(face, along)
+      const tone = 0.34 + out.y * 0.34 + ((at.y - height * 0.66) / height) * 0.9 + (r(id, 11) - 0.5) * 0.3
+      const v = pos.length / 3
+      point(corner.copy(at).addScaledVector(along, -size), tone - 0.12)
+      point(corner.copy(at).addScaledVector(across, size * 0.62).addScaledVector(face, -size * 0.2), tone)
+      point(corner.copy(at).addScaledVector(across, -size * 0.62).addScaledVector(face, -size * 0.2), tone)
+      point(corner.copy(at).addScaledVector(along, size * 1.15).addScaledVector(face, -size * 0.3), tone + 0.12)
+      index.push(v, v + 3, v + 1, v, v + 2, v + 3)
+    }
+  }
+  const crown = new THREE.BufferGeometry()
+  crown.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  crown.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  crown.setAttribute('tone', new THREE.Float32BufferAttribute(shade, 1))
+  crown.setIndex(index)
   const leaves = new THREE.Mesh(crown, leaf(dark, light))
   group.add(leaves)
   const limbs: THREE.BufferGeometry[] = []
@@ -230,11 +284,16 @@ export function oak(height: number, seed: number, dark = '#2f5a30', light = '#93
     g.translate(from.x, from.y, from.z)
     limbs.push(g)
   }
-  const fork = new THREE.Vector3((hash01(seed, 6) - 0.5) * height * 0.08, height * 0.4, 0)
-  limb(new THREE.Vector3(), fork, height * 0.045, height * 0.03)
-  for (let i = 0; i < 5; i++) {
-    const a = i * 1.256 + seed
-    limb(fork, new THREE.Vector3(Math.cos(a) * spread * 0.7, height * 0.68, Math.sin(a) * spread * 0.7), height * 0.022, height * 0.009)
+  // The trunk leans, forks, and sends a limb into every outer puff.
+  const waist = new THREE.Vector3((r(1, 12) - 0.5) * height * 0.05, height * 0.19, (r(2, 12) - 0.5) * height * 0.05)
+  const fork = new THREE.Vector3((r(3, 12) - 0.5) * height * 0.09, height * 0.37, (r(4, 12) - 0.5) * height * 0.06)
+  limb(new THREE.Vector3(0, -height * 0.03, 0), new THREE.Vector3(0, height * 0.05, 0), height * 0.066, height * 0.044)
+  limb(new THREE.Vector3(0, height * 0.045, 0), waist, height * 0.0445, height * 0.034)
+  limb(waist, fork, height * 0.0345, height * 0.029)
+  for (const c of puffs.slice(4)) {
+    const elbow = new THREE.Vector3(lerp(fork.x, c.x, 0.55), lerp(fork.y, c.y, 0.4), lerp(fork.z, c.z, 0.55))
+    limb(fork, elbow, height * 0.017, height * 0.0115)
+    limb(elbow, new THREE.Vector3(c.x, c.y - c.w * 0.2, c.z), height * 0.0118, height * 0.005)
   }
   const trunk = new THREE.Mesh(mergeGeometries(limbs) as THREE.BufferGeometry, bark)
   group.add(trunk)
@@ -343,6 +402,7 @@ export function meadow(o: MeadowOptions): THREE.InstancedMesh {
     mix(color(o.light ?? '#a9bd57'), color(o.light ?? '#a9bd57').mul(vec3(1.15, 0.9, 0.55)), patch),
     attribute('tone', 'float').clamp(0, 1),
   )
+  m.normalNode = normalViewGeometry
   const mesh = new THREE.InstancedMesh(tuft, m, o.count)
   const d = new THREE.Object3D()
   const s = o.seed ?? 0

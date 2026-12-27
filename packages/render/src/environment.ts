@@ -148,7 +148,12 @@ export class Environment {
   private row = 0
   private builtSun = NaN
   private builtAltitude = NaN
-  private readonly windPhase = new THREE.Vector2()
+  /**
+   * How far the wind has blown, in meters. Set it to choose which clouds a
+   * scene opens with. The default puts the origin in a wide gap, sunlit through
+   * the middle of the day, with tall clouds all around.
+   */
+  readonly windTravel = new THREE.Vector2(1984, 3980)
 
   constructor(params: Partial<AtmosphereParams> = {}) {
     this.atmosphere = new Atmosphere(params)
@@ -254,10 +259,10 @@ export class Environment {
     const w = this.wind
     const len = w.direction.length() || 1
     // Accumulate travel instead of multiplying time by speed, so changing speed never makes foliage jump.
-    this.windPhase.x += (w.direction.x / len) * w.speed * dt
-    this.windPhase.y += (w.direction.y / len) * w.speed * dt
+    this.windTravel.x += (w.direction.x / len) * w.speed * dt
+    this.windTravel.y += (w.direction.y / len) * w.speed * dt
     u.wind.value.set(w.direction.x / len, w.direction.y / len, damp(u.wind.value.z, w.speed, 1.5, dt), w.gust)
-    u.windOffset.value.set(mod(this.windPhase.x, ORIGIN_NOISE), mod(this.windPhase.y, ORIGIN_NOISE))
+    u.windOffset.value.set(mod(this.windTravel.x, ORIGIN_NOISE), mod(this.windTravel.y, ORIGIN_NOISE))
     u.originTile.value.set(mod(origin.x, ORIGIN_TILE), 0, mod(origin.z, ORIGIN_TILE))
     u.originNoise.value.set(mod(origin.x, ORIGIN_NOISE), 0, mod(origin.z, ORIGIN_NOISE))
   }

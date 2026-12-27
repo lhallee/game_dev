@@ -442,7 +442,7 @@ export function combatFx({ game, render }: DemoContext, o: CombatFxOptions) {
         const t = world.exists(entity) ? world.get(entity, Transform) : undefined
         if (!body || !t || !world.get(entity, Combatant)?.dead) return
         vfx
-          .play('death-dissolve', { at: t.position, palette: 'embers', quiet: true, scale: 0.9 })
+          .play('death-dissolve', { at: t.position, palette: 'fire', quiet: true, scale: 0.9 })
           .dissolve(body.person.rig.object, { seconds: 1.3, palette: 'fire', done: () => world.exists(entity) && world.destroy(entity) })
       })
     })

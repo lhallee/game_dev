@@ -1,6 +1,6 @@
 /** A jointed wooden figure, the kind artists pose. It shows ragdolls without needing a character. */
 import { humanRagdoll, type Mechanics, type Ragdoll } from '@gf/physics'
-import { type Builder, makeModel, type Model, type SurfaceLibrary, type V2, type V3 } from '@gf/procgen'
+import { type Builder, type Model, makeModel, type SurfaceLibrary, type V2, type V3 } from '@gf/procgen'
 import * as THREE from 'three/webgpu'
 
 const HEIGHT = 1.75
@@ -24,11 +24,41 @@ for (const [name, [parent, x, y, z]] of Object.entries(joints))
 
 /** Profiles of turned wood, from the joint to the far end: [radius, share of the length]. */
 const turned: Record<string, V2[]> = {
-  arm: [[0.012, 0.06], [0.026, 0.2], [0.03, 0.4], [0.024, 0.75], [0.013, 0.94]],
-  forearm: [[0.012, 0.06], [0.026, 0.22], [0.022, 0.6], [0.013, 0.94]],
-  thigh: [[0.018, 0.05], [0.043, 0.2], [0.041, 0.45], [0.028, 0.86], [0.018, 0.95]],
-  shin: [[0.016, 0.06], [0.034, 0.24], [0.03, 0.45], [0.017, 0.9], [0.014, 0.95]],
-  chest: [[0.03, 0.02], [0.058, 0.14], [0.078, 0.45], [0.09, 0.74], [0.066, 0.93], [0.028, 1]],
+  arm: [
+    [0.012, 0.06],
+    [0.026, 0.2],
+    [0.03, 0.4],
+    [0.024, 0.75],
+    [0.013, 0.94],
+  ],
+  forearm: [
+    [0.012, 0.06],
+    [0.026, 0.22],
+    [0.022, 0.6],
+    [0.013, 0.94],
+  ],
+  thigh: [
+    [0.018, 0.05],
+    [0.043, 0.2],
+    [0.041, 0.45],
+    [0.028, 0.86],
+    [0.018, 0.95],
+  ],
+  shin: [
+    [0.016, 0.06],
+    [0.034, 0.24],
+    [0.03, 0.45],
+    [0.017, 0.9],
+    [0.014, 0.95],
+  ],
+  chest: [
+    [0.03, 0.02],
+    [0.058, 0.14],
+    [0.078, 0.45],
+    [0.09, 0.74],
+    [0.066, 0.93],
+    [0.028, 1],
+  ],
 }
 const kinds: Record<string, keyof typeof turned> = { UpperArm: 'arm', LowerArm: 'forearm', UpperLeg: 'thigh', LowerLeg: 'shin' }
 
@@ -42,7 +72,17 @@ function limb(bone: string, end: V3): Model {
     (b) => {
       wood(b)
       if (bone === 'head') {
-        b.lathe([[0.02, -0.02], [0.046, 0.02], [0.058, 0.07], [0.052, 0.12], [0.03, 0.15], [0, 0.158]].map(([r, y]): V2 => [r * HEIGHT, y * HEIGHT]), { crease: 180, turn: [-0.05, 0, 0] })
+        b.lathe(
+          [
+            [0.02, -0.02],
+            [0.046, 0.02],
+            [0.058, 0.07],
+            [0.052, 0.12],
+            [0.03, 0.15],
+            [0, 0.158],
+          ].map(([r, y]): V2 => [r * HEIGHT, y * HEIGHT]),
+          { crease: 180, turn: [-0.05, 0, 0] },
+        )
         pin(b, 0.022, [0, -0.026 * HEIGHT, 0])
         return
       }
@@ -53,14 +93,26 @@ function limb(bone: string, end: V3): Model {
         return
       }
       if (bone.endsWith('Foot')) {
-        b.lathe([[0.012, -0.02], [0.026, 0.01], [0.03, 0.05], [0.018, 0.115], [0, 0.125]].map(([r, y]): V2 => [r * HEIGHT, y * HEIGHT]), { crease: 180, at: [0, -0.02 * HEIGHT, 0.02 * HEIGHT], turn: [-1.68, 0, 0] })
+        b.lathe(
+          [
+            [0.012, -0.02],
+            [0.026, 0.01],
+            [0.03, 0.05],
+            [0.018, 0.115],
+            [0, 0.125],
+          ].map(([r, y]): V2 => [r * HEIGHT, y * HEIGHT]),
+          { crease: 180, at: [0, -0.02 * HEIGHT, 0.02 * HEIGHT], turn: [-1.68, 0, 0] },
+        )
         pin(b, 0.018)
         return
       }
       const kind = bone === 'spine' ? 'chest' : kinds[bone.replace(/left|right/, '')]
       const profile = turned[kind].map(([r, t]): V2 => [r * HEIGHT, t * length])
       // Limbs run along Y in the profile, and any way in the body.
-      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...end).normalize()), 'YXZ')
+      const e = new THREE.Euler().setFromQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...end).normalize()),
+        'YXZ',
+      )
       b.lathe(profile, { crease: 180, turn: [e.x, e.y, e.z] })
       pin(b, bone.endsWith('Leg') ? 0.026 : bone === 'spine' ? 0.034 : 0.02)
       if (bone === 'spine') for (const s of [-1, 1]) pin(b, 0.024, [s * 0.104 * HEIGHT, 0.226 * HEIGHT, 0])
@@ -103,7 +155,13 @@ export class Mannequin {
     return this
   }
 
-  private solve(name: string, at: THREE.Vector3, yaw: number, bends: Record<string, V3>, tilt: V3): { p: THREE.Vector3; q: THREE.Quaternion } {
+  private solve(
+    name: string,
+    at: THREE.Vector3,
+    yaw: number,
+    bends: Record<string, V3>,
+    tilt: V3,
+  ): { p: THREE.Vector3; q: THREE.Quaternion } {
     const [parent] = joints[name]
     const own = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(bends[name] ?? [0, 0, 0])))
     let p: THREE.Vector3
@@ -113,7 +171,10 @@ export class Mannequin {
       p = rest(name).sub(rest(parent)).applyQuaternion(up.q).add(up.p)
       q = up.q.clone().multiply(own)
     } else {
-      q = new THREE.Quaternion().setFromAxisAngle(UP, yaw).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...tilt))).multiply(own)
+      q = new THREE.Quaternion()
+        .setFromAxisAngle(UP, yaw)
+        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...tilt)))
+        .multiply(own)
       p = rest(name).applyQuaternion(q).add(at)
     }
     const out = { p, q }
