@@ -3,7 +3,7 @@
 Menus, HUD, map, settings, dialogue, touch controls, and developer tools, drawn over the game with Preact.
 
 ```ts
-const pointer = game.attachInput(canvas) // gives the interface the mouse
+const pointer = game.attachInput(canvas) // lets the interface take and release the mouse
 await game.use(uiModule({ theme: folio, root: document.getElementById('ui'), pointer }))
 const ui = game.service('ui')
 
@@ -16,6 +16,9 @@ The package knows nothing about combat, magic, or quests. It draws plain models 
 `@gf/kit`) fills them: `ui.hud`, `ui.map`, and `ui.menus`. Changing a signal redraws only what shows it, and nothing
 runs while nothing changes. `fillSample(ui)` from `@gf/ui/sample` fills everything with a made-up game, which is a good
 way to see what each model expects. Browse the results on the gallery's `ui-menus` page.
+
+If the canvas is attached after the modules start, set it then: `ui.pointer = game.attachInput(canvas)`. Without it, the
+mouse stays free during play.
 
 ## Screens
 
@@ -44,7 +47,8 @@ lists text and background pairs with the contrast each needs. The tests hold all
 with every color vision setting.
 
 Sizes in CSS are `24u` for layout and `20t` for type. Both scale with the screen, and type also follows the player's text
-size. Use `inset-inline-start` instead of `left`, so right-to-left languages work.
+size. Use `inset-inline-start` instead of `left`, so right-to-left languages work. In the HUD, write `.part:dir(rtl)`
+instead of `[dir="rtl"] .part`: with touch controls up, the HUD keeps its sides and only its text turns.
 
 ## What the game connects
 
@@ -52,10 +56,10 @@ Each setting is sent as a `settings:change` event with its `id` and `value`: onc
 
 | Setting ids | Who acts on them |
 | --- | --- |
-| `controls.*` except vibration, `accessibility.*` except the row below, and `gameplay.minimap`, `.objectives`, `.enemyHealth`, `.damageNumbers`, `.tutorials` | This package |
+| `controls.*`, `accessibility.*` except the row below, and `gameplay.minimap`, `.objectives`, `.enemyHealth`, `.damageNumbers`, `.tutorials` | This package |
 | `audio.*` | `@gf/audio`, without help |
 | `graphics.*`, `camera.*`, and the rest of `gameplay.*` | The game or `@gf/kit` |
-| `controls.vibration`, `accessibility.reduceMotion`, `.reduceFlashes`, `.toggleSprint`, `.toggleGuard`, `.toggleSlide` | The game. The interface also obeys the first three for its own effects |
+| `accessibility.reduceMotion`, `.reduceFlashes`, `.toggleSprint`, `.toggleGuard`, `.toggleSlide` | The game. The interface also obeys the first two for its own effects |
 
 - **Photo mode:** fill `ui.menus.photo.settings`, and set its `set`, `capture`, and `reset` actions.
 - **Touch:** controls appear by themselves on touch screens. Change `ui.touch.value` when the buttons should differ.

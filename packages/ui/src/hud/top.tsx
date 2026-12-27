@@ -2,7 +2,6 @@ import { useComputed } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Display, Icon } from '../components/atoms.tsx'
 import { useFrame, useUi } from '../context.tsx'
-import type { ObjectiveView } from '../models/index.ts'
 import { sheet } from '../sheet.ts'
 import { usePresence } from './presence.ts'
 import { Bar, Statuses } from './vitals.tsx'
@@ -31,7 +30,7 @@ sheet(
   .boss { inset-block-start: max(40u, env(safe-area-inset-top)); left: 50%; --wide: min(1080u, 88%); width: var(--wide); margin-left: calc(var(--wide) / -2); display: grid; justify-items: center; }
   /* As wide as the space between the little map and its mirror image. */
   .hud:has(.minimap) .boss { --wide: max(560u, min(1080u, 100% - 2 * (var(--right) + var(--minimap) + 36u))); }
-  .boss-name { font: var(--slant-heading) var(--weight-heading) calc(44 * var(--t))/1.05 var(--font-heading); letter-spacing: var(--track-heading); text-transform: var(--case-heading); }
+  .boss-name { text-align: center; font: var(--slant-heading) var(--weight-heading) calc(44 * var(--t))/1.05 var(--font-heading); letter-spacing: var(--track-heading); text-transform: var(--case-heading); }
   .boss .bar-health { width: 100%; height: 17u; margin-block: 14u 7u; }
   .boss .bar-stagger { width: 58%; height: 6u; }
   .boss[data-staggered] .bar-stagger .bar-fill { background: #fff; animation: gf-pulse 0.3s infinite; }
@@ -39,11 +38,15 @@ sheet(
   .boss-pips i { width: 13u; height: 13u; rotate: 45deg; border: 2u solid var(--world); box-shadow: 0 0 3u var(--world-shade); }
   .boss-pips i[data-on] { background: var(--world); }
   .boss .statuses { min-height: 0; margin-block-start: 10u; }
+  &[data-size="compact"] .boss-name[data-long] { font-size: calc(27 * var(--t)); }
   &[data-size="compact"] .boss { width: 640u; margin-left: -320u; inset-block-start: max(20u, env(safe-area-inset-top)); }
   &[data-size="compact"][data-orient="portrait"] .boss { width: 88%; margin-left: -44%; inset-block-start: 190u; }
 
   .aside { position: absolute; inset-block-start: var(--top); inset-inline-end: var(--right); width: 390u; display: grid; gap: 26u; justify-items: stretch; }
   .objectives { position: static; display: grid; gap: 18u; }
+  /* The combo and the tasks share a place, and the combo wins it. */
+  .objectives[data-on] { transition: opacity 0.3s 0.3s; }
+  .hud:has(.combo[data-on]) .objectives { opacity: 0; transition: opacity 0.05s; }
   .objective { position: relative; padding-inline-start: 30u; }
   .objective::before { content: ''; position: absolute; inset-inline-start: 2u; inset-block-start: 0.42em; width: 12u; height: 12u; rotate: 45deg; background: var(--glow-gold); box-shadow: 0 0 0 1.5u var(--world-shade); }
   .objective h3 { font: var(--weight-heading) calc(28 * var(--t))/1.15 var(--font-heading); text-transform: var(--case-heading); letter-spacing: var(--track-heading); margin-block-end: 5u; }
@@ -58,12 +61,18 @@ sheet(
 
   .area { position: absolute; inset-inline: 0; inset-block-start: 21%; display: grid; justify-items: center; text-align: center; color: var(--world); pointer-events: none; animation: gf-area 5s both; background: radial-gradient(closest-side, color-mix(in srgb, var(--world-shade) 48%, transparent), transparent); padding-block: 40u; }
   .area .display { font-size: calc(var(--n-title) * 0.52 * var(--t)); }
-  /* On a phone it fits between the bars and the notes, and the tasks beside it wait. */
+  .hud:has(.boss[data-on]) .area { display: none; }
+  /* Between the notes on one side and the tasks on the other. */
+  &[data-size="medium"] .area { inset-inline: 28%; }
+  &[data-tight]:not([data-size="compact"]) .area { inset-inline: 31%; }
+  &[data-tight]:not([data-size="compact"]) .area .display { font-size: calc(var(--n-title) * 0.38 * var(--t)); }
+  &[data-tight]:not([data-size="compact"]) .area[data-long] .display { font-size: calc(var(--n-title) * 0.26 * var(--t)); }
+  /* On a phone it fits between the bars and the notes, and what is beside it waits. */
   &[data-size="compact"] .area { inset-block-start: 12%; padding-block: 24u; }
   &[data-size="compact"] .area .display { font-size: calc(var(--n-title) * 0.34 * var(--t)); }
+  &[data-size="compact"] .area[data-long] .display { font-size: calc(var(--n-title) * 0.25 * var(--t)); }
   &[data-size="compact"] .area-line { margin-block: 8u 4u; }
-  &[data-size="compact"] .hud:has(.area) :is(.minimap, .objectives) { opacity: 0; }
-  &[data-size="compact"] .hud:has(.boss[data-on]) .area { display: none; }
+  &[data-size="compact"] .hud:has(.area) :is(.minimap, .objectives, .compass) { opacity: 0; }
   .area-line { width: 320u; height: 14u; margin-block: 14u 8u; background: var(--art-rule-light, linear-gradient(var(--world), var(--world))) center / contain no-repeat; }
   &:not([data-motion="full"]) .area { animation: none; }
   @keyframes gf-area { 0% { opacity: 0; transform: translateY(14px); } 14% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -90,7 +99,7 @@ export function Compass() {
     const heading = hud.heading.peek()
     const list = hud.markers.peek()
     const scale = ui.settings.num('accessibility.hudScale')
-    const unit = ui.size.peek().unit * scale
+    const unit = ui.playUnit.peek() * scale
     const last = turned.current
     if (Math.abs(heading - last.heading) < 0.03 && last.unit === unit && last.marks === list) return
     turned.current = { heading, unit, scale, marks: list }
@@ -151,7 +160,9 @@ export function Boss() {
       {b && (
         <>
           {b.title && <span class="label">{t(b.title)}</span>}
-          <span class="boss-name">{t(b.name)}</span>
+          <span class="boss-name" data-long={t(b.name).length > 22 ? '' : undefined}>
+            {t(b.name)}
+          </span>
           <Bar
             kind="health"
             lag
@@ -184,20 +195,15 @@ export function Boss() {
 export function Objectives() {
   const ui = useUi()
   const { hud, t, locale } = ui
-  const news = useRef(0)
   const list = hud.objectives.value
-  const before = useRef<ObjectiveView[]>(list)
-  if (before.current !== list) {
-    before.current = list
-    news.current = 9
-  }
-  // Gone soon after a fight starts, because the combo goes up beside them.
+  // Tasks that arrive during play rise into place. The ones there from the start don't.
+  const first = useRef(new Set(list.map((o) => o.id)))
   const ref = usePresence(() => !hud.combat.peek() && hud.objectives.peek().length > 0, 0.4)
   if (!ui.settings.on('gameplay.objectives')) return null
   return (
     <section class="hud-part objectives over-world" ref={ref as any} aria-label={t('hud.objectives')}>
       {list.map((o) => (
-        <div class="objective" key={o.id} data-news={news.current > 0 ? '' : undefined}>
+        <div class="objective" key={o.id} data-news={first.current.has(o.id) ? undefined : ''}>
           <h3>{t(o.quest)}</h3>
           <ul>
             {o.steps.map((s) => (
@@ -239,8 +245,8 @@ export function Area() {
   })
   if (!now) return null
   return (
-    <div class="area" key={now.key}>
-      <Display level={0} text={ui.t(now.name)} clear={0.1} />
+    <div class="area" key={now.key} data-long={ui.t(now.name).length > 22 ? '' : undefined}>
+      <Display level={0} text={ui.t(now.name)} clear={0.08} />
       <i class="area-line" />
       {now.detail && <span class="h3">{ui.t(now.detail)}</span>}
     </div>

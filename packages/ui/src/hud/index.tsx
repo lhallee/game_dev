@@ -20,12 +20,15 @@ export function HudLayer() {
   useSignalEffect(() => {
     const el = root.current
     if (!el) return
-    const { unit } = ui.size.value
+    const unit = ui.playUnit.value
     const scale = ui.settings.num('accessibility.hudScale')
     el.style.setProperty('--u', `${(unit * scale).toFixed(4)}px`)
     el.style.setProperty('--t', `${(typeUnit(unit) * scale * ui.settings.num('accessibility.textSize')).toFixed(4)}px`)
     el.style.setProperty('--hud-shade', String(ui.settings.num('accessibility.hudShade')))
     el.toggleAttribute('data-wheel', hud.wheel.value)
+    // Thumbs don't trade places with the language, so with touch controls the HUD keeps its sides and only its text turns.
+    if (ui.locale.rtl && ui.touching.value) el.dir = 'ltr'
+    else el.removeAttribute('dir')
     el.toggleAttribute('data-hidden', !hud.shown.value || !ui.screens.hudVisible.value)
   })
   return (

@@ -479,6 +479,7 @@ export const broadside = defineTheme({
   &[data-size="compact"] .level-badge { width: 104u; height: 104u; font-size: calc(48 * var(--t)); }
   &[data-size="compact"] .loadout-slot > button { width: 78u; height: 78u; }
   &[data-size="compact"] .loadout-slot > button .icon { width: 36u; height: 36u; }
+  &[data-tight]:not([data-size="compact"]) .hud:has(.minimap) .combo-rank { font-size: calc(165 * var(--t)); }
   &[data-size="compact"] .combo-rank { font-size: calc(120 * var(--t)); }
   &[data-size="compact"] .dialog { padding: 54u 56u 46u; }
   &[data-size="compact"] .title-seal { width: 400u; height: 400u; inset-block-end: -90u; inset-inline-start: -120u; }

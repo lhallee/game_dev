@@ -123,7 +123,7 @@ export function coast(render: RenderService, ui: UiService) {
       {
         kind: 'ridge',
         depth: 9000,
-        base: 0.42,
+        base: 0.45, // even its lowest dip stays above the horizon
         height: 0.2,
         peaks: 5,
         roughness: 0.6,

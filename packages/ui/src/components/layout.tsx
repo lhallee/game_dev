@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import { useAction, useUi } from '../context.tsx'
 import { sheet } from '../sheet.ts'
-import { Glyph, Icon } from './atoms.tsx'
+import { Glyph, Icon, whenFontsLoad } from './atoms.tsx'
 
 sheet(
   'page',
@@ -119,19 +119,15 @@ function PageTabs({ children }: { children: ComponentChildren }) {
   const theme = ui.theme.value
   // Each of these changes how wide the words are
   useLayoutEffect(() => {
-    let live = true
     const fit = () => {
       const el = ref.current
       const tabs = el?.querySelectorAll<HTMLElement>('.tab')
-      if (!live || !el || !tabs?.length) return
+      if (!el || !tabs?.length) return
       el.toggleAttribute('data-short', small)
       if (!small && tabs[tabs.length - 1].offsetTop > tabs[0].offsetTop + tabs[0].offsetHeight / 2) el.toggleAttribute('data-short', true)
     }
     fit()
-    document.fonts?.ready.then(fit)
-    return () => {
-      live = false
-    }
+    return whenFontsLoad(fit)
   }, [small, unit, language, theme])
   return (
     <div class="page-tabs" ref={ref}>

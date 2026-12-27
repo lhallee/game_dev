@@ -84,7 +84,18 @@ export class UiService {
   readonly size = signal<{ size: SizeClass; portrait: boolean; unit: number }>({ size: 'wide', portrait: false, unit: 1 })
   /** The interface's box, in CSS pixels. It changes with every step of a resize, so prefer `size`. */
   readonly page = signal({ width: 1920, height: 1080 })
+  /** Size of one layout unit for what's drawn over play. Below the usual phone size it keeps shrinking, so buttons and bars stay apart. */
+  readonly playUnit = computed(() => {
+    const { width, height } = this.page.value
+    return Math.min(this.size.value.unit, Math.min(width, height) / 640, Math.max(width, height) / 1400)
+  })
   readonly touch: Signal<TouchLayout>
+  /** Whether touch controls are on the screen. */
+  readonly touching = computed(() => {
+    const want = this.settings.text('controls.touch')
+    const wanted = want === 'on' || (want === 'auto' && this.device.value === 'touch')
+    return wanted && !this.screens.top.value && this.screens.hudVisible.value && this.hud.shown.value
+  })
   /** How much larger text is than the layout around it, from 1. Small screens and large text both raise it. */
   readonly crowding = computed(() =>
     Math.max(1, (typeUnit(this.size.value.unit) * this.settings.num('accessibility.textSize')) / this.size.value.unit),
@@ -256,6 +267,7 @@ export class UiService {
       input.settings.stickSensitivity = base.stickSensitivity * s.num('controls.stickSensitivity')
       input.settings.deadzone = s.num('controls.deadzone')
       input.settings.invertY = s.on('controls.invertY')
+      input.settings.rumble = s.num('controls.vibration')
     })
     effect(() => {
       time.baseScale = s.num('accessibility.gameSpeed')

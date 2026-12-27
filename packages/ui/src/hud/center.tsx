@@ -38,7 +38,8 @@ sheet(
   .combo-total { font-size: calc(26 * var(--t)); }
   &[data-tight] .combo { inset-block-start: 24%; }
   &[data-size="compact"] .combo { inset-block-start: 30%; }
-  &:not([data-touch]) .hud:has(.minimap) .combo { inset-block-start: max(36%, calc(var(--top) + var(--minimap) + 34u)); }
+  &:not([data-touch]) .hud:has(.minimap) .combo { inset-block-start: max(36%, calc(var(--top) + var(--minimap) + 50u)); }
+  &[data-tight] .hud:has(.minimap) .combo-total { display: none; }
   &[data-size="compact"] .combo-rank { font-size: calc(76 * var(--t)); }
 
   .prompt { position: absolute; left: 50%; bottom: max(30%, calc(21.5% + var(--said, 0px) + 18u)); display: flex; align-items: center; gap: 16u; transform: translateX(-50%); padding: 14u 60u; font-size: calc(27 * var(--t)); line-height: 1.2; white-space: nowrap; background: radial-gradient(closest-side, color-mix(in srgb, var(--world-shade) 62%, transparent), transparent); animation: gf-enter 0.12s both; }

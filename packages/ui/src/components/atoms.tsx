@@ -230,6 +230,21 @@ export function Rich({ text }: { text: string }) {
   )
 }
 
+/** Call `fit` each time fonts finish loading, until the returned function is called. A theme's fonts can arrive long after its styles. */
+export function whenFontsLoad(fit: () => void) {
+  const { fonts } = document
+  let live = true
+  const again = () => {
+    if (live) fit()
+  }
+  fonts?.ready.then(again)
+  fonts?.addEventListener?.('loadingdone', again)
+  return () => {
+    live = false
+    fonts?.removeEventListener?.('loadingdone', again)
+  }
+}
+
 /**
  * The largest type on a screen. Game names and translations vary in length, so
  * it shrinks until its longest line leaves the same margin after it as before it.
@@ -255,11 +270,10 @@ export function Display({
   const theme = ui.theme.value
   // Each of these changes how much room the text needs or has
   useLayoutEffect(() => {
-    let live = true
     const fit = () => {
       const el = ref.current
       const root = el?.closest('.gf')
-      if (!live || !el || !root) return
+      if (!el || !root) return
       el.style.removeProperty('zoom')
       const words = document.createRange()
       words.selectNodeContents(el)
@@ -290,10 +304,7 @@ export function Display({
       block?.toggleAttribute('data-high', space < 0.28)
     }
     fit()
-    document.fonts?.ready.then(fit)
-    return () => {
-      live = false
-    }
+    return whenFontsLoad(fit)
   }, [text, width, height, crowding, theme, clear])
   const Tag = (level ? `h${level}` : 'span') as 'h1'
   return (

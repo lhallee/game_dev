@@ -1,5 +1,6 @@
 import { defaultBindings, Strings, tune } from '@gf/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { whenFontsLoad } from '../src/components/atoms.tsx'
 import { addDevCommands, brief, complete, rangeFor, runCommand, words } from '../src/dev/commands.ts'
 import {
   broadside,
@@ -284,6 +285,43 @@ describe('layout', () => {
     // An upright tablet stacks its pages, and one on its side has room for both.
     expect(at(1024, 1366)).toEqual({ size: 'compact', portrait: true })
     expect(at(1366, 1024).size).not.toBe('compact')
+  })
+  it('measures again each time fonts arrive, until it is told to stop', () => {
+    const fonts = Object.assign(new EventTarget(), { ready: new Promise(() => {}) })
+    vi.stubGlobal('document', { fonts })
+    let times = 0
+    const stop = whenFontsLoad(() => times++)
+    fonts.dispatchEvent(new Event('loadingdone'))
+    fonts.dispatchEvent(new Event('loadingdone'))
+    expect(times).toBe(2)
+    stop()
+    fonts.dispatchEvent(new Event('loadingdone'))
+    expect(times).toBe(2)
+    vi.unstubAllGlobals()
+  })
+  it('keeps shrinking what is over play on phones too small for the menus to follow', async () => {
+    const { ui } = await boot()
+    const at = (width: number, height: number) => {
+      const unit = layoutUnit(width, height)
+      ui.size.value = { ...sizeClass(width, height, unit), unit }
+      ui.page.value = { width, height }
+      return { menus: unit, play: ui.playUnit.value }
+    }
+    for (const [w, h] of [
+      [3840, 2160],
+      [1920, 1080],
+      [960, 540],
+      [1024, 1366],
+      [844, 390],
+      [390, 844],
+    ] as const) {
+      const size = at(w, h)
+      expect(size.play, `${w}x${h}`).toBeCloseTo(size.menus, 2)
+    }
+    const small = at(667, 375)
+    expect(small.play).toBeLessThan(small.menus * 0.85)
+    // Turning the phone changes the layout, not the size of its buttons.
+    expect(at(375, 667).play).toBeCloseTo(small.play)
   })
   it('fades from one strength to the other without a step', () => {
     const strengths = [...fade(80, 0, 0, 60).matchAll(/ ([\d.]+)%, transparent/g)].map((m) => Number(m[1]))

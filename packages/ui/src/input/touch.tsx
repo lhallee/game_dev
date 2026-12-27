@@ -43,6 +43,7 @@ sheet(
 
   .touch-act { position: absolute; left: 50%; bottom: max(34%, calc(6% + var(--said, 0px) + 14u)); translate: -50% 0; display: flex; align-items: center; gap: 14u; width: max-content; max-width: 38%; min-height: 84u; padding: 10u 34u; pointer-events: auto; touch-action: none; font-size: var(--size-body); line-height: 1.15; animation: gf-enter 0.12s both; }
   .touch-act::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 42u; background: linear-gradient(90deg, var(--accent) calc(var(--hold, 0) * 100%), color-mix(in srgb, var(--world-shade) 82%, transparent) 0); border: 2.5u solid var(--world); }
+  &[dir="rtl"] .touch-act { direction: rtl; }
   .touch-act[data-down] { scale: 0.96; }
   .touch-act .icon { width: 38u; height: 38u; }
   .touch-act small { display: block; font-size: var(--size-small); }
@@ -60,46 +61,53 @@ sheet(
   &[data-touch] .vitals .bar-health { max-width: 280u; }
   &[data-touch] .compass { width: 440u; margin-inline-start: -220u; }
   &[data-touch] .aside { inset-block-start: calc(var(--top) + 92u); }
-  /* A phone held sideways has buttons all down its right side. The little map takes the compass's place, and tasks share the left with the notes. */
+  &[data-touch] .hud:has(.minimap) .combo { inset-block-start: max(36%, calc(var(--top) + var(--minimap) + 126u)); }
+  &[data-touch] .hud:has(.boss[data-on]) .minimap { display: none; }
+  &[data-touch] .combo-total { display: none; }
+  &[data-touch] .subtitles { inset: auto 500u 6% 285u; }
+  /* Room for two notes, or one while someone speaks. */
+  &[data-touch] .toasts > :nth-last-child(n + 3), &[data-touch][data-said] .toasts > :nth-last-child(n + 2) { display: none; }
+
+  /* A phone held sideways has buttons all down its right side. The little map takes the compass's place, tasks share the left with the notes, and the action sits between the thumbs. */
   &[data-touch][data-size="compact"][data-orient="landscape"] .aside { display: contents; }
   &[data-touch][data-size="compact"][data-orient="landscape"] .minimap { position: absolute; inset-block-start: max(18u, env(safe-area-inset-top)); left: 50%; margin-left: calc(var(--minimap) / -2); transform-origin: 50% 0; }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .objectives { position: absolute; inset-block-start: 31%; inset-inline-start: var(--left); width: 330u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.minimap) .compass { display: none; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] :is(.toasts, .objectives) { inset-block-start: 212u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .toasts { gap: 6u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .toast { padding-block: 6u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .objectives { position: absolute; inset-inline-start: var(--left); width: 330u; }
   &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.toast) .objectives, &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.area) .combo { opacity: 0; }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .touch-stick { bottom: max(158u, calc(env(safe-area-inset-bottom) + 128u)); }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .combo { scale: 0.8; transform-origin: 100% 0; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .area { inset: 9% 27% auto; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.boss[data-on], .hint) .vitals .bar-num { display: none; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .combo { inset-inline-end: 34%; inset-block-start: 13%; scale: 0.8; transform-origin: 100% 0; }
   &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.boss[data-on]) .combo { inset-block-start: 31%; }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .hint { inset-block-start: 20u; inset-inline-start: 34%; width: 35.5%; }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.hint) .toasts { inset-block-start: 31%; }
-  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.minimap) .compass, &[data-touch] .hud:has(.boss[data-on]) .minimap { display: none; }
-  &[data-touch] .combo { inset-inline-end: 34%; inset-block-start: 13%; }
-  &[data-touch] .combo-total { display: none; }
-  &[data-touch] .subtitles { inset-block-end: 6%; inset-inline: 22% 41%; }
-  /* Room for two notes between the bars and the stick. */
-  &[data-touch] .toasts > :nth-last-child(n + 3) { display: none; }
-  &[data-touch] .toasts { inset-block-start: 31%; }
-  &[data-touch][data-orient="portrait"] .toasts { inset-block-start: 26%; }
-  &[data-touch][data-orient="portrait"] .subtitles { inset-block-end: 45%; inset-inline: 5%; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.boss[data-on]) .toasts { inset-block-start: 226u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hint { inset-block-start: 20u; inset-inline-start: 34%; width: 33.5%; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .touch-stick { bottom: max(158u, calc(env(safe-area-inset-bottom) + 128u)); }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .touch-act { left: 42%; bottom: max(20%, calc(6% + var(--said, 0px) + 14u)); max-width: 33%; }
+
+  /* Upright, words stack between the bars and the buttons. */
   &[data-touch][data-orient="portrait"] .bar-num { display: none; }
   &[data-touch][data-orient="portrait"] .vitals .bar-health { max-width: 262u; }
-  &[data-touch][data-orient="portrait"] .aside { inset-block-start: 250u; }
+  &[data-touch][data-orient="portrait"] .area { inset-block-start: 190u; }
+  &[data-touch][data-orient="portrait"] .boss { inset-block-start: 208u; }
+  &[data-touch][data-orient="portrait"] .hint { inset-block-start: 208u; width: 88%; }
+  &[data-touch][data-orient="portrait"] .aside { inset-block-start: 214u; }
   &[data-touch][data-orient="portrait"] .aside:has(.minimap) { inset-block-start: 116u; }
-  &[data-touch][data-orient="portrait"] .combo { inset-inline-end: var(--right); inset-block-start: 27%; }
+  &[data-touch][data-orient="portrait"] .toasts { inset-block-start: 410u; }
+  &[data-touch][data-orient="portrait"] .combo { inset-inline-end: var(--right); inset-block-start: 410u; }
+  &[data-touch][data-orient="portrait"] .hud:has(.area) .toasts { inset-block-start: 456u; }
+  &[data-touch][data-orient="portrait"] .hud:has(.boss[data-on]) :is(.toasts, .combo) { inset-block-start: 446u; }
+  &[data-touch][data-orient="portrait"] .hud:has(.minimap) :is(.toasts, .combo) { inset-block-start: 480u; }
+  &[data-touch][data-orient="portrait"] .hud:has(.hint) .toasts { inset-block-start: 515u; }
+  &[data-touch][data-orient="portrait"] .subtitles { inset: auto 5% 45%; }
 `,
 )
 
 /** A stick, a look area, and buttons, for playing without a keyboard or pad. */
 export function TouchLayer() {
   const ui = useUi()
-  const on = useComputed(() => {
-    const want = ui.settings.text('controls.touch')
-    return (
-      (want === 'on' || (want === 'auto' && ui.device.value === 'touch')) &&
-      !ui.screens.top.value &&
-      ui.screens.hudVisible.value &&
-      ui.hud.shown.value
-    )
-  })
-  const active = on.value
+  const active = ui.touching.value
   useLayoutEffect(() => {
     ui.nav?.root.toggleAttribute('data-touch', active)
   }, [ui, active])
@@ -194,7 +202,7 @@ function Stick({ held }: { held: Held }) {
         onPointerMove={(e) => {
           const g = grip.current
           if (g?.id !== e.pointerId) return
-          const r = RADIUS * ui.size.peek().unit
+          const r = RADIUS * ui.playUnit.peek()
           let dx = e.clientX - g.x
           let dy = e.clientY - g.y
           const len = Math.hypot(dx, dy)
@@ -354,7 +362,7 @@ function TouchControls() {
     )
   }
   return (
-    <div class="touch">
+    <div class="touch" style={`--u:${ui.playUnit.value.toFixed(4)}px`}>
       <Look />
       <Stick held={held} />
       <div class="touch-pad">

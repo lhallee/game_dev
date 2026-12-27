@@ -15,6 +15,7 @@ sheet(
   .hud[data-hidden] { opacity: 0; visibility: hidden; }
   /* The spell wheel needs the middle of the screen. */
   .hud[data-wheel] :is(.prompt, .center, .combo, .subtitles) { opacity: 0; }
+  .hud[dir="ltr"] :is(h3, p, li, small, span, b) { unicode-bidi: plaintext; }
   .hud-part { position: absolute; opacity: 0; transition: opacity 0.7s; }
   .hud-part[data-on] { opacity: 1; transition-duration: 0.12s; }
   .hud-shade { position: absolute; inset: 0; opacity: var(--hud-shade, 0.4); background:

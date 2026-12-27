@@ -297,6 +297,25 @@ describe('the HUD', () => {
   })
 })
 
+describe('touch controls in a language read from the right', () => {
+  it('keep the HUD on its usual sides, because thumbs stay where they are', async () => {
+    const s = await stage()
+    const hud = () => $(s, '.hud')?.getAttribute('dir')
+    await s.do(() => void (s.ui.locale.language = 'ar'))
+    expect(s.el.querySelector('.gf')?.getAttribute('dir') ?? s.el.getAttribute('dir')).toBe('rtl')
+    expect(hud()).toBeNull()
+    await s.do(() => s.ui.settings.set('controls.touch', 'on'))
+    await s.run(1 / 30)
+    expect($(s, '.touch')).toBeTruthy()
+    expect(hud()).toBe('ltr')
+    await s.do(() => s.ui.settings.set('controls.touch', 'off'))
+    await s.run(1 / 30)
+    expect($(s, '.touch')).toBeNull()
+    expect(hud()).toBeNull()
+    s.end()
+  })
+})
+
 describe('scenes', () => {
   it('show what is said while the HUD is away, with title cards over them', async () => {
     const s = await stage()

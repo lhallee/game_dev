@@ -312,7 +312,7 @@ export const meridian = defineTheme({
   .combo-rank { font: 180 calc(224 * var(--t))/0.8 'Saira Variable', sans-serif; letter-spacing: -0.04em; }
   .combo-hits b { font-weight: 300; }
   .toast::before { background: linear-gradient(var(--accent), var(--accent)) 0 0 / 5u 100% no-repeat, rgb(11 16 20 / 0.82); box-shadow: none; }
-  &[dir="rtl"] .toast::before { background-position: 100% 0; }
+  .toast:dir(rtl)::before { background-position: 100% 0; }
   &[data-motion="full"] .toast { animation: gf-wipe 0.34s var(--ease) both; }
   .prompt { background: none; isolation: isolate; }
   .prompt::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgb(11 16 20 / 0.76); }
@@ -395,6 +395,7 @@ export const meridian = defineTheme({
   &[data-size="compact"] .level-badge { width: 104u; height: 104u; font-size: calc(54 * var(--t)); }
   &[data-size="compact"] .level-medal b { font-size: calc(58 * var(--t)); }
   &[data-size="compact"] .vitals .bar-health { width: 320u; height: 13u; }
+  &[data-tight]:not([data-size="compact"]) .hud:has(.minimap) .combo-rank { font-size: calc(165 * var(--t)); }
   &[data-size="compact"] .combo-rank { font-size: calc(120 * var(--t)); }
   &[data-size="compact"] .dialog { padding: 40u 42u 36u; }
   &[data-size="compact"] .title-seal { width: 110u; height: 110u; inset-block-end: calc(100% + 20u); }

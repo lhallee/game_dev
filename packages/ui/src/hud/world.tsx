@@ -217,7 +217,7 @@ export function DamageNumbers() {
   )
   useFrame((dt) => {
     if (!live.current.length) return
-    const unit = ui.size.peek().unit
+    const unit = ui.playUnit.peek()
     live.current = live.current.filter((n) => {
       n.age += dt
       const t = n.age / n.life

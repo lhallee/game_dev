@@ -12,7 +12,7 @@ sheet(
   .toast { position: relative; isolation: isolate; display: flex; align-items: center; gap: 16u; min-width: 330u; max-width: 560u; padding-block: 10u; padding-inline: 14u 70u; line-height: 1.25; text-wrap: pretty; animation: gf-toast 0.32s var(--ease) both; }
   .toast[data-leaving] { animation: gf-leave 0.35s both; }
   .toast::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--world-shade) 80%, transparent) 30%, transparent); }
-  &[dir="rtl"] .toast::before { background: linear-gradient(270deg, color-mix(in srgb, var(--world-shade) 80%, transparent) 30%, transparent); }
+  .toast:dir(rtl)::before { background: linear-gradient(270deg, color-mix(in srgb, var(--world-shade) 80%, transparent) 30%, transparent); }
   .toast .icon { width: 38u; height: 38u; color: oklch(from var(--tone, var(--world)) 0.86 max(c, 0.05) h); }
   .toast small { display: block; font-size: var(--size-small); }
   .toast[data-tone="good"] { --tone: var(--good); }
@@ -23,17 +23,21 @@ sheet(
   @keyframes gf-toast { from { opacity: 0; transform: translateX(-28px); } }
   &[data-size="compact"] .toasts { inset-block-start: 32%; }
   &[data-tight] .toasts > :nth-last-child(n + 3) { display: none; }
-  &[data-size="compact"] .toast { max-width: 460u; }
-  &[data-size="compact"][data-orient="portrait"] .toast { min-width: 280u; max-width: 400u; padding-inline-end: 24u; }
+  &[data-size="compact"] .toast { max-width: 370t; }
+  &[data-size="compact"] :is(.toast[data-tone="level"], .toast[data-tone="quest"]) { font-size: var(--size-body); }
+  &[data-size="compact"][data-orient="portrait"] .toast { min-width: 280u; max-width: 325t; padding-inline-end: 24u; }
 
   .hint { position: absolute; inset-inline-start: var(--left); inset-block-end: 31%; width: min(var(--hint, 500u), 46%); padding: 22u 28u 24u; isolation: isolate; color: var(--ink); animation: gf-rise var(--enter) var(--ease) both; }
   .hint::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface); box-shadow: 0 12u 40u rgb(0 0 0 / 0.4); }
   .hint .h3 { margin-block-end: 6u; }
   .hud:has(.hint) .toasts { inset-block-start: 12%; }
   /* Large text in a small window: stay left of the prompt in the middle. */
-  &[data-tight] .hint { width: min(var(--hint, 500u), 30%); }
+  &[data-tight] .hint { width: min(var(--hint, 500u), 29%); }
+  &[data-tight] .toast { max-width: 460u; }
+  &[data-tight][data-size="medium"] .hint { width: 26%; }
+  &[data-tight][data-size="medium"] .toast { max-width: 350u; }
   /* A phone has one place for words, near the top. A hint takes it, and the rest waits. */
-  &[data-size="compact"] .hint { inset-block: 15% auto; width: min(560u, 88%); }
+  &[data-size="compact"] .hint { inset-block: 15% auto; width: min(600u, 88%); }
   &[data-size="compact"] .hud:has(.hint) .toasts { inset-block-start: 36%; }
   &[data-size="compact"] .hud:has(.hint) :is(.minimap, .objectives, .compass, .combo) { opacity: 0; }
   &[data-size="compact"] .hud:has(.hint) .area { display: none; }
@@ -161,14 +165,16 @@ export function Subtitles() {
   const line = useRef<HTMLParagraphElement>(null)
   // The prompt stands above whatever is being said, however many lines it takes.
   useLayoutEffect(() => {
-    ui.nav?.root.style.setProperty('--said', `${line.current?.offsetHeight ?? 0}px`)
+    const root = ui.nav?.root
+    root?.style.setProperty('--said', `${line.current?.offsetHeight ?? 0}px`)
+    root?.toggleAttribute('data-said', !!line.current)
   })
   // Conversations show their own text, and menus cover the speaker.
   if (!s || (top && top.def.id !== 'cutscene')) return null
   if (s.sound ? !ui.settings.on('accessibility.soundCaptions') : !ui.settings.on('accessibility.subtitles')) return null
   const text = ui.t(s.text)
   return (
-    <div class="subtitles" data-cutscene={top ? '' : undefined} style={subtitleStyle(ui)}>
+    <div class="subtitles" data-cutscene={top ? '' : undefined} style={`${subtitleStyle(ui)};--u:${ui.playUnit.value.toFixed(4)}px`}>
       <p class="subtitle" data-sound={s.sound ? '' : undefined} ref={line}>
         {s.direction !== undefined && (
           <span class="subtitle-from">

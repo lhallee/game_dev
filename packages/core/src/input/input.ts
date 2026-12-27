@@ -7,6 +7,8 @@ export interface InputSettings {
   stickSensitivity: number
   invertY: boolean
   deadzone: number
+  /** Scales every gamepad shake, 0 to 1. */
+  rumble: number
 }
 
 export type InputContext = 'gameplay' | 'ui' | 'none'
@@ -36,6 +38,7 @@ export class Input {
     stickSensitivity: 3.2,
     invertY: false,
     deadzone: 0.14,
+    rumble: 1,
   }
   /** Real-time seconds. */
   now = 0
@@ -113,7 +116,8 @@ export class Input {
 
   /** Shake the gamepad, if the player is using one. Strengths are 0..1: `strong` is a deep thud, `weak` a fine buzz. */
   rumble(strong: number, weak: number, seconds: number) {
-    if (this.device === 'gamepad') this._rumble?.(strong, weak, seconds)
+    const k = this.settings.rumble
+    if (this.device === 'gamepad' && k > 0) this._rumble?.(strong * k, weak * k, seconds)
   }
 
   // --- driving from code: bots, tests, cutscenes, touch controls ---

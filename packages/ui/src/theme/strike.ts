@@ -329,7 +329,7 @@ export const strike = defineTheme({
   .boss .bar-health { --tone: var(--accent) !important; height: 22u; }
   .boss .bar-lag { background: #fff; }
   .boss-pips i { rotate: none; transform: skewX(-24deg); width: 44u; height: 9u; }
-  &:not([data-size="compact"]) .area { inset-block: auto 63%; justify-items: start; text-align: start; padding-inline-start: 7%; background: linear-gradient(90deg, rgb(5 6 7 / 0.72), transparent 60%); }
+  &:not([data-size="compact"]) .area { inset-block: auto 63%; inset-inline: 0 26%; justify-items: start; text-align: start; padding-inline-start: 7%; background: linear-gradient(90deg, rgb(5 6 7 / 0.72), transparent 82%); }
   &:not([data-size="compact"]) .area .display { font-size: calc(var(--n-title) * 0.6 * var(--u)); }
   .area-line { width: 210u; height: 13u; background: var(--accent); transform: skewX(-24deg); }
 
@@ -388,6 +388,7 @@ export const strike = defineTheme({
   &[data-size="compact"] .level-badge { width: 100u; height: 82u; font-size: calc(68 * var(--t)); }
   &[data-size="compact"] .vitals .bar-health { width: 340u; height: 20u; }
   &[data-size="compact"] .level-medal b { font-size: calc(68 * var(--t)); }
+  &[data-tight]:not([data-size="compact"]) .hud:has(.minimap) .combo-rank { font-size: calc(165 * var(--t)); }
   &[data-size="compact"] .combo-rank { font-size: calc(130 * var(--t)); }
   &[data-size="compact"] .dialog { padding: 50u 60u; }
   &[data-orient="portrait"] .title-shade, &[data-orient="portrait"] .card-shade { background: linear-gradient(8deg, rgb(12 13 15 / 0.95) 48%, var(--accent) 48% 48.6%, transparent 48.6%); }

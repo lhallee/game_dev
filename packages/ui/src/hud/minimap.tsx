@@ -26,7 +26,7 @@ sheet(
   .minimap-n b { display: grid; place-items: center; width: 26u; height: 26u; margin: -13u; border-radius: 50%; background: var(--world-shade); font-weight: inherit; }
   .minimap-you { position: absolute; z-index: 3; left: 50%; top: 50%; width: 34u; height: 34u; margin: -17u; overflow: visible; }
   &[data-size="compact"] .minimap { scale: 0.7; transform-origin: 100% 0; margin-block-end: -70u; }
-  &[dir="rtl"][data-size="compact"] .minimap { transform-origin: 0 0; }
+  &[data-size="compact"] .minimap:dir(rtl) { transform-origin: 0 0; }
 `,
 )
 
@@ -61,7 +61,7 @@ function MinimapFace() {
     const el = canvas.current
     const g = el?.getContext('2d')
     if (!m || !el || !g || !carto) return
-    const unit = ui.size.peek().unit * ui.settings.num('accessibility.hudScale')
+    const unit = ui.playUnit.peek() * ui.settings.num('accessibility.hudScale')
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1)
     // A turned square has to be wider than the circle to cover it.
     const px = Math.ceil(SIZE * unit * dpr * 1.02)

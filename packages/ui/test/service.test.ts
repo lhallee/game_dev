@@ -79,6 +79,22 @@ describe('settings', () => {
     expect(Object.keys(heard)).toEqual(expect.arrayContaining([...ui.settings.defs.keys()]))
   })
 
+  it('changes how the mouse, the sticks, and the shaking of the pad feel', async () => {
+    const { game, ui } = await boot()
+    const shakes: number[] = []
+    game.input._rumble = (strong) => void shakes.push(strong)
+    game.input.device = 'gamepad'
+    const mouse = game.input.settings.mouseSensitivity
+    ui.settings.set('controls.mouseSensitivity', 2)
+    expect(game.input.settings.mouseSensitivity).toBeCloseTo(mouse * 2)
+    game.input.rumble(0.8, 0.4, 0.1)
+    ui.settings.set('controls.vibration', 0.5)
+    game.input.rumble(0.8, 0.4, 0.1)
+    ui.settings.set('controls.vibration', 0)
+    game.input.rumble(0.8, 0.4, 0.1)
+    expect(shakes).toEqual([0.8, 0.4])
+  })
+
   it('slows the whole game when asked', async () => {
     const { game, ui } = await boot()
     ui.settings.set('accessibility.gameSpeed', 0.6)

@@ -421,8 +421,8 @@ export const folio = defineTheme({
   .vitals .bar-health { margin-inline-start: 0; box-shadow: 0 0 0 2.5u #d3a64e, 0 0 0 4.5u rgb(20 14 8 / 0.85); }
   .vitals .bar-health::after, .boss .bar-health::after, .boss .bar-health::before { content: ''; position: absolute; inset-inline-start: calc(100% - 1u); top: 50%; width: 46u; height: 46u; translate: 0 -50%; scale: -1 1; background: var(--art-finial) center / contain no-repeat; filter: drop-shadow(0 1u 2u rgb(0 0 0 / 0.8)); }
   .boss .bar-health::before { inset-inline: auto calc(100% - 1u); scale: 1 1; }
-  &[dir="rtl"] .vitals .bar-health::after, &[dir="rtl"] .boss .bar-health::after { scale: 1 1; }
-  &[dir="rtl"] .boss .bar-health::before { scale: -1 1; }
+  .vitals .bar-health:dir(rtl)::after, .boss .bar-health:dir(rtl)::after { scale: 1 1; }
+  .boss .bar-health:dir(rtl)::before { scale: -1 1; }
   .bar-num { inset-inline-start: calc(100% + 54u); }
   .ability-face::before { inset: -8u; opacity: 1; background: var(--art-medal) center / contain no-repeat, radial-gradient(circle, color-mix(in srgb, var(--el, #3a2d1f) 46%, #1a130b) 30%, #1a130b 66%, transparent 67%); }
   .ability[data-active] .ability-face::before, .ability[data-selected] .ability-face::before { background: var(--art-medal-on) center / contain no-repeat, radial-gradient(circle, color-mix(in srgb, var(--el, #3a2d1f) 70%, #2a1d10) 30%, #1a130b 66%, transparent 67%); }
@@ -433,7 +433,7 @@ export const folio = defineTheme({
   .toast { color: var(--ink); text-shadow: none; padding-block: 9u; padding-inline: 18u 62u; }
   &[data-size="compact"][data-orient="portrait"] .toast { padding-inline-end: 46u; }
   .toast::before { background: var(--sheet); clip-path: polygon(0 0, 100% 0, calc(100% - 22u) 50%, 100% 100%, 0 100%); box-shadow: none; }
-  &[dir="rtl"] .toast::before { background: var(--sheet); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 22u 50%); }
+  .toast:dir(rtl)::before { background: var(--sheet); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 22u 50%); }
   .toast { filter: drop-shadow(0 4u 9u rgb(20 12 4 / 0.45)); }
   .toast .icon { color: var(--tone, var(--ink)); filter: none; }
   .toast[data-tone="quest"] .icon, .toast[data-tone="level"] .icon { color: var(--accent-ink); }

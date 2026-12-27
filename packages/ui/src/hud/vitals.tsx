@@ -22,7 +22,7 @@ sheet(
   .bar > .bar-shield { inset-inline-start: calc(var(--v, 0) * 100%); width: calc(var(--s, 0) * 100%); inset-inline-end: auto; transform: none; background: var(--shield); }
   .bar-health { width: 460u; height: 20u; }
   .bar-num { position: absolute; inset-inline-start: calc(100% + 16u); inset-block: 0; display: flex; align-items: center; font-size: calc(24 * var(--t)); line-height: 1; }
-  &[dir="rtl"] .bar > i { transform-origin: right; }
+  .bar:dir(rtl) > i { transform-origin: right; }
 
   .statuses { display: flex; gap: 10u; min-height: 46u; align-items: flex-end; }
   .status { position: relative; display: grid; place-items: center; width: 46u; height: 46u; isolation: isolate; }
@@ -37,6 +37,7 @@ sheet(
   .status b { position: absolute; inset-inline-end: -6u; inset-block-end: -5u; min-width: 1.3em; padding-inline: 0.25em; text-align: center; font-size: calc(17 * var(--t)); line-height: 1.3; background: var(--world-shade); color: var(--world); border-radius: 1em; }
   .status[data-ending] .icon { animation: gf-pulse 0.7s infinite; }
 
+  &[data-size="medium"] .vitals .bar-health { max-width: 390u; }
   &[data-size="compact"] .bar-health { width: 330u; height: 18u; }
   &[data-size="compact"] .bar { width: 240u; }
   &[data-size="compact"] .level-medal { width: 72u; height: 72u; }
