@@ -1,7 +1,7 @@
 import { Combatant, Fighter } from '@gf/combat'
 import { at, type Entity, type Game, Name, Player, Transform } from '@gf/core'
 import { Caster, SpellHand } from '@gf/magic'
-import { Motor } from '@gf/movement'
+import { defineMovement, Motor, type MovementProfile, movementProfile } from '@gf/movement'
 import type { Bodies } from './bodies.ts'
 import { groundAt } from './who.ts'
 
@@ -11,6 +11,8 @@ export interface HeroDef {
   look?: string
   /** Movement profile. 'hero' has every move: slides, wall runs, air dashes, and the rest. */
   moves?: string
+  /** Moves they can't do until something in the story unlocks them, with `{ unlock: 'move', id: 'glide' }`. */
+  locked?: readonly Move[]
   /** Movesets carried, first one in hand. With items in the story, what the player wears decides instead. */
   weapons?: string[]
   /** Spells known from the start, in the order of their buttons. */
@@ -23,6 +25,31 @@ export interface HeroDef {
   radius?: number
   team?: string
 }
+
+/** What a skill, item, or quest can unlock. */
+export type Move = keyof typeof moves
+const moves = {
+  'air-jump': (p: MovementProfile, on: boolean, full: MovementProfile) => {
+    p.jump.airJumps = on ? Math.max(1, full.jump.airJumps) : 0
+  },
+  'wall-jump': flip('bounce'),
+  'wall-run': flip('wallrun'),
+  climb: flip('climb'),
+  mantle: flip('mantle'),
+  slide: flip('slide'),
+  dash: flip('dash'),
+  glide: flip('glide'),
+  grapple: flip('grapple'),
+  swim: flip('swim'),
+  fly: flip('fly'),
+}
+function flip(part: 'bounce' | 'wallrun' | 'climb' | 'mantle' | 'slide' | 'dash' | 'glide' | 'grapple' | 'swim' | 'fly') {
+  return (p: MovementProfile, on: boolean) => {
+    p[part].on = on
+  }
+}
+/** A hero with moves to learn has a profile of their own, so nobody else forgets how to jump. */
+const profileOf = (hero: HeroDef) => (hero.locked?.length ? 'player' : (hero.moves ?? 'hero'))
 
 /** Create the player, or move the one there is. */
 export function placeHero(game: Game, hero: HeroDef, x: number, z: number, yaw = 0): Entity {
@@ -39,7 +66,7 @@ export function placeHero(game: Game, hero: HeroDef, x: number, z: number, yaw =
     at(x, y, z, yaw),
     Player(),
     Name({ name: game.maybe('story')?.playerName ?? '' }),
-    Motor({ profile: hero.moves ?? 'hero', height, radius, yaw }),
+    Motor({ profile: profileOf(hero), height, radius, yaw }),
     Combatant({ team: hero.team ?? 'heroes', hp: hero.hp ?? 100, maxHp: hero.hp ?? 100, height, radius }),
     Fighter({ weapons: [...(hero.weapons ?? ['longsword'])] }),
   )
@@ -114,6 +141,21 @@ export function bindHero(game: Game, hero: HeroDef, bodies: Bodies): void {
     events.on('rpg:unlock', learn)
     events.on('player:spawn', learn)
     events.on('game:load', learn)
+  }
+
+  // --- moves ---
+
+  if (hero.locked?.length) {
+    const full = movementProfile(hero.moves ?? 'hero')
+    const mine = defineMovement({ name: 'player', extends: full.name })
+    const unlock = () => {
+      const known = new Set(rpg?.hero.unlocked('move'))
+      for (const id of hero.locked ?? []) moves[id](mine, known.has(id), full)
+    }
+    unlock()
+    events.on('rpg:unlock', unlock)
+    events.on('player:spawn', unlock)
+    events.on('game:load', unlock)
   }
 
   // --- saved games ---

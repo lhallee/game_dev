@@ -1,3 +1,5 @@
+import '@gf/ai/bosses/samples/the-warden'
+import '@gf/ai/enemies/samples/beasts'
 import { Combatant, hitSpec } from '@gf/combat'
 import { Player, Transform } from '@gf/core'
 import { village } from '@gf/rpg/samples/village/index'
@@ -44,13 +46,11 @@ describe('a whole game without a screen', () => {
     const { menus, screens } = game.service('ui')
     const c = game.world.need(kit.player!, Combatant)
     const at = game.world.need(kit.player!, Transform).position.clone()
-    game
-      .service('combat')
-      .strike(kit.player!, hitSpec({ damage: 9999, blockable: false, dodgeable: false }), {
-        attacker: null,
-        at,
-        direction: new Vector3(0, 0, 1),
-      })
+    game.service('combat').strike(kit.player!, hitSpec({ damage: 9999, blockable: false, dodgeable: false }), {
+      attacker: null,
+      at,
+      direction: new Vector3(0, 0, 1),
+    })
     expect(c.dead).toBe(true)
     await settle(kit, 6)
     expect(kit.state).toBe('fallen')

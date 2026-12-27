@@ -1,5 +1,7 @@
 import { people as kinds, type PersonDef, personById } from '@gf/ai'
 import '@gf/ai/life/samples'
+import { Voice } from '@gf/audio'
+import { Combatant } from '@gf/combat'
 import { type Entity, type Game, Order, Player, Transform, tune } from '@gf/core'
 import { Actor } from '@gf/story'
 import { Vector3 } from 'three'
@@ -18,7 +20,7 @@ export const castTuning = tune('kit.people', {
 export interface Role {
   /** The kind of person they are: how they walk, talk, and react to danger. See `definePerson` in @gf/ai. */
   kind?: string
-  /** Who they look like, if not what their definition says. Without either, a character with their own id or their role is used. */
+  /** Who they look like, if not what their definition says. Without either, a character with their own id or their role is used. Works for enemies, too. */
   look?: string
 }
 
@@ -43,7 +45,11 @@ export class Cast {
     }
     game.events.on('story:activity', ({ person }) => this.direct(person))
     game.events.on('story:person', ({ person }) => {
-      if (!game.service('story').people.state(person).alive) this.exit(person)
+      if (game.service('story').people.state(person).alive) return
+      const e = this.on.get(person)
+      // Someone who fell in a fight is left lying there. Someone the story buried is simply gone.
+      if (e !== undefined && game.world.get(e, Combatant)?.dead) this.on.delete(person)
+      else this.exit(person)
     })
     game.events.on('game:load', () => {
       for (const id of [...this.on.keys()]) this.exit(id)
@@ -86,10 +92,19 @@ export class Cast {
     return kinds.get(id) ?? kinds.get(def.role ?? '') ?? personById('villager')
   }
 
+  /** The kind of person someone is, and the body they get. `look` is empty if there is none that fits. */
+  appearance(id: string): { kind: PersonDef; look: string } {
+    const kind = this.kindFor(id)
+    const def = this.game.service('story').content.get('person', id)
+    const anim = this.game.maybe('anim')
+    const wishes = [this.roles[id]?.look, def.look, id, def.role, kind.look].filter((l): l is string => !!l)
+    return { kind, look: anim ? (wishes.find((l) => anim.has(l)) ?? '') : kind.look }
+  }
+
   enter(id: string, x: number, z: number): Entity {
     const { game } = this
     const story = game.service('story')
-    const kind = this.kindFor(id)
+    const { kind, look } = this.appearance(id)
     const def = story.content.get('person', id)
     const plan = story.people.planned(id)
     const home = def.home ? story.places.positionOf(def.home) : null
@@ -99,10 +114,9 @@ export class Cast {
       task: this.task(plan.doing, plan.place),
     })
     game.world.add(e, Actor({ id }))
-    const anim = game.maybe('anim')
-    const looks = [this.roles[id]?.look, def.look, id, def.role, kind.look].filter((l): l is string => !!l)
-    const look = looks.find((l) => anim?.has(l))
-    if (anim && look) this.bodies.dress(e, look)
+    if (look) this.bodies.dress(e, look)
+    // Everyone in the story sounds like themselves, in talk and out of it.
+    if (!game.world.has(e, Voice)) game.world.add(e, Voice({ name: def.voice ?? id, body: 'flesh' }))
     this.on.set(id, e)
     return e
   }

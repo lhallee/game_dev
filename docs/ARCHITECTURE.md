@@ -106,7 +106,7 @@ IDs are kebab-case and unique within their kind. Content files import only from 
 
 ## Feel lives in tunables
 
-Any number a designer would want to change goes through `tune('path', { ... })` and is read at the moment of use. Tunables can be changed live, from a URL (`?tune=movement.run.speed:9`), and from a game's `tuning` preset.
+Any number a designer would want to change goes through `tune('path', { ... })` and is read at the moment of use. Tunables can be changed live, from a URL (`?tune=movement.hero.run.speed:9`), and from a game's `tuning` preset.
 
 ## Randomness
 

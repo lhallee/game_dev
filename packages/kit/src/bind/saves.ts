@@ -1,4 +1,5 @@
-import { type Game, Order, type SaveMeta } from '@gf/core'
+import { type Game, Order, Player, type SaveMeta } from '@gf/core'
+import { Motor } from '@gf/movement'
 import type { SaveSlotView } from '@gf/ui'
 
 /** Seconds spent in this adventure, kept in the save. */
@@ -71,7 +72,7 @@ export function bindSaves(game: Game, clock: PlayClock, load: (slot: string) => 
   }
   let last = Number.NEGATIVE_INFINITY
   const autosave = () => {
-    if (!ui.settings.on('gameplay.autosave') || game.time.realElapsed - last < 20) return
+    if (game.time.realElapsed - last < 20) return
     last = game.time.realElapsed
     // Two turns, so a save made at a bad moment never replaces the only good one.
     const old = saves.slots.value.filter((s) => s.kind === 'auto')
@@ -90,6 +91,13 @@ export function bindSaves(game: Game, clock: PlayClock, load: (slot: string) => 
   })
   game.events.on('story:checkpoint', autosave)
   game.events.on('story:beat', autosave)
+  // Between those moments, every few minutes, once the player has both feet on the ground.
+  game.system('update', Order.update.ui + 5, 'kit:autosave', () => {
+    const minutes = ui.settings.num('gameplay.autosave')
+    if (minutes <= 0 || game.time.paused || game.time.realElapsed - last < minutes * 60) return
+    const me = game.world.first(Player, Motor)
+    if (me !== undefined && game.world.need(me, Motor).grounded) autosave()
+  })
   refresh()
   return { save, autosave, refresh }
 }

@@ -81,8 +81,10 @@ export interface GameDef {
   rpg?: RpgModuleOptions
   magic?: MagicOptions
   audio?: AudioModuleOptions
-  /** Lines shown while loading. */
+  /** Lines shown while loading: text, or ids from `strings`. */
   tips?: readonly string[]
+  /** Text by language and id, for translations and for changing the engine's own words: `{ fr: { 'pause.quit': 'Quitter' } }`. */
+  strings?: Readonly<Record<string, Readonly<Record<string, string>>>>
   settings?: SettingDef[]
   /** How this game feels: values for tunables, by group. The tuning panel (`?dev`) can copy a session in this form. */
   tuning?: Readonly<Record<string, TuneGroup>>

@@ -2,6 +2,8 @@ import { applyTunables, DEG, type Entity, Game, MemoryStorage, Player, Transform
 import { Motor, OrbitRig } from '@gf/movement'
 import type { LandService, LandSource, LatLon } from '@gf/world'
 import { Vector3 } from 'three'
+import { Ahead } from './ahead.ts'
+import { bindBosses } from './bind/boss.ts'
 import { bindHud } from './bind/hud.ts'
 import { bindMap } from './bind/map.ts'
 import { bindMenus } from './bind/menus.ts'
@@ -11,7 +13,9 @@ import { bindSettings } from './bind/settings.ts'
 import { bindTalk, type Curtain } from './bind/talk.ts'
 import { Bodies } from './bodies.ts'
 import { Cast } from './cast.ts'
+import { checkGame } from './check.ts'
 import type { GameDef, StartOptions } from './define.ts'
+import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
 import { bindHero, placeHero } from './hero.ts'
 import { installModules, installUi, type Screen } from './modules.ts'
@@ -43,6 +47,7 @@ export class Kit {
   private readonly curtain: Curtain
   private readonly clock: PlayClock
   private readonly orbit: OrbitRig | null
+  private readonly ahead: Ahead
   /** Counts comings and goings, so whatever was still on its way when the player left does nothing on arrival. */
   private turn = 0
 
@@ -77,7 +82,14 @@ export class Kit {
     })
     const kit = new Kit(game, def, screen, sky, o)
     report('engine', 0.55)
+    if (screen) {
+      const { combatFeel, gearView } = await import('./feel/index.ts')
+      combatFeel(game)
+      gearView(game)
+    }
     await def.setup?.(kit)
+    const problems = checkGame(game, def, kit.cast)
+    if (problems.length) throw new Error(`"${def.title}" names things that don't exist:\n  ${problems.join('\n  ')}`)
     // Everything listens now, so let each part hear the player's settings.
     game.service('ui').settings.announce()
     return kit
@@ -95,9 +107,12 @@ export class Kit {
     this.clock = new PlayClock(game)
     bindHero(game, def.hero ?? {}, this.bodies)
     bindFoes(game)
+    clearFallen(game)
+    this.ahead = new Ahead(game)
     bindSettings(game, { quality: o.quality })
     bindHud(game)
     bindMenus(game)
+    bindBosses(game, this.bodies)
     this.curtain = bindTalk(game).curtain
     bindMap(game)
     bindPhoto(game)
@@ -253,7 +268,9 @@ export class Kit {
       if (mine !== this.turn) return false
       step('people', 0.85)
       this.cast.gather()
-      await this.bodies.ready()
+      const me = this.player
+      const at = me === undefined ? undefined : game.world.need(me, Transform).position
+      await this.ahead.prepare([...this.bodies.looks(), ...(at ? this.ahead.looksNear(at.x, at.z) : [])])
       if (mine !== this.turn) return false
       step('shaders', 0.92)
       const render = game.service('render')

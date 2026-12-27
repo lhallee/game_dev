@@ -1,4 +1,5 @@
 import { animals, bosses, Enemy, enemies, Person, people } from '@gf/ai'
+import { Voice } from '@gf/audio'
 import { Combatant, Fighter } from '@gf/combat'
 import { type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
 import { Motor, movementProfile, PlayerControl } from '@gf/movement'
@@ -7,17 +8,17 @@ import type { Object3D } from 'three'
 import { Vector3 } from 'three'
 import { heightOf } from './who.ts'
 
-/** Movesets whose weapon model goes by another name, or that hold one in each hand. */
-const ARMS: Record<string, readonly string[]> = {
-  longsword: ['longsword'],
-  greatsword: ['greatsword'],
-  'dual-blades': ['dagger', 'dagger'],
-  spear: ['spear'],
-  hammer: ['hammer'],
-  staff: ['staff'],
-  bow: ['bow'],
-  unarmed: [],
-}
+/** What a blow to a body sounds like, by the tags of its definition. Flesh, if none of these fits. */
+const MADE_OF: readonly (readonly [tag: string, body: string])[] = [
+  ['construct', 'stone'],
+  ['stone', 'stone'],
+  ['metal', 'metal'],
+  ['armored', 'metal'],
+  ['bone', 'bone'],
+  ['undead', 'bone'],
+  ['wood', 'wood'],
+  ['spirit', 'spirit'],
+]
 
 export interface BodyOptions {
   /** Which character each one is drawn as, by the id of the person, enemy, or animal. Wins over what their definition says. */
@@ -50,19 +51,24 @@ export class Bodies {
       world.onAdd(Enemy, (e) => {
         const { kind } = world.need(e, Enemy)
         const def = enemies.get(kind) ?? bosses.get(kind)
-        if (def) this.dress(e, o.looks?.[def.id] ?? def.look, def.scale)
+        if (def) this.dress(e, o.looks?.[def.id] ?? def.look, def.scale, def.death)
       })
       world.onAdd(Person, (e) => {
         const def = people.get(world.need(e, Person).kind)
         if (def && !this.dressed(e)) this.dress(e, o.looks?.[def.id] ?? def.look)
       })
-      world.onAdd(Fighter, (e) => this.arm(e))
+      // Everyone holds something that suits their moves. Only an item with a design of its own changes that.
       events.on('combat:weapon', ({ entity }) => this.arm(entity))
       events.on('ai:spawn', ({ entity, kind }) => {
         const animal = animals.get(kind)
         if (animal && !this.dressed(entity)) this.dress(entity, o.looks?.[kind] ?? animal.look)
       })
     }
+    world.onAdd(Enemy, (e) => {
+      const { kind, voice } = world.need(e, Enemy)
+      const tags = (enemies.get(kind) ?? bosses.get(kind))?.tags ?? []
+      if (!world.has(e, Voice)) world.add(e, Voice({ name: voice, body: MADE_OF.find(([tag]) => tags.includes(tag))?.[1] ?? '' }))
+    })
     game.system('fixed', Order.fixed.intent + 60, 'kit:marks', () => this.turn())
     world.onRemove(Transform, (e) => {
       this.borrowed.delete(e)
@@ -71,10 +77,10 @@ export class Bodies {
     })
   }
 
-  /** Resolves when everyone who is here now can be drawn. */
-  async ready(): Promise<void> {
+  /** Bodies of everyone who is here now. */
+  looks(): string[] {
     const anim = this.game.maybe('anim')
-    if (!anim) return
+    if (!anim) return []
     const { world } = this.game
     const looks = new Set<string>([this.o.player ?? 'traveler'])
     world.each([Enemy], (_, { kind }) => {
@@ -85,37 +91,36 @@ export class Bodies {
       const look = this.o.looks?.[kind] ?? people.get(kind)?.look
       if (look) looks.add(look)
     })
-    await anim.prepare([...looks].filter((l) => anim.has(l)))
+    return [...looks].filter((l) => anim.has(l))
   }
 
   dressed(e: Entity) {
     return this.game.maybe('anim')?.of(e) !== undefined
   }
 
-  dress(e: Entity, look: string, scale = 1) {
+  dress(e: Entity, look: string, scale = 1, death?: 'fall' | 'burst' | 'dissolve' | 'crumble') {
     const anim = this.game.maybe('anim')
     if (!anim) return
     if (!anim.has(look))
       throw new Error(
         `Nobody looks like "${look}". Make one with defineCharacter or defineCreature, or use one of the ready-made cast in @gf/anim.`,
       )
-    anim.dress(e, look, { scale })
-    if (this.game.world.has(e, Fighter)) this.arm(e)
+    anim.dress(e, look, { scale, death })
   }
 
-  /** Put the model of the weapon they're using in their hands. */
+  /** Put the weapon they're using in their hands. `designs` says which model, if an item does. */
   arm(e: Entity) {
     const anim = this.game.maybe('anim')
-    const surfaces = this.game.maybe('surfaces')
     const f = this.game.world.get(e, Fighter)
-    if (!anim || !surfaces || !f) return
+    if (!anim || !f) return
     const set = f.weapons[f.weapon] ?? 'unarmed'
-    const design = this.designs.get(e)
-    const names = design ? [design] : (ARMS[set.replace(/@.*/, '')] ?? [])
-    anim.wield(e, set, ...names.map((n) => this.model(n)))
+    const design = this.game.maybe('surfaces') ? this.designs.get(e) : undefined
+    // One in each hand for moves that need two.
+    if (design) anim.wield(e, set, ...(/^dual/.test(set) ? [this.model(design), this.model(design)] : [this.model(design)]))
+    else anim.wield(e, set)
   }
 
-  private model(name: string): Object3D | null {
+  private model(name: string): Object3D {
     let made = this.racks.get(name)
     if (!made) {
       const surfaces = this.game.service('surfaces')

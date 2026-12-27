@@ -30,6 +30,7 @@ export interface Screen {
 /** The menus. They depend on nothing else, so a loading screen can cover everything that follows. */
 export async function installUi(game: Game, def: GameDef, screen: Screen | null): Promise<void> {
   game.strings.add('en', kitStrings)
+  for (const [language, table] of Object.entries(def.strings ?? {})) game.strings.add(language, table)
   await game.use(
     uiModule({ theme: def.look?.theme ?? folio, root: screen?.root ?? null, settings: def.settings, instant: screen?.instant }),
   )
@@ -71,7 +72,11 @@ export async function installModules(
   await game.use(combatModule())
   if (has('magic')) await game.use(magicModule(def.magic))
   if (has('ai')) await game.use(aiModule({ seed: def.world.seed ?? def.id }))
-  if (screen && has('ai')) await game.use(aiViewModule())
+  if (screen && has('ai')) {
+    // The models of the ready-made bosses. They cost nothing until one of them appears.
+    await import('@gf/ai/view/samples')
+    await game.use(aiViewModule())
+  }
   await game.use(animModule({ looks: [...(def.looks ?? [])] }))
   progress(0.75)
 

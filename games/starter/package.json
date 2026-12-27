@@ -1,0 +1,29 @@
+{
+  "name": "@game/starter",
+  "title": "The Quiet Bell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A small, complete game to copy: one village, one road, one hill, and something waiting on top of it.",
+  "dependencies": {
+    "@gf/ai": "workspace:*",
+    "@gf/anim": "workspace:*",
+    "@gf/audio": "workspace:*",
+    "@gf/combat": "workspace:*",
+    "@gf/core": "workspace:*",
+    "@gf/kit": "workspace:*",
+    "@gf/magic": "workspace:*",
+    "@gf/movement": "workspace:*",
+    "@gf/physics": "workspace:*",
+    "@gf/procgen": "workspace:*",
+    "@gf/render": "workspace:*",
+    "@gf/rpg": "workspace:*",
+    "@gf/story": "workspace:*",
+    "@gf/ui": "workspace:*",
+    "@gf/vfx": "workspace:*",
+    "@gf/world": "workspace:*",
+    "@preact/signals": "catalog:",
+    "preact": "catalog:",
+    "three": "catalog:"
+  }
+}
