@@ -1,0 +1,16 @@
+{
+  "name": "@gf/vfx",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Particles, trails, beams, lightning, rune circles, decals, shockwaves, shields.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/render": "workspace:*"
+  }
+}

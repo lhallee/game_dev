@@ -1,0 +1,16 @@
+{
+  "name": "@gf/physics",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rapier-backed collision, rigid bodies, queries, fracture, and structural destruction.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@dimforge/rapier3d-compat": "catalog:"
+  }
+}

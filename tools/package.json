@@ -1,0 +1,13 @@
+{
+  "name": "@gf/tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Command-line tools for building, checking, and shipping games.",
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "@gf/world": "workspace:*",
+    "geotiff": "catalog:",
+    "fflate": "catalog:"
+  }
+}

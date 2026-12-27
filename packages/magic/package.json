@@ -1,0 +1,21 @@
+{
+  "name": "@gf/magic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Data-driven spells, casting, elemental fields, and large-scale spell effects.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/combat": "workspace:*",
+    "@gf/movement": "workspace:*",
+    "@gf/physics": "workspace:*",
+    "@gf/render": "workspace:*",
+    "@gf/vfx": "workspace:*",
+    "@gf/procgen": "workspace:*"
+  }
+}

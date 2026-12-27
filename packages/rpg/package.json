@@ -1,0 +1,16 @@
+{
+  "name": "@gf/rpg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Progression: levels, skill trees, items, equipment, loot, crafting, shops.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/combat": "workspace:*"
+  }
+}

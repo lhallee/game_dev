@@ -1,0 +1,16 @@
+{
+  "name": "@gf/movement",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Momentum-based character movement and camera rigs.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/physics": "workspace:*"
+  }
+}

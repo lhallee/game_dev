@@ -1,0 +1,15 @@
+{
+  "name": "@gf/story",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dialogue, quests, campaigns, cutscenes, journals, and world flags.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:"
+  }
+}

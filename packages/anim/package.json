@@ -1,0 +1,16 @@
+{
+  "name": "@gf/anim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Skeletons, clips, state blending, IK, secondary motion, squash and stretch, mocap, procedural characters.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/render": "workspace:*"
+  }
+}

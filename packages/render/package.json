@@ -1,0 +1,15 @@
+{
+  "name": "@gf/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WebGPU renderer, frame pipeline, sky and atmosphere, materials, lighting, and art styles.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:"
+  }
+}

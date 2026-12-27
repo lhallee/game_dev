@@ -1,0 +1,41 @@
+{
+  "name": "game-factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A factory for browser-based WebGPU games: engine packages, agents, skills, and tools.",
+  "engines": {
+    "node": ">=22.18",
+    "pnpm": ">=10"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "node tools/dev.ts",
+    "gallery": "vite apps/gallery --port 5180",
+    "build": "node tools/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "shot": "node tools/shot.ts",
+    "playtest": "node tools/playtest.ts",
+    "new-game": "node tools/new-game.ts",
+    "world": "node tools/world.ts",
+    "assets": "node tools/assets.ts",
+    "factory:sync": "node tools/factory-sync.ts",
+    "doctor": "node tools/doctor.ts",
+    "check": "pnpm typecheck && pnpm test && pnpm lint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "@types/three": "catalog:",
+    "@webgpu/types": "0.1.74",
+    "playwright-core": "1.63.0",
+    "three": "catalog:",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

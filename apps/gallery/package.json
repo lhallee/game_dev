@@ -1,0 +1,28 @@
+{
+  "name": "@gf/gallery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One live, screenshot-tested demo per rendering and game-feel technique.",
+  "dependencies": {
+    "three": "catalog:",
+    "preact": "catalog:",
+    "@preact/signals": "catalog:",
+    "@gf/core": "workspace:*",
+    "@gf/physics": "workspace:*",
+    "@gf/render": "workspace:*",
+    "@gf/procgen": "workspace:*",
+    "@gf/world": "workspace:*",
+    "@gf/anim": "workspace:*",
+    "@gf/vfx": "workspace:*",
+    "@gf/movement": "workspace:*",
+    "@gf/combat": "workspace:*",
+    "@gf/magic": "workspace:*",
+    "@gf/ai": "workspace:*",
+    "@gf/story": "workspace:*",
+    "@gf/rpg": "workspace:*",
+    "@gf/ui": "workspace:*",
+    "@gf/audio": "workspace:*",
+    "@gf/kit": "workspace:*"
+  }
+}

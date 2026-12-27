@@ -1,0 +1,14 @@
+{
+  "name": "@gf/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runtime contracts: ECS, game loop, time, input, events, state, save, math, noise.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "three": "catalog:"
+  }
+}

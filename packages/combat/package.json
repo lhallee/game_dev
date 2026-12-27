@@ -1,0 +1,17 @@
+{
+  "name": "@gf/combat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Damage, stats, status effects, melee movesets, hit stop, lock-on, parry, poise.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@gf/core": "workspace:*",
+    "three": "catalog:",
+    "@gf/physics": "workspace:*",
+    "@gf/movement": "workspace:*"
+  }
+}
