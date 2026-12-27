@@ -11,6 +11,8 @@ export const Layer = {
   projectile: 32,
   /** Reports overlaps and blocks nothing. */
   trigger: 64,
+  /** Small bits of debris. They hit the world and larger pieces but not each other, which keeps big collapses cheap. */
+  crumb: 128,
 } as const
 
 export type LayerName = keyof typeof Layer
@@ -20,11 +22,12 @@ export const Solid = Layer.terrain | Layer.static | Layer.dynamic
 export const AnyLayer = 0xffff
 
 const collidesWith: Record<number, number> = {
-  [Layer.terrain]: Layer.dynamic | Layer.debris | Layer.character | Layer.projectile,
-  [Layer.static]: Layer.dynamic | Layer.debris | Layer.character | Layer.projectile,
-  [Layer.dynamic]: Solid | Layer.debris | Layer.character | Layer.projectile,
+  [Layer.terrain]: Layer.dynamic | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
+  [Layer.static]: Layer.dynamic | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
+  [Layer.dynamic]: Solid | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
   [Layer.character]: Solid,
-  [Layer.debris]: Solid | Layer.debris,
+  [Layer.debris]: Solid | Layer.debris | Layer.crumb,
+  [Layer.crumb]: Solid | Layer.debris,
   [Layer.projectile]: Solid | Layer.character,
   [Layer.trigger]: 0,
 }

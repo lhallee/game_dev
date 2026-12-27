@@ -33,6 +33,18 @@ export interface ColliderOptions {
   surface?: string
   /** The entity that queries should report when they hit this collider. */
   entity?: Entity
+  /** Which part of that entity this is, for things made of many colliders. Queries report it as `hit.part`. */
+  part?: number
+}
+
+/** One of several shapes that make up a body. Queries report its place in the list as `hit.part`. */
+export interface BodyPart extends ColliderOptions {
+  shape: Shape
+  /** Where it sits in the body. */
+  position?: Vec
+  quaternion?: readonly [number, number, number, number]
+  /** Kilograms per cubic meter, if it differs from the body's. */
+  density?: number
 }
 
 /** Gives an entity a rigid body. The body is created and removed with the component. */
@@ -40,6 +52,8 @@ export interface BodyData extends ColliderOptions {
   /** `dynamic` is moved by physics, `kinematic` by its Transform, `fixed` by nothing. */
   type: 'dynamic' | 'kinematic' | 'fixed'
   shape: Shape
+  /** Several shapes that move as one, for tables, doors with frames, and buckets. Used instead of `shape`. */
+  parts: BodyPart[] | null
   /** Kilograms per cubic meter. */
   density: number
   linearDamping: number
@@ -56,6 +70,7 @@ export interface BodyData extends ColliderOptions {
 export const Body = defineComponent<BodyData>('Body', () => ({
   type: 'dynamic',
   shape: { kind: 'box', half: [0.5, 0.5, 0.5] },
+  parts: null,
   density: 500,
   linearDamping: 0.02,
   angularDamping: 0.05,
@@ -72,6 +87,8 @@ export interface QueryFilter {
   ignore?: Entity
   /** Return false to look past a collider. */
   accept?: (entity: Entity | null, collider: RAPIER.Collider) => boolean
+  /** Overlaps only: make do with what was there after the last step, and miss colliders added since. Cheaper while many things are breaking. */
+  stale?: boolean
 }
 
 export interface Hit {
@@ -84,6 +101,8 @@ export interface Hit {
   layer: number
   surface: string
   collider: RAPIER.Collider
+  /** The part of the entity that was hit, if it has parts. -1 otherwise. */
+  part: number
 }
 
 export interface StaticHandle {
@@ -91,11 +110,15 @@ export interface StaticHandle {
   remove(): void
 }
 
-interface Tag {
+export interface Tag {
   entity: Entity | null
   layer: number
   surface: string
+  part: number
 }
+
+/** Two colliders pressed together harder than either one's force threshold. */
+export type ContactListener = (a: number, b: number, force: number) => void
 
 const settings = tune('physics', { gravity: 13.5, substeps: 1 })
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 }
@@ -114,6 +137,9 @@ export class PhysicsService {
   private readonly shapes = new Map<string, RAPIER.Shape>()
   /** New or moved colliders are invisible to queries until the next step. */
   private stale = false
+  private readonly queue = new RAPIER.EventQueue(true)
+  private readonly contactListeners = new Set<ContactListener>()
+  private readonly stepListeners = new Set<() => void>()
 
   constructor(game: Game) {
     this.game = game
@@ -233,6 +259,47 @@ export class PhysicsService {
     }
   }
 
+  // --- for modules that manage their own rigid bodies ---
+
+  /** Add a collider to a body, or to the world if `parent` is left out, and register what it is. */
+  addCollider(desc: RAPIER.ColliderDesc, o: ColliderOptions = {}, parent?: RAPIER.RigidBody): RAPIER.Collider {
+    return this.create(desc, o, parent)
+  }
+  removeCollider(c: RAPIER.Collider, wake = true) {
+    this.tags.delete(c.handle)
+    this.world.removeCollider(c, wake)
+    this.stale = true
+  }
+  /** Change what a collider counts as, and so what it touches. */
+  setLayer(c: RAPIER.Collider, layer: number) {
+    const tag = this.tags.get(c.handle)
+    if (!tag || tag.layer === layer) return
+    tag.layer = layer
+    c.setCollisionGroups(groupsFor(layer))
+    c.setSolverGroups(groupsFor(layer))
+  }
+  /** Remove a body created directly on `world`, and forget its colliders. */
+  removeBody(r: RAPIER.RigidBody) {
+    for (let i = 0; i < r.numColliders(); i++) this.tags.delete(r.collider(i).handle)
+    this.world.removeRigidBody(r)
+    this.stale = true
+  }
+
+  /**
+   * Hear about hard contacts. A collider takes part once it has the
+   * `CONTACT_FORCE_EVENTS` flag and a force threshold. Runs in the middle of a
+   * step: take notes, and change the world later. Returns a function that stops listening.
+   */
+  onContact(fn: ContactListener): () => void {
+    this.contactListeners.add(fn)
+    return () => this.contactListeners.delete(fn)
+  }
+  /** Run after every solver step, before entities receive their new positions. */
+  onStep(fn: () => void): () => void {
+    this.stepListeners.add(fn)
+    return () => this.stepListeners.delete(fn)
+  }
+
   // --- forces ---
 
   /** Push everything dynamic away from a point. `impulse` is meters per second for a body at the center. */
@@ -291,9 +358,14 @@ export class PhysicsService {
     const rigid = this.world.createRigidBody(desc)
     rigid.setLinvel(body.velocity, true)
     rigid.setAngvel(body.angularVelocity, true)
-    const shape = describe(body.shape)
-    if (body.type === 'dynamic') shape.setDensity(body.density)
-    this.create(shape, { layer: body.type === 'dynamic' ? Layer.dynamic : Layer.static, ...body, entity: e }, rigid)
+    const parts: BodyPart[] = body.parts ?? [body]
+    parts.forEach((p, i) => {
+      const shape = describe(p.shape)
+      if (body.parts && p.position) shape.setTranslation(...p.position)
+      if (body.parts && p.quaternion) shape.setRotation({ x: p.quaternion[0], y: p.quaternion[1], z: p.quaternion[2], w: p.quaternion[3] })
+      if (body.type === 'dynamic') shape.setDensity(p.density ?? body.density)
+      this.create(shape, { layer: body.type === 'dynamic' ? Layer.dynamic : Layer.static, ...body, ...p, entity: e, part: body.parts ? i : -1 }, rigid)
+    })
     body.rigid = rigid
   }
 
@@ -319,7 +391,14 @@ export class PhysicsService {
     this.world.gravity.y = -settings.gravity
     const n = Math.max(1, Math.round(settings.substeps))
     this.world.timestep = dt / n
-    for (let i = 0; i < n; i++) this.world.step()
+    for (let i = 0; i < n; i++) {
+      this.world.step(this.queue)
+      if (this.contactListeners.size)
+        this.queue.drainContactForceEvents((e) => {
+          for (const fn of this.contactListeners) fn(e.collider1(), e.collider2(), e.totalForceMagnitude())
+        })
+      for (const fn of this.stepListeners) fn()
+    }
     this.stale = false
     world.each([Body, Transform], (_e, b, t) => {
       if (b.type !== 'dynamic' || !b.rigid || b.rigid.isSleeping()) return
@@ -350,7 +429,7 @@ export class PhysicsService {
     desc.setFriction(o.friction ?? 0.7).setRestitution(o.restitution ?? 0.05)
     if (layer === Layer.trigger) desc.setSensor(true)
     const c = this.world.createCollider(desc, parent)
-    this.tags.set(c.handle, { entity: o.entity ?? null, layer, surface: o.surface ?? 'stone' })
+    this.tags.set(c.handle, { entity: o.entity ?? null, layer, surface: o.surface ?? 'stone', part: o.part ?? -1 })
     this.stale = true
     return c
   }
@@ -384,7 +463,7 @@ export class PhysicsService {
   }
 
   private overlap(shape: RAPIER.Shape, at: Vector3, rot: RAPIER.Rotation, f: QueryFilter): Entity[] {
-    this.refresh()
+    if (!f.stale) this.refresh()
     const found = new Set<Entity>()
     this.world.intersectionsWithShape(
       this.local(at),
@@ -414,6 +493,7 @@ export class PhysicsService {
       layer: tag?.layer ?? Layer.static,
       surface: tag?.surface ?? 'stone',
       collider: c,
+      part: tag?.part ?? -1,
     }
   }
 
@@ -426,8 +506,13 @@ export class PhysicsService {
     return s
   }
 
-  /** Make queries see colliders added, moved, or removed since the last step. */
-  private refresh() {
+  /** What a collider was registered as. For modules that run their own Rapier queries. */
+  tagOf(c: RAPIER.Collider): Readonly<Tag> | undefined {
+    return this.tags.get(c.handle)
+  }
+
+  /** Make queries see colliders added, moved, or removed since the last step. Every query here does it already. */
+  refresh() {
     if (!this.stale) return
     this.stale = false
     const dt = this.world.timestep
@@ -439,7 +524,8 @@ export class PhysicsService {
 
 const scratch = new Vector3()
 
-function describe(s: Shape): RAPIER.ColliderDesc {
+/** The Rapier description of a shape. */
+export function describe(s: Shape): RAPIER.ColliderDesc {
   const C = RAPIER.ColliderDesc
   switch (s.kind) {
     case 'box':
@@ -476,11 +562,15 @@ export function shapeVolume(s: Shape): number {
   return 1
 }
 
+/** Loaded once for every game on the page. Overlapping loads would each create a separate solver, and mixing those corrupts memory. */
+let loading: Promise<void> | undefined
+const loadRapier = () => (loading ??= RAPIER.init())
+
 export function physicsModule(): GameModule {
   return {
     name: 'physics',
     async init(game) {
-      await RAPIER.init()
+      await loadRapier()
       const p = new PhysicsService(game)
       game.provide('physics', p)
       // A body needs a place, whichever component arrives first.

@@ -27,5 +27,14 @@ export interface StructurePiece {
 export interface StructurePlan {
   pieces: StructurePiece[]
   /** Which pieces hold on to each other, and the contact area in square meters. Larger areas are stronger. */
-  bonds: { a: number; b: number; area: number }[]
+  bonds: StructureBond[]
+}
+
+export interface StructureBond {
+  a: number
+  b: number
+  area: number
+  /** Middle of the contact, and its direction from `a` to `b`. Worked out from the shapes if left out. */
+  at?: [number, number, number]
+  normal?: [number, number, number]
 }
