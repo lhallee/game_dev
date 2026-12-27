@@ -1,15 +1,24 @@
 import { defineComponent, type Entity, type Game, type GameModule, Order, Transform } from '@gf/core'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import * as THREE from 'three/webgpu'
+import { ColorDirector, type ColorScript } from './color-script.ts'
 import { Environment } from './environment.ts'
 import { GroundField } from './ground-field.ts'
-import { applyStyleUniforms, styleUniforms } from './materials/surface.ts'
-import { FramePipeline } from './post/pipeline.ts'
+import { fitShadowBias, shadowSplits, softSunShadow, updateSoftShadows } from './materials/soft-shadow.ts'
+import { applyStyleUniforms, styleUniforms, surfaceSun } from './materials/surface.ts'
+import { PerfOverlay } from './perf.ts'
+import { type DebugView, debugViews, FramePipeline } from './post/pipeline.ts'
 import { ScreenFx } from './post/screenfx.ts'
+import type { GlowOptions } from './post/volumetric.ts'
 import { type Quality, type QualityName, qualityPresets } from './quality.ts'
-import { aerialPerspective, createSkyDome } from './sky/dome.ts'
+import { DETAIL_LAYER, type MirrorOptions, PlanarReflection } from './reflection.ts'
+import { CloudPass, cloudShadow, marchClouds } from './sky/clouds.ts'
+import { aerialPerspective, createSkyDome, skyColor } from './sky/dome.ts'
+import type { ImageSky } from './sky/image-sky.ts'
+import { type Panorama, paintSun } from './sky/panorama.ts'
+import { SunShadow } from './sky/sun-shadow.ts'
 import { type StyleName, type StyleProfile, styles } from './style.ts'
-import { cameraPosition, Fn, output, positionWorld, vec4 } from './tsl.ts'
+import { cameraPosition, cos, Fn, output, positionWorld, screenUV, sin, uniform, vec3, vec4 } from './tsl.ts'
 
 declare module '@gf/core' {
   interface ServiceMap {
@@ -67,18 +76,32 @@ export class RenderService {
   readonly pipeline: FramePipeline
   readonly fx: ScreenFx
   readonly sun = new THREE.DirectionalLight('#ffffff', 1)
+  /** Ask from any shader whether the sun reaches a point: `render.sunShadow.at(position, depth)`. */
+  readonly sunShadow = new SunShadow(this.environment)
   quality: Quality
   style: StyleProfile
   /** Multiplies image-based light from the sky. */
   skyLightGain = 1
 
+  /** The color script now playing, if any. */
+  colors: ColorDirector | null = null
+
   private csm: CSMShadowNode | null = null
-  private readonly dome: THREE.Mesh | null
+  private readonly bare: boolean
+  private dome: THREE.Mesh | null = null
+  private clouds: CloudPass | null = null
+  private readonly sunLight = uniform(new THREE.Color())
   private readonly envScene = new THREE.Scene()
   private readonly pmrem: THREE.PMREMGenerator
   private envTarget: THREE.RenderTarget | null = null
-  private envVersion = -1
+  private envLook = ''
   private envAge = 0
+  private readonly envGain = uniform(1)
+  private frame = 0
+  private readonly mirrors: PlanarReflection[] = []
+  private readonly bufferSize = new THREE.Vector2()
+  private readonly lastOrigin = new THREE.Vector3()
+  private readonly shift = new THREE.Vector3()
   private width = 0
   private height = 0
 
@@ -90,21 +113,33 @@ export class RenderService {
     this.style = typeof o.style === 'object' ? o.style : styles[o.style ?? 'painterly']
     this.camera = new THREE.PerspectiveCamera(o.fov ?? 60, 1, o.near ?? 0.1, o.far ?? 120_000)
     this.view.fov = o.fov ?? 60
+    // The renderer would set these on the first draw, but shadow cascades and reflections need them before that.
+    this.camera.coordinateSystem = renderer.coordinateSystem
+    ;(this.camera as any)._reversedDepth = renderer.reversedDepthBuffer
+    this.camera.updateProjectionMatrix()
+    this.camera.layers.enable(DETAIL_LAYER)
     this.scene.add(this.root)
     this.root.name = 'world'
     this.pmrem = new THREE.PMREMGenerator(renderer as any)
 
-    this.dome = o.bare ? null : createSkyDome(this.environment)
-    if (this.dome) {
-      this.scene.add(this.dome)
-      const envDome = createSkyDome(this.environment, { clouds: true })
-      this.envScene.add(envDome)
+    this.bare = o.bare ?? false
+    if (!this.bare) {
+      this.setupSky()
+      // Clouds dim the sun for every material, because the light itself carries their shadow.
+      ;(this.sun as any).colorNode = this.sunLight.mul(cloudShadow(this.environment, positionWorld))
       this.scene.fogNode = Fn(() => vec4(aerialPerspective(this.environment, output.rgb, positionWorld, cameraPosition), output.a))() as any
       this.scene.add(this.sun, this.sun.target)
+      surfaceSun.shadow = this.sunShadow
       this.setupShadows()
     }
     applyStyleUniforms(this.style)
-    this.pipeline = new FramePipeline(renderer, this.scene, this.camera, this.quality)
+    const sky = {
+      environment: this.environment,
+      sun: this.sunShadow,
+      reflection: () => this.envTarget?.texture ?? null,
+      reflectionGain: this.envGain,
+    }
+    this.pipeline = new FramePipeline(renderer, this.scene, this.camera, this.quality, this.bare ? null : sky)
     this.pipeline.setStyle(this.style)
     this.fx = new ScreenFx(game, this.pipeline, this.camera)
     this.resize()
@@ -136,9 +171,139 @@ export class RenderService {
     for (const o of objects) o.removeFromParent()
   }
 
+  /** Make a lamp, torch, or spell light glow in the air around it. Returns a function that stops it. */
+  addGlow(light: THREE.PointLight | THREE.SpotLight, options?: GlowOptions): () => void {
+    return this.pipeline.volumetrics?.addGlow(light, options) ?? (() => {})
+  }
+
+  /**
+   * Turn a flat object into a mirror. Put the result in its material's
+   * `traits.mirror`. When reflections are off or the mirror is far away, the
+   * surface falls back to the sky and screen-space reflections.
+   */
+  addMirror(object: THREE.Object3D, options?: MirrorOptions): PlanarReflection {
+    const m = new PlanarReflection(object, this.environment, this.quality.cloudSteps, options)
+    this.mirrors.push(m)
+    return m
+  }
+  removeMirror(m: PlanarReflection) {
+    const i = this.mirrors.indexOf(m)
+    if (i >= 0) this.mirrors.splice(i, 1)
+    m.dispose()
+  }
+
+  /**
+   * Use an HDRI panorama as the sky, the sun, and the light. Pass null to go
+   * back to the built-in sky, whose sun and weather can move.
+   */
+  setSky(image: ImageSky | null) {
+    const env = this.environment
+    if (env.image === image) return
+    env.image = image
+    env.rebuildSky()
+    if (this.bare) return
+    this.setupSky()
+    for (const m of this.mirrors) m._setSky(env, this.quality.cloudSteps)
+    this.envLook = ''
+  }
+
+  /**
+   * Photograph the current sky in every direction, clouds and sun included.
+   * Turn it into a file with `writeHdr`, or into a sky that never changes and
+   * costs almost nothing to draw with `new ImageSky(panorama, { brightness: null })`.
+   */
+  async capturePanorama(width = 2048): Promise<Panorama> {
+    const env = this.environment
+    env.update(0, this.game.origin)
+    const height = width >> 1
+    const target = new THREE.RenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: false })
+    const a = screenUV.x.sub(0.5).mul(Math.PI * 2)
+    const el = screenUV.y.sub(0.5).mul(-Math.PI)
+    const dir = vec3(cos(a).mul(cos(el)), sin(el), sin(a).mul(cos(el)))
+    const clouds = { sample: () => marchClouds(env, env.u.eye, dir, 64, 0.5) }
+    const material = new THREE.NodeMaterial()
+    material.fragmentNode = vec4(skyColor(env, dir, { disks: true, stars: true, clouds }), 1)
+    const quad = new THREE.QuadMesh(material)
+    const before = this.renderer.getRenderTarget()
+    this.renderer.setRenderTarget(target)
+    quad.render(this.renderer)
+    this.renderer.setRenderTarget(before)
+    const raw = (await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height)) as Uint16Array
+    target.dispose()
+    material.dispose()
+    const data = new Float32Array(width * height * 3)
+    for (let y = 0; y < height; y++) {
+      // WebGL counts rows from the bottom.
+      const from = (this.isWebGPU ? y : height - 1 - y) * width * 4
+      for (let x = 0; x < width; x++) {
+        for (let c = 0; c < 3; c++) data[(y * width + x) * 3 + c] = THREE.DataUtils.fromHalfFloat(raw[from + x * 4 + c])
+      }
+    }
+    const p = { width, height, data }
+    if (!env.image && !env.night && env.keyIntensity > 0) {
+      const { keyColor: k, keyIntensity: i } = env
+      paintSun(p, env.keyDirection.toArray(), [k.r * i, k.g * i, k.b * i])
+    }
+    return p
+  }
+
+  /** Let a color script run the sky, fog, weather, and grading. The scene's current look is what its beats build on. */
+  playColorScript<K extends string>(script: ColorScript<K>): ColorDirector<K> {
+    this.colors?.reset()
+    const d = new ColorDirector<K>(this, script)
+    this.colors = d as unknown as ColorDirector
+    return d
+  }
+
+  /**
+   * Compile every shader now, so nothing stutters the first time it appears.
+   * Call it behind a loading screen, and pass one of each thing that will be
+   * spawned later. Give effects a fixed set of lights to share: adding a light
+   * during play makes every material compile again.
+   */
+  async warm(objects: THREE.Object3D[] = []): Promise<{ materials: number; ms: number }> {
+    const t0 = performance.now()
+    const guests = new THREE.Group()
+    const homes = objects.map((o) => ({ o, parent: o.parent, visible: o.visible }))
+    const culled: THREE.Object3D[] = []
+    const materials = new Set<THREE.Material>()
+    for (const h of homes) {
+      if (h.parent) continue
+      h.o.visible = true
+      guests.add(h.o)
+    }
+    guests.position.copy(this.view.position)
+    this.root.add(guests)
+    // Anything outside the view would be skipped, so for now nothing is.
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material
+      if (!m) return
+      for (const one of Array.isArray(m) ? m : [m]) materials.add(one)
+      if (o.frustumCulled) {
+        o.frustumCulled = false
+        culled.push(o)
+      }
+    })
+    this._prepare(0)
+    await this.pipeline.compile()
+    // Shadows and the stages after the scene compile on their first draw.
+    this._draw()
+    for (const o of culled) o.frustumCulled = true
+    guests.removeFromParent()
+    for (const h of homes) {
+      if (h.parent) continue
+      h.o.removeFromParent()
+      h.o.visible = h.visible
+    }
+    return { materials: materials.size, ms: performance.now() - t0 }
+  }
+
   setQuality(q: QualityName | Quality) {
     this.quality = typeof q === 'object' ? q : qualityPresets[q]
-    if (this.dome) this.setupShadows()
+    if (!this.bare) {
+      this.setupSky()
+      this.setupShadows()
+    }
     this.pipeline.setQuality(this.quality)
     this.resize(true)
   }
@@ -166,7 +331,7 @@ export class RenderService {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
-    this.csm?.updateFrustums()
+    this.fitCascades()
   }
 
   /** @internal Keep the origin near the camera. Runs before the simulation so every system agrees. */
@@ -189,30 +354,39 @@ export class RenderService {
     if (Math.abs(cam.fov - this.view.fov) > 1e-3) {
       cam.fov = this.view.fov
       cam.updateProjectionMatrix()
-      this.csm?.updateFrustums()
+      this.fitCascades()
     }
     cam.updateMatrixWorld()
     this.root.updateMatrixWorld(true)
 
     const env = this.environment
+    this.colors?._update(dt)
     env.altitude = Math.max(0, this.view.position.y)
     env.update(dt, o)
     const f = Number.isNaN(this.focus.x) ? this.view.position : this.focus
     this.ground._update(f.x, f.z, o)
     this.pipeline.grade.exposure.value = env.exposure * this.style.grade.exposure
+    this.pipeline.grade.darkness.value = env.darkness
+    env.u.eye.value.copy(cam.position)
     if (!this.dome) return
+    this.clouds?.update(this.frame, this.quality.aa === 'traa')
     this.dome.position.copy(cam.position)
     this.dome.scale.setScalar(cam.far * 0.5)
     this.sun.color.copy(env.keyColor)
     this.sun.intensity = env.keyIntensity
+    this.sunLight.value.copy(env.keyColor).multiplyScalar(env.keyIntensity)
     this.sun.position.copy(cam.position).addScaledVector(env.keyDirection, 300)
     this.sun.target.position.copy(cam.position)
     const k = env.u.keyColor.value as THREE.Color
+    surfaceSun.color.value.copy(k)
+    surfaceSun.direction.value.copy(env.keyDirection)
     styleUniforms.keyLuminance.value = Math.max(1e-3, k.r * 0.2126 + k.g * 0.7152 + k.b * 0.0722)
 
+    // Light from the sky follows the time of day and weather, but redrawing it is costly, so do it only now and then.
     this.envAge += this.game.time.realDt
-    if (this.envVersion !== env.skyVersion && (this.envVersion < 0 || this.envAge > 1.5)) {
-      this.envVersion = env.skyVersion
+    const look = env.lookKey()
+    if (look !== this.envLook && (this.envLook === '' || this.envAge > 1.5)) {
+      this.envLook = look
       this.envAge = 0
       this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10, {
         size: 128,
@@ -220,12 +394,45 @@ export class RenderService {
       } as any) as any
       this.scene.environment = this.envTarget!.texture
     }
-    this.scene.environmentIntensity = this.skyLightGain
+    this.scene.environmentIntensity = this.envGain.value = this.skyLightGain
+    this.sunShadow._update(this.csm)
+    updateSoftShadows(env.sunSoftness * (1 + env.u.overcast.value * 3), this.frame++)
   }
 
   /** @internal */
   _draw() {
-    this.pipeline.render(this.game.time.realElapsed)
+    this.drawMirrors()
+    this.shift.subVectors(this.game.origin, this.lastOrigin)
+    this.lastOrigin.copy(this.game.origin)
+    this.pipeline.render(this.game.time.realElapsed, this.shift)
+  }
+
+  private drawMirrors() {
+    if (this.mirrors.length === 0) return
+    this.renderer.getDrawingBufferSize(this.bufferSize)
+    // Reuse last frame's shadow maps. Redrawing them for every mirror would double the cost of shadows.
+    const cascades = ((this.csm as any)?.lights ?? []) as { shadow: THREE.LightShadow }[]
+    const fresh = cascades.some((l) => l.shadow.map)
+    for (const l of cascades) l.shadow.autoUpdate = !fresh
+    for (const m of this.mirrors) m._render(this.renderer, this.scene, this.camera, this.dome, this.quality.reflections, this.bufferSize)
+    for (const l of cascades) l.shadow.autoUpdate = true
+  }
+
+  private setupSky() {
+    this.dome?.removeFromParent()
+    ;(this.dome?.material as THREE.Material | undefined)?.dispose()
+    this.clouds?.dispose()
+    const env = this.environment
+    const steps = env.image ? 0 : this.quality.cloudSteps
+    this.clouds = steps > 0 ? new CloudPass(env, this.camera, steps, steps > 40 ? 0.7 : 0.5) : null
+    this.dome = createSkyDome(env, { disks: true, stars: true, clouds: this.clouds?.texture ?? true })
+    this.scene.add(this.dome)
+    // A second copy without sun, moon, or stars lights the scene. Tiny bright spots would turn into sparkling noise.
+    for (const old of [...this.envScene.children]) {
+      old.removeFromParent()
+      ;((old as THREE.Mesh).material as THREE.Material).dispose()
+    }
+    this.envScene.add(createSkyDome(env, { clouds: true }))
   }
 
   private setupShadows() {
@@ -236,17 +443,37 @@ export class RenderService {
     sun.shadow.mapSize.set(s.mapSize, s.mapSize)
     sun.shadow.camera.near = 1
     sun.shadow.camera.far = 1600
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.06
     sun.shadow.radius = 2.2
-    this.csm = new CSMShadowNode(sun, { cascades: s.cascades, maxFar: s.distance, mode: 'practical', lightMargin: 400 })
+    ;(sun.shadow as any).filterNode = s.soft ? softSunShadow : null
+    this.csm = new CSMShadowNode(sun, {
+      cascades: s.cascades,
+      maxFar: s.distance,
+      mode: 'custom',
+      customSplitsCallback: shadowSplits,
+      lightMargin: 400,
+    } as any)
     this.csm.fade = true
+    // Start it now with the main camera. Otherwise it would follow whichever camera happens to draw first.
+    ;(this.csm as any)._init({ camera: this.camera, renderer: this.renderer })
     ;(sun.shadow as any).shadowNode = this.csm
+    this.fitCascades()
+  }
+
+  private fitCascades() {
+    const csm = this.csm as any
+    if (!csm) return
+    csm.updateFrustums()
+    for (const l of csm.lights) {
+      l.shadow.filterNode = this.quality.shadows.soft ? softSunShadow : null
+      fitShadowBias(l.shadow)
+    }
   }
 
   dispose() {
     this.csm?.dispose()
-    this.pipeline.pipeline.dispose()
+    this.clouds?.dispose()
+    for (const m of this.mirrors) m.dispose()
+    this.pipeline.dispose()
     this.renderer.dispose()
   }
 }
@@ -255,11 +482,20 @@ const tmp = new THREE.Vector3()
 
 export function renderModule(options: RenderOptions): GameModule {
   let service: RenderService
+  let overlay: PerfOverlay | null = null
   return {
     name: 'render',
     async init(game) {
       service = await RenderService.create(game, options)
       game.provide('render', service)
+      // Any game or page can be inspected from its address: `?view=normal` shows one buffer, `?perf` shows costs.
+      const query = new URLSearchParams(globalThis.location?.search ?? '')
+      const view = query.get('view')
+      if (view && view !== 'final') {
+        if (!(debugViews as readonly string[]).includes(view)) console.warn(`No view named "${view}". Try: ${debugViews.join(', ')}`)
+        else service.pipeline.debugView = view as DebugView
+      }
+      if (query.has('perf')) overlay = new PerfOverlay(game, service)
       const attach = (_e: Entity, v: { object: THREE.Object3D }) => {
         if (v.object) service.root.add(v.object)
       }
@@ -277,6 +513,9 @@ export function renderModule(options: RenderOptions): GameModule {
       game.system('render', Order.render.prepare, 'render:prepare', (dt) => service._prepare(dt))
       game.system('render', Order.render.draw, 'render:draw', () => service._draw())
     },
-    dispose: () => service?.dispose(),
+    dispose: () => {
+      overlay?.dispose()
+      service?.dispose()
+    },
   }
 }

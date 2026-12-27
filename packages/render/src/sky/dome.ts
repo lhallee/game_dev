@@ -1,168 +1,159 @@
 import * as THREE from 'three/webgpu'
 import type { Environment } from '../environment.ts'
+import { noiseAt } from '../noise-texture.ts'
 import {
   abs,
   acos,
   asin,
+  atan,
   clamp,
+  cos,
   dot,
   exp,
   Fn,
   float,
   floor,
   fract,
+  If,
   length,
   max,
   mix,
-  mx_noise_float,
   type N,
   normalize,
   positionLocal,
   pow,
+  saturate,
+  screenUV,
   sin,
   smoothstep,
   sqrt,
   vec2,
   vec3,
 } from '../tsl.ts'
-import { SKY_H, SKY_W } from './atmosphere.ts'
-
-const HALF_PI = Math.PI / 2
-
-/** Sample a sky table along `dir` for a light source at `lightDir`. */
-function sampleSky(tex: N, dir: N, lightDir: N): N {
-  const flat = normalize(dir.xz.add(1e-5))
-  const flatSun = normalize(lightDir.xz.add(1e-5))
-  const phi = acos(clamp(dot(flat, flatSun), -0.99999, 0.99999)).div(Math.PI)
-  const el = asin(clamp(dir.y, -1, 1))
-  const v = sqrt(abs(el).div(HALF_PI)).mul(el.sign()).mul(0.5).add(0.5)
-  const uv = vec2(
-    phi
-      .mul(SKY_W - 1)
-      .add(0.5)
-      .div(SKY_W),
-    v
-      .mul(SKY_H - 1)
-      .add(0.5)
-      .div(SKY_H),
-  )
-  return tex.sample(uv).rgb
-}
-
-/** Clear-sky light arriving from a direction: the sky itself, without sun, moon, stars, or clouds. */
-export const skyLight = (env: Environment, dir: N): N => {
-  const u = env.u
-  const day = sampleSky(env.skyNode, dir, u.sunDir).mul(u.sunGlow)
-  const moon = sampleSky(env.moonNode, dir, u.moonDir)
-    .mul(u.moonGain)
-    .mul(vec3(0.8, 1, 1.35))
-  const glow = mix(vec3(0.0055, 0.008, 0.014), vec3(0.0016, 0.0028, 0.0068), smoothstep(-0.05, 0.7, dir.y)).mul(u.nightGlow)
-  return day.add(moon).add(glow).mul(u.skyTint)
-}
+import { skyLight } from './clear-sky.ts'
+import { cirrus, flatClouds } from './clouds.ts'
 
 const hash3 = (p: N): N =>
   fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))).mul(43758.5453))
 
-/** Procedural stars. Games set in a real place and time replace these with the true night sky. */
-const stars = (dir: N): N => {
-  const p = dir.mul(170)
+/** One layer of stars. `size` is how many cells span the sky; more cells make smaller, denser stars. */
+const starLayer = (env: Environment, dir: N, size: number, rarity: N | number, gain: number): N => {
+  const p = dir.mul(size)
   const cell = floor(p)
   const h = hash3(cell)
-  const d = length(fract(p).sub(0.5).sub(h.sub(0.5).mul(0.6)))
-  const bright = pow(h.x, 28).mul(7).add(pow(h.y, 60).mul(30))
-  const tint = mix(vec3(0.72, 0.83, 1), vec3(1, 0.86, 0.7), h.z)
-  return tint.mul(bright).mul(smoothstep(0.32, 0, d))
+  const at = fract(p).sub(0.5).sub(h.sub(0.5).mul(0.62))
+  const d = length(at)
+  const bright = pow(h.x, rarity).mul(gain)
+  const tint = mix(vec3(0.66, 0.8, 1.1), vec3(1.1, 0.86, 0.66), h.z.mul(h.z))
+  const twinkle = sin(env.u.time.mul(h.y.mul(3).add(1.5)).add(h.z.mul(40)))
+    .mul(0.18)
+    .add(0.9)
+  return tint
+    .mul(bright)
+    .mul(smoothstep(0.24, 0.02, d))
+    .mul(twinkle)
 }
 
-/** Layered cloud density at a position on the cloud plane, in units of cloud scale. */
-const cloudShape = (p: N, t: N, cover: N): N => {
-  const base = mx_noise_float(vec3(p.mul(0.9), t.mul(0.35)))
+/**
+ * The night sky: stars gathered along the glowing band of the galaxy.
+ * `env.starFrame` turns it, so a game with a real date can point it correctly.
+ */
+const nightSky = (env: Environment, worldDir: N): N => {
+  const dir = env.u.starFrame.mul(worldDir)
+  const around = atan(dir.z, dir.x).div(Math.PI * 2)
+  const across = asin(clamp(dir.y, -1, 1))
+  // Whole repeats around the circle, and a fixed level, so the wrap leaves no seam.
+  const cloud = noiseAt(vec2(around.mul(5), across.mul(0.9)), 0)
+  const wisp = noiseAt(vec2(around.mul(13).add(0.3), across.mul(2.2)), 0)
+  const lane = noiseAt(vec2(around.mul(9).add(0.6), across.mul(3.4).add(cloud.x.mul(0.35))), 0)
+  const bend = across.add(cloud.y.sub(0.5).mul(0.22))
+  const core = pow(dir.x.mul(0.5).add(0.5), 3)
+  const band = exp(
+    bend
+      .mul(bend)
+      .mul(-1)
+      .div(mix(float(0.02), float(0.055), core)),
+  )
+  const wide = exp(across.mul(across).mul(-7))
+  const dust = smoothstep(0.42, 0.62, lane.x.mul(0.65).add(wisp.y.mul(0.35))).mul(exp(bend.mul(bend).mul(-70)))
+  const glow = band.mul(wisp.x.mul(1.1).add(0.18)).mul(cloud.x.mul(1.3).sub(0.1).max(0.05)).mul(dust.mul(0.78).oneMinus())
+  const color = mix(vec3(0.42, 0.6, 1.05), vec3(1.02, 0.78, 0.72), saturate(core.mul(band).mul(1.25)))
+  const milky = color.mul(glow).mul(core.mul(1.7).add(0.75))
+  const crowd = saturate(band.mul(dust.oneMinus()).add(wide.mul(0.3)))
+  const s = starLayer(env, dir, 310, mix(float(30), float(9), crowd), 2.2)
+    .add(starLayer(env, dir, 150, mix(float(46), float(26), crowd), 9))
+    .add(starLayer(env, dir, 58, 60, 30))
+  return milky
     .mul(0.62)
-    .add(mx_noise_float(vec3(p.mul(2.1).add(7.3), t.mul(0.6))).mul(0.3))
-    .add(mx_noise_float(vec3(p.mul(4.7).add(3.1), t)).mul(0.17))
-    .add(mx_noise_float(vec3(p.mul(10.3), t.mul(1.6))).mul(0.085))
-    .add(mx_noise_float(vec3(p.mul(22), t.mul(2.2))).mul(0.04))
-  const edge = mix(float(0.52), float(-0.62), cover)
-  return smoothstep(edge, edge.add(0.42), base)
+    .add(s.mul(0.9))
+    .add(vec3(0.05, 0.075, 0.13).mul(wide))
 }
 
-/** Clouds over a sky color. Light is approximated by comparing density toward the sun. */
-const addClouds = (env: Environment, dir: N, sky: N): N => {
+/** Sun, moon, and their glow. */
+const disks = (env: Environment, dir: N): N => {
   const u = env.u
-  const up = max(dir.y, 0.012)
-  // Bend the layer down toward the horizon so distant clouds crowd together the way a curved sky does.
-  const reach = u.cloudHeight.div(up.add(0.055))
-  const p = dir.xz.mul(reach).add(u.windOffset.mul(6)).div(u.cloudScale)
-  const t = u.time.mul(0.012)
-  const d = cloudShape(p, t, u.cloudCover).toVar()
-  const toSun = normalize(u.keyDir.xz.add(1e-4))
-    .mul(max(float(0.1), u.keyDir.y.oneMinus()))
-    .mul(0.13)
-  const shade = cloudShape(p.add(toSun), t, u.cloudCover)
-    .mul(0.65)
-    .add(cloudShape(p.add(toSun.mul(2.4)), t, u.cloudCover).mul(0.35))
-  const lit = exp(shade.mul(u.cloudDensity).mul(-2.1))
-  const facing = max(dot(dir, u.keyDir), 0)
-  const silver = pow(facing, 14).mul(d.oneMinus()).mul(1.8)
-  const color = u.keyColor.mul(lit.mul(0.36).add(silver.mul(0.3))).add(u.ambient.mul(0.31).mul(mix(float(0.72), float(1), lit)))
-  const thickness = smoothstep(0, 0.55, d)
-  // Fade into haze at the horizon.
-  const fade = smoothstep(0.0, 0.13, dir.y)
-  const hazed = mix(sky, color, smoothstep(0.02, 0.3, dir.y).mul(0.75).add(0.25))
-  return mix(sky, hazed, thickness.mul(fade).mul(u.cloudDensity.min(1)).mul(0.96))
+  const above = smoothstep(-0.02, 0.005, dir.y)
+  const s = max(dot(dir, u.sunDir), 0)
+  const day = u.nightGlow.oneMinus()
+  const sun = u.keyColor.mul(smoothstep(0.99983, 0.99994, s).mul(26).add(pow(s, 1400).mul(1.3)).add(pow(s, 140).mul(0.13))).mul(day)
+
+  const m = dot(dir, u.moonDir)
+  // Position on the moon's face, -1..1.
+  const side = normalize(vec3(u.moonDir.z, 0, u.moonDir.x.negate()).add(1e-4))
+  const up = normalize(vec3(0, 1, 0).sub(u.moonDir.mul(u.moonDir.y)))
+  const face = vec2(dot(dir, side), dot(dir, up)).div(MOON_SIZE)
+  const r = length(face)
+  const front = smoothstep(0, 0.5, m)
+  const disk = smoothstep(1, 0.955, r).mul(front)
+  const z = sqrt(max(float(1).sub(r.mul(r)), 0))
+  const seas = noiseAt(face.mul(0.13).add(0.4), 0)
+  const face3 = mix(vec3(0.62, 0.68, 0.8), vec3(1.02, 1, 0.95), smoothstep(0.38, 0.6, seas.x.mul(0.7).add(seas.y.mul(0.3))))
+  // Light the ball from an angle set by its phase.
+  const phase = u.moonPhase.mul(Math.PI)
+  const lit = smoothstep(-0.06, 0.22, face.x.mul(sin(phase)).sub(z.mul(cos(phase))))
+  const mm = max(m, 0)
+  const halo = pow(mm, 5200).mul(0.5).add(pow(mm, 420).mul(0.075)).add(pow(mm, 34).mul(0.012))
+  // Ice crystals in the high air bend moonlight into a faint ring.
+  const offRing = acos(clamp(m, -1, 1))
+    .sub(0.384)
+    .div(0.016)
+  const ring = exp(offRing.mul(offRing).negate()).mul(0.006).mul(u.cirrus)
+  const moon = face3
+    .mul(disk.mul(lit.mul(0.98).add(0.012)))
+    .add(vec3(0.62, 0.78, 1.1).mul(halo.add(ring)).mul(u.moonPhase.mul(0.7).add(0.3)))
+  return sun.add(moon.mul(u.starGain).mul(u.moonGlow)).mul(above)
 }
+
+/** Angular radius of the moon. Four times the real one, because a true-size moon looks tiny on a screen. */
+const MOON_SIZE = 0.0205
 
 export interface SkyFeatures {
   /** Draw the sun and moon disks. Leave out when lighting from the sky, or highlights turn into fireflies. */
   disks?: boolean
   stars?: boolean
-  clouds?: boolean
+  /** `true` draws the flat version. Pass a cloud pass's texture for solid ones. */
+  clouds?: boolean | N
 }
 
 /** The full visible sky along a direction. */
 export const skyColor = (env: Environment, dir: N, f: SkyFeatures = {}): N =>
   Fn(() => {
     const u = env.u
+    if (env.image) return env.image.color(dir, f.disks === true).mul(u.skyTint)
     const c = skyLight(env, dir).toVar()
-    if (f.stars)
-      c.addAssign(
-        stars(dir)
-          .mul(u.starGain)
-          .mul(smoothstep(-0.02, 0.25, dir.y))
-          .mul(0.05),
-      )
-    if (f.disks) {
-      const s = dot(dir, u.sunDir)
-      const above = smoothstep(-0.02, 0.005, dir.y)
-      c.addAssign(
-        u.keyColor
-          .mul(
-            smoothstep(0.99985, 0.99994, s)
-              .mul(26)
-              .add(pow(max(s, 0), 900).mul(0.7)),
-          )
-          .mul(above)
-          .mul(u.nightGlow.oneMinus()),
-      )
-      const m = dot(dir, u.moonDir)
-      const disk = smoothstep(0.99978, 0.9998, m)
-      // Offset a second disk to carve out the phase.
-      const side = normalize(vec3(u.moonDir.z, 0, u.moonDir.x.negate()).add(1e-4))
-      const offset = dot(dir, side).div(sqrt(float(1).sub(0.99979 * 0.99979)))
-      const lit = smoothstep(-0.2, 0.2, offset.add(u.moonPhase.mul(2).sub(1)))
-      c.addAssign(
-        vec3(0.95, 0.97, 1)
-          .mul(
-            disk
-              .mul(lit)
-              .mul(0.9)
-              .add(pow(max(m, 0), 500).mul(0.05)),
-          )
-          .mul(u.starGain)
-          .mul(above),
-      )
+    if (f.stars) {
+      const fade = u.starGain.mul(smoothstep(-0.03, 0.3, dir.y)).toVar()
+      If(fade.greaterThan(0.001), () => {
+        c.addAssign(nightSky(env, dir).mul(fade).mul(u.starPower))
+      })
     }
-    if (f.clouds) return addClouds(env, dir, c)
+    if (f.disks) c.addAssign(disks(env, dir))
+    if (f.clouds) {
+      const high = cirrus(env, dir)
+      c.assign(mix(c, high.rgb, high.a))
+      const low = f.clouds === true ? flatClouds(env, u.eye, dir) : f.clouds.sample(screenUV)
+      c.assign(c.mul(low.a).add(low.rgb))
+    }
     return c
   })()
 
@@ -182,6 +173,22 @@ export function createSkyDome(env: Environment, features: SkyFeatures = { disks:
 }
 
 /**
+ * Air along a line that thins with height: the sum over `dist` meters between
+ * heights `h0` and `h1`, relative to its density at `base`. Exact for exponential air.
+ */
+export const opticalDepth = (h0: N, h1: N, dist: N, scale: N, base: N): N => {
+  const a = exp(max(h0.sub(base), scale.mul(-2)).div(scale).negate())
+  const b = exp(max(h1.sub(base), scale.mul(-2)).div(scale).negate())
+  const dh = h1.sub(h0)
+  const level = abs(dh).lessThan(1)
+  const slanted = a
+    .sub(b)
+    .mul(scale)
+    .div(level.select(float(1), dh))
+  return dist.mul(level.select(a, slanted))
+}
+
+/**
  * Air between the camera and a surface. Distant things take on the color of
  * the sky behind them, more in the blue than the red: atmospheric perspective.
  */
@@ -190,19 +197,7 @@ export const aerialPerspective = (env: Environment, color: N, worldPos: N, camPo
   const ray = worldPos.sub(camPos)
   const dist = length(ray)
   const dir = ray.div(max(dist, 1e-3))
-  const h0 = camPos.y
-  const h1 = worldPos.y
-  // Exact optical depth through air that thins exponentially with height.
-  const depth = (scale: N, base: N): N => {
-    const a = exp(max(h0.sub(base), scale.mul(-2)).div(scale).negate())
-    const b = exp(max(h1.sub(base), scale.mul(-2)).div(scale).negate())
-    const dh = h1.sub(h0)
-    const slanted = a
-      .sub(b)
-      .mul(scale)
-      .div(abs(dh).lessThan(1).select(float(1), dh))
-    return dist.mul(abs(dh).lessThan(1).select(a, slanted))
-  }
+  const depth = (scale: N, base: N): N => opticalDepth(camPos.y, worldPos.y, dist, scale, base)
   const ray3 = vec3(5.802e-6, 13.558e-6, 33.1e-6).mul(depth(float(8000), float(0)))
   const mie = depth(float(1200), float(0)).mul(4.4e-6).mul(u.haze)
   const fog = depth(u.fogHeight, u.fogBase).mul(u.fogDensity)

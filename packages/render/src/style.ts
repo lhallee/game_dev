@@ -1,3 +1,6 @@
+import { lerp } from '@gf/core'
+import * as THREE from 'three/webgpu'
+
 /**
  * An art style as data. One set of materials covers everything from hard cel
  * shading to realism, because each lighting decision is a dial instead of a
@@ -55,6 +58,32 @@ const grade = (g: Partial<GradeProfile>): GradeProfile => ({
   grain: 0.015,
   ...g,
 })
+
+const hex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`
+
+/** Blend two grades, for fading from one look to another. The tone curve switches halfway. */
+export function mixGrades(a: GradeProfile, b: GradeProfile, t: number): GradeProfile {
+  const num = (k: 'exposure' | 'contrast' | 'saturation' | 'vibrance' | 'temperature' | 'splitTone' | 'vignette' | 'grain') =>
+    lerp(a[k], b[k], t)
+  return {
+    exposure: num('exposure'),
+    toneMap: t < 0.5 ? a.toneMap : b.toneMap,
+    contrast: num('contrast'),
+    saturation: num('saturation'),
+    vibrance: num('vibrance'),
+    temperature: num('temperature'),
+    shadows: hex(a.shadows, b.shadows, t),
+    highlights: hex(a.highlights, b.highlights, t),
+    splitTone: num('splitTone'),
+    bloom: {
+      strength: lerp(a.bloom.strength, b.bloom.strength, t),
+      radius: lerp(a.bloom.radius, b.bloom.radius, t),
+      threshold: lerp(a.bloom.threshold, b.bloom.threshold, t),
+    },
+    vignette: num('vignette'),
+    grain: num('grain'),
+  }
+}
 
 export const styles = {
   /** Soft-edged light, colored shadows, and rich midtones. The default: close to a film background painting. */

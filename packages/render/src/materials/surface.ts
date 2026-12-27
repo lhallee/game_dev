@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu'
+import { type PlanarReflection, planarShare } from '../reflection.ts'
+import type { SunShadow } from '../sky/sun-shadow.ts'
 import type { StyleProfile } from '../style.ts'
 import {
-  BRDF_GGX,
+  alphaT,
   clamp,
   diffuseColor,
   dot,
+  exp,
   F_Schlick,
   float,
   luminance,
@@ -13,12 +16,17 @@ import {
   mix,
   type N,
   normalView,
+  normalWorld,
+  positionView,
   positionViewDirection,
+  positionWorld,
   pow,
   roughness,
   saturate,
   smoothstep,
   specularColor,
+  sqrt,
+  TBNViewMatrix,
   uniform,
   vec3,
 } from '../tsl.ts'
@@ -52,18 +60,46 @@ export function applyStyleUniforms(s: StyleProfile) {
   u.rimColor.value.set(s.rim.color)
 }
 
+/** The key light without its shadow, for light that travels through things. The render service sets it. */
+export const surfaceSun: { shadow: SunShadow | null; color: N; direction: N } = {
+  shadow: null,
+  color: uniform(new THREE.Color(0, 0, 0)),
+  direction: uniform(new THREE.Vector3(0, 1, 0)),
+}
+
+/** Combed fibers: hair, fur, silk, a horse's tail. They shine in a ring across the strands instead of a spot. */
+export interface Strands {
+  /** Direction the fibers run, in view space. Leave it out if the texture's V axis runs along them. */
+  along?: N
+  /** Slides the ring along the strand, about -0.3..0.3. Give it noise that changes from lock to lock, so the ring breaks up. */
+  shift?: N
+  /** Color of the second, wider ring. Defaults to a brighter version of the surface color. */
+  tint?: N
+  /** Sharpness of the ring. 40 is dry hair, 200 is wet or polished. */
+  gloss?: number
+  strength?: number
+}
+
 /** How a surface answers light, beyond color and roughness. */
 export interface SurfaceTraits {
   /** Bright edge facing away from the viewer. 1 for characters, 0 for ground. */
   rim?: number
   /** Light passing through from behind, as a color: leaves, cloth, ears. */
   translucency?: N
-  /** Light bleeding past the shadow edge, as a color: skin, wax, snow. */
+  /**
+   * Light that enters, wanders, and comes out nearby, as a color: skin, wax,
+   * snow, jade. It softens shadow edges, and thin parts glow against the sun.
+   */
   scatter?: N
+  /** How far that light travels inside, in meters. Skin 0.008, wax 0.03, jade 0.05, snow 0.15. */
+  scatterDepth?: number
+  strands?: Strands
   /** Overrides the style's cel amount for this surface, 0..1. */
   cel?: number
   /** Lets light wrap past the terminator, 0..1. Softens foliage and fur. */
   wrap?: number
+  /** A planar mirror for still water, ice, and polished floors. Make one with `render.addMirror(mesh)`. */
+  mirror?: PlanarReflection
 }
 
 // three's types don't cover the lighting model's internals, so describe the parts we build on.
@@ -73,18 +109,23 @@ const PhysicalModel = THREE.PhysicalLightingModel as unknown as new (
   start(builder: any): void
   direct(data: DirectLight, builder: any): void
   indirectDiffuse(builder: any): void
+  indirectSpecular(builder: any): void
+  finish(builder: any): void
 }
 interface DirectLight {
   lightDirection: N
   lightColor: N
   reflectedLight: any
+  lightNode?: { light?: THREE.Light & { isDirectionalLight?: boolean } }
 }
 
 class SurfaceLightingModel extends PhysicalModel {
   traits: SurfaceTraits
   lit: N = null
+  private readonly brushed: boolean
   constructor(flags: boolean[], traits: SurfaceTraits) {
     super(...flags)
+    this.brushed = flags[3]
     this.traits = traits
   }
 
@@ -96,24 +137,36 @@ class SurfaceLightingModel extends PhysicalModel {
   override direct(data: DirectLight, builder: any) {
     const { lightDirection: L, lightColor, reflectedLight } = data
     const s = styleUniforms
-    const { rim = 0.25, translucency, scatter, wrap = 0 } = this.traits
+    const { rim = 0.25, translucency, scatter, strands, wrap = 0 } = this.traits
     const cel = this.traits.cel === undefined ? s.cel : float(this.traits.cel)
     const V = positionViewDirection
     const NdL = dot(normalView, L)
 
     // Blend between physical falloff and a painted ramp.
-    const wrapped = wrap > 0 ? NdL.add(wrap).div(1 + wrap) : NdL
     const soft = s.rampSoftness
-    const ramp = smoothstep(soft.mul(-0.12), soft.mul(0.88).add(0.02), wrapped).mul(0.86)
-    const amount = mix(clamp(wrapped, 0, 1), ramp, cel).toVar()
-    const share = luminance(lightColor).div(max(s.keyLuminance, 1e-3))
-    this.lit.assign(max(this.lit, amount.mul(saturate(share))))
+    const falloff = (x: N) => mix(clamp(x, 0, 1), smoothstep(soft.mul(-0.12), soft.mul(0.88).add(0.02), x).mul(0.86), cel)
+    const amount = falloff(wrap > 0 ? NdL.add(wrap).div(1 + wrap) : NdL).toVar()
+    const share = saturate(luminance(lightColor).div(max(s.keyLuminance, 1e-3))).toVar()
+    this.lit.assign(max(this.lit, amount.mul(share)))
 
+    // Light under the surface reaches past the shadow edge, and the colors that travel farthest reach farthest.
+    let light = lightColor.mul(amount)
     if (scatter) {
-      const band = smoothstep(-0.35, 0.12, NdL)
-        .sub(smoothstep(-0.02, 0.55, NdL))
-        .max(0)
-      reflectedLight.directDiffuse.addAssign(lightColor.mul(scatter).mul(diffuseColor.rgb).mul(band).mul(0.32))
+      const reach = scatter.mul(0.55)
+      const each = vec3(
+        falloff(NdL.add(reach.x).div(reach.x.add(1))),
+        falloff(NdL.add(reach.y).div(reach.y.add(1))),
+        falloff(NdL.add(reach.z).div(reach.z.add(1))),
+      )
+      light = lightColor.mul(each)
+      if (data.lightNode?.light?.isDirectionalLight) {
+        const edge = max(share, 1e-3)
+        light = light.mul(
+          pow(vec3(edge), vec3(1).div(scatter.mul(1.4).add(1)))
+            .div(edge)
+            .min(4),
+        )
+      }
     }
     if (translucency) {
       const through = saturate(NdL.negate())
@@ -130,9 +183,8 @@ class SurfaceLightingModel extends PhysicalModel {
     // The base class multiplies by N.L itself, so hand it light scaled to our ramp for diffuse.
     const H = L.add(V).normalize()
     const F = F_Schlick({ f0: specularColor, f90: float(1), dotVH: clamp(dot(V, H), 0, 1) })
-    const irradiance = lightColor.mul(amount)
     reflectedLight.directDiffuse.addAssign(
-      irradiance
+      light
         .mul(diffuseColor.rgb)
         .mul(metalness.oneMinus())
         .mul(1 / Math.PI)
@@ -144,12 +196,26 @@ class SurfaceLightingModel extends PhysicalModel {
     const specBefore = reflectedLight.directSpecular.toVar()
     super.direct(data, builder)
     reflectedLight.directDiffuse.assign(before)
-    const spec = reflectedLight.directSpecular.sub(specBefore).toVar()
-    // A graphic highlight keeps the energy but gives it an edge.
-    const peak = BRDF_GGX({ lightDirection: normalView, f0: vec3(1), f90: float(1), roughness }).x
-    const level = luminance(spec).div(max(luminance(lightColor).mul(peak), 1e-4))
-    const crisp = spec.mul(smoothstep(0.05, 0.16, level).mul(1.25))
-    reflectedLight.directSpecular.assign(specBefore.add(mix(spec, crisp, s.specularCel.mul(cel))))
+    let spec = reflectedLight.directSpecular.sub(specBefore).toVar()
+    const graphic = s.specularCel.mul(cel)
+    if (strands) spec = this.ring(strands, H, amount, lightColor, graphic)
+    else {
+      // A graphic highlight keeps the energy but gives it an edge, at a fixed share of the brightest it could be.
+      // Brushed surfaces spread the same light over a streak, so their brightest is dimmer.
+      const across = max(roughness, 0.045).pow2()
+      const wide = this.brushed ? max(alphaT, across) : across
+      const peak = float(1 / (4 * Math.PI)).div(across.mul(wide))
+      const level = luminance(spec).div(
+        max(
+          luminance(lightColor)
+            .mul(peak)
+            .mul(max(luminance(specularColor), 0.02)),
+          1e-5,
+        ),
+      )
+      spec = mix(spec, spec.mul(smoothstep(0.05, 0.16, level).mul(1.25)), graphic)
+    }
+    reflectedLight.directSpecular.assign(specBefore.add(spec))
 
     if (rim > 0) {
       const fres = pow(clamp(dot(normalView, V), 0, 1).oneMinus(), s.rimPower)
@@ -167,6 +233,53 @@ class SurfaceLightingModel extends PhysicalModel {
     }
   }
 
+  /**
+   * Two rings around combed fibers: a sharp one the color of the light, and a
+   * wider one, farther from the root, that has passed through the strand.
+   */
+  private ring(f: Strands, H: N, amount: N, lightColor: N, graphic: N): N {
+    const along = f.along ?? TBNViewMatrix[1]
+    const shift = f.shift ?? float(0)
+    const gloss = f.gloss ?? 90
+    const lobe = (offset: number, sharp: number, from: number) => {
+      const t = along.add(normalView.mul(shift.add(offset))).normalize()
+      const d = dot(t, H)
+      const v = pow(sqrt(max(float(1).sub(d.mul(d)), 0)), sharp).mul(smoothstep(-1, 0, d))
+      return mix(v, smoothstep(from, from + 0.12, v), graphic)
+    }
+    const facing = amount
+      .mul(0.8)
+      .add(0.2)
+      .mul(smoothstep(0, 0.3, dot(normalView, positionViewDirection)))
+    const tint = f.tint ?? diffuseColor.rgb.mul(1.6).add(0.03)
+    const first = lobe(0.06, gloss, 0.45).mul(0.16)
+    const second = tint.mul(lobe(-0.12, gloss * 0.22, 0.5)).mul(0.24)
+    return lightColor
+      .mul(second.add(first))
+      .mul(facing)
+      .mul(f.strength ?? 1)
+  }
+
+  /** Sunlight that entered on the far side and comes out here. */
+  override finish(builder: any) {
+    const { scatter, scatterDepth = 0.03 } = this.traits
+    const { shadow, color, direction } = surfaceSun
+    if (scatter && shadow) {
+      const depth = shadow.thickness(positionWorld.sub(normalWorld.mul(0.004)), positionView.z.negate(), scatterDepth * 1.4)
+      const left = exp(depth.div(scatter.mul(scatterDepth).max(1e-4)).negate())
+      // Skip the side that faces the sun. Its light is already counted.
+      const away = smoothstep(0.25, -0.2, dot(normalWorld, direction))
+      builder.context.outgoingLight.addAssign(
+        color
+          .mul(left)
+          .mul(away)
+          .mul(diffuseColor.rgb.mul(0.7).add(scatter.mul(0.3)))
+          .mul(0.75 / Math.PI),
+      )
+    }
+    super.finish(builder)
+  }
+
   override indirectDiffuse(builder: any) {
     const { reflectedLight } = builder.context
     const before = reflectedLight.indirectDiffuse.toVar()
@@ -176,7 +289,20 @@ class SurfaceLightingModel extends PhysicalModel {
     const tint = mix(vec3(1), s.shadowTint, s.shadowTintAmount.mul(this.lit.oneMinus().clamp(0, 1)))
     reflectedLight.indirectDiffuse.assign(before.add(added.mul(tint)))
   }
+
+  override indirectSpecular(builder: any) {
+    const { mirror } = this.traits
+    if (mirror) {
+      const { radiance } = builder.context
+      const seen = mirror.sample(normalView, roughness).toVar()
+      radiance.assign(mix(radiance, seen.rgb, seen.a))
+      planarShare.assign(seen.a)
+    }
+    super.indirectSpecular(builder)
+  }
 }
+
+const strandKey = (f?: Strands) => (f ? [f.along?.id, f.shift?.id, f.tint?.id, f.gloss, f.strength].join() : '')
 
 /**
  * The factory's standard material. PBR inputs, stylized response.
@@ -188,6 +314,8 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
     const { traits = {}, ...rest } = params
     super(rest)
     this.traits = traits
+    // Shadow maps normally hold the far side of things. To know how thick something is, they need the side facing the sun.
+    if (traits.scatter && this.side === THREE.FrontSide && rest.shadowSide === undefined) this.shadowSide = THREE.FrontSide
   }
   override setupLightingModel(): any {
     const m = this as any
@@ -207,7 +335,7 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
   override customProgramCacheKey(): any {
     const t = this.traits
-    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.scatter?.id}`
+    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}`
   }
   override copy(source: this): this {
     super.copy(source as any)

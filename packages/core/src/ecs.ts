@@ -204,6 +204,11 @@ export class World {
     return this.alive.size - this.doomed.size
   }
 
+  /** Every living entity. For debugging tools; systems should use queries. */
+  all(): Entity[] {
+    return [...this.alive].filter((e) => !this.doomed.has(e))
+  }
+
   /** Every component on an entity, by name. For debugging and tests. */
   inspect(e: Entity): Record<string, object> {
     const out: Record<string, object> = {}
