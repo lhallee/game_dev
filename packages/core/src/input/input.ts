@@ -45,6 +45,8 @@ export class Input {
   readonly look = { x: 0, y: 0 }
   /** Which device was used last, so the UI can show the right button prompts. */
   device: 'keyboard' | 'gamepad' | 'touch' = 'keyboard'
+  /** @internal Set by `attachDom`. */
+  _rumble: ((strong: number, weak: number, seconds: number) => void) | null = null
 
   private readonly actions = new Map<string, ButtonState>()
   private readonly codes = new Map<InputCode, number>()
@@ -107,6 +109,11 @@ export class Input {
     if (!this.buffered(action, window)) return false
     this.state(action).consumed = true
     return true
+  }
+
+  /** Shake the gamepad, if the player is using one. Strengths are 0..1: `strong` is a deep thud, `weak` a fine buzz. */
+  rumble(strong: number, weak: number, seconds: number) {
+    if (this.device === 'gamepad') this._rumble?.(strong, weak, seconds)
   }
 
   // --- driving from code: bots, tests, cutscenes, touch controls ---

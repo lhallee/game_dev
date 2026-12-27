@@ -31,6 +31,7 @@ export const defaultBindings: Bindings = {
     attack: ['Mouse0', 'Pad:X'],
     heavy: ['KeyF', 'Pad:Y'],
     guard: ['Mouse2', 'Pad:LB'],
+    swapWeapon: ['KeyZ'],
     cast: ['KeyQ', 'Pad:RT'],
     ultimate: ['KeyR', 'Pad:LT'],
     lockOn: ['Mouse1', 'Tab', 'Pad:RS'],

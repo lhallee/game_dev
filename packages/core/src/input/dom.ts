@@ -53,6 +53,12 @@ export function attachDom(input: Input, target: HTMLElement): DomInput {
     { signal, passive: false },
   )
 
+  input._rumble = (strongMagnitude, weakMagnitude, seconds) => {
+    const pad = (navigator.getGamepads?.() ?? []).find((p) => p?.connected)
+    // Not every browser or pad can shake, and one that can't isn't an error.
+    pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: seconds * 1000, strongMagnitude, weakMagnitude }).catch(() => {})
+  }
+
   const padDown = new Set<string>()
   return {
     poll() {

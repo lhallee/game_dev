@@ -6,11 +6,27 @@
   "description": "Menus, HUD, settings, dialogue, inventory, map, and accessibility.",
   "exports": {
     ".": "./src/index.ts",
+    "./components": "./src/components/index.tsx",
+    "./hud": "./src/hud/index.tsx",
+    "./screens": "./src/screens/index.tsx",
     "./*": "./src/*.ts"
   },
   "dependencies": {
     "@gf/core": "workspace:*",
     "preact": "catalog:",
-    "@preact/signals": "catalog:"
+    "@preact/signals": "catalog:",
+    "@fontsource-variable/alegreya": "6.0.1",
+    "@fontsource-variable/grenze-gotisch": "6.0.1",
+    "@fontsource-variable/saira": "6.0.1",
+    "@fontsource-variable/sofia-sans-condensed": "6.0.0",
+    "@fontsource-variable/sofia-sans-extra-condensed": "6.0.0",
+    "@fontsource/alegreya-sans": "6.0.1",
+    "@fontsource/goudy-bookletter-1911": "6.0.0",
+    "@fontsource/grenze": "6.0.1",
+    "@fontsource/im-fell-dw-pica": "6.0.0",
+    "@fontsource/michroma": "6.0.1"
+  },
+  "devDependencies": {
+    "happy-dom": "^20.0.0"
   }
 }
