@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import type { LandService } from './module.ts'
 
 export interface LatLon {
   /** Degrees. North and east are positive. */
@@ -62,7 +63,7 @@ export interface GroundSample {
 export interface Land {
   /** Null for invented worlds. */
   readonly frame: GeoFrame | null
-  /** Ground height. Uses the finest data loaded so far, so call `load` before trusting it somewhere new. */
+  /** Ground height. NaN where nothing has loaded yet, and rough until the finest data is in, so await `load` before trusting it somewhere new. */
   heightAt(x: number, z: number): number
   normalAt(x: number, z: number, out?: Vector3): Vector3
   waterAt(x: number, z: number): number | null
@@ -73,6 +74,6 @@ export interface Land {
 
 declare module '@gf/core' {
   interface ServiceMap {
-    land: Land
+    land: LandService
   }
 }

@@ -6,6 +6,8 @@
   "description": "1:1 Earth: geodesy, elevation, land cover, eras, climate, astronomy, terrain, water, vegetation.",
   "exports": {
     ".": "./src/index.ts",
+    "./eras": "./eras/index.ts",
+    "./eras/*": "./eras/*.ts",
     "./*": "./src/*.ts"
   },
   "dependencies": {
