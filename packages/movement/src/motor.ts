@@ -37,6 +37,8 @@ export interface MoveIntent {
   glide: boolean
   /** Held: jump higher, or rise when flying. */
   jumpHeld: boolean
+  /** Stay in the air, for characters that can fly. */
+  fly: boolean
   /** One-shot requests and how many seconds each stays valid. The motor clears a request when it acts on it. */
   requests: Record<MoveRequest, number>
 }
@@ -69,6 +71,8 @@ export interface MotorData {
   groundEntity: Entity | null
   /** Normal of the wall in use while climbing or wall running. */
   wallNormal: Vector3
+  /** Where the grapple is attached, in world coordinates, while it is out. */
+  anchor: Vector3 | null
   /** Meters of water above the feet. */
   waterDepth: number
   /** How much `intent` steers the character, 0..1. Attacks and stagger lower it; it recovers on its own. */
@@ -91,6 +95,7 @@ export const Motor = defineComponent<MotorData>('Motor', () => ({
     slide: false,
     glide: false,
     jumpHeld: false,
+    fly: false,
     requests: { jump: 0, dodge: 0, grapple: 0 },
   },
   radius: 0.32,
@@ -105,6 +110,7 @@ export const Motor = defineComponent<MotorData>('Motor', () => ({
   groundSurface: 'stone',
   groundEntity: null,
   wallNormal: new Vector3(),
+  anchor: null,
   waterDepth: 0,
   control: 1,
   drive: null,

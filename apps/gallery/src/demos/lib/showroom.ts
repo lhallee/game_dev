@@ -79,7 +79,10 @@ export function showroom({ game, render }: DemoContext) {
     floor(surface: string, width: number, depth: number, o: MapOptions & { at?: [number, number, number]; segments?: number } = {}) {
       const { at = [0, 0, 0], segments = 1, ...map } = o
       const g = new THREE.PlaneGeometry(width, depth, segments, Math.max(1, Math.round((segments * depth) / width))).rotateX(-Math.PI / 2)
-      const mesh: THREE.Mesh = new THREE.Mesh(g, surfaces.apply(new SurfaceMaterial({ traits: { rim: 0 } }), surface, { mapping: 'world', wet: true, ...map }))
+      const mesh: THREE.Mesh = new THREE.Mesh(
+        g,
+        surfaces.apply(new SurfaceMaterial({ traits: { rim: 0 } }), surface, { mapping: 'world', wet: true, ...map }),
+      )
       mesh.position.set(...at)
       mesh.receiveShadow = true
       render.add(mesh)

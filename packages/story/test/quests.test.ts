@@ -209,7 +209,23 @@ describe('the shape of a quest', () => {
     s.send('x')
     expect(s.quests.is('q', 'done')).toBe(true)
     expect(s.quests.finished('q/a/y')).toBe(false)
-    expect(s.log).toEqual(['started', 'stage a', 'objective extra', 'objective z', 'objective x', 'done'])
+    expect(s.log).toEqual(['started a', 'stage a', 'objective extra', 'objective z', 'objective x', 'done'])
+  })
+
+  test('has a first stage by the time anyone hears it started', () => {
+    const quest = defineQuest({
+      id: 'q',
+      name: 'Q',
+      start: 'a',
+      stages: { a: { journal: '', objectives: { x: reach(barn, 'Find the barn') }, next: 'ok' } },
+      outcomes: { ok: {} },
+    })
+    const s = new Story({ content: collectContent({ field, barn, quest }) })
+    // Maps redraw their markers on every change, this one included.
+    const seen: unknown[] = []
+    s.events.on('story:quest', (e) => e.change === 'started' && seen.push(e.view.stage, s.quests.markers()[0].text))
+    s.quests.start('q')
+    expect(seen).toEqual(['a', 'Find the barn'])
   })
 
   test('branches, and waits when no way on is open yet', () => {

@@ -78,7 +78,7 @@ export default demo({
 
     // --- supper ---
     const top = 0.79
-    const [tx, tz] = [3.35, 1.0]
+    const [tx, tz] = [3.05, 0.95]
     const table = -0.28
     thing('table', tx, tz, { variant: 'trestle', yaw: table })
     const [c, s] = [Math.cos(table), Math.sin(table)]

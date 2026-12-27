@@ -348,7 +348,7 @@ export class Quests {
     const before = this.progress.get(def.id)
     const p: Progress = {
       state: 'active',
-      stage: '',
+      stage: def.start,
       outcome: null,
       counts: {},
       finished: [],
@@ -360,7 +360,7 @@ export class Quests {
     this.progress.set(def.id, p)
     if (!this.tracked || (def.kind === 'main' && this.content.get('quest', this.tracked).kind !== 'main')) this.tracked = def.id
     this.changed(def.id, 'started')
-    this.enter(def, p, def.start)
+    this.begin(def, p)
     return true
   }
 
@@ -536,8 +536,12 @@ export class Quests {
   }
 
   private enter(def: QuestDef, p: Progress, stage: string) {
-    if (p.stage) p.path.push(p.stage)
+    p.path.push(p.stage)
     p.stage = stage
+    this.begin(def, p)
+  }
+  private begin(def: QuestDef, p: Progress) {
+    const { stage } = p
     p.counts = {}
     p.time = 0
     // A stage that comes around again starts over.
@@ -680,9 +684,9 @@ export class Quests {
       const p = structuredClone(saved)
       this.progress.set(id, p)
       if (p.state === 'active' && !(p.stage in def.stages)) {
-        p.stage = ''
+        p.stage = def.start
         p.path = []
-        this.enter(def, p, def.start)
+        this.begin(def, p)
       }
     }
     this.tracked = d.tracked && this.progress.has(d.tracked) ? d.tracked : null

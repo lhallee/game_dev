@@ -5,8 +5,9 @@ import { join } from 'node:path'
 /**
  * Software rendering uses every core, so many renders at once all crawl and
  * time out. This lets a few run and queues the rest, across processes.
+ * GF_SLOTS changes how many; a large number skips the queue.
  */
-export async function takeSlot(root: string, max = Math.max(1, Math.floor(cpus().length / 2))): Promise<() => void> {
+export async function takeSlot(root: string, max = Number(process.env.GF_SLOTS) || Math.max(1, Math.floor(cpus().length / 2))): Promise<() => void> {
   if (process.env.GF_GPU === '1') return () => {}
   const dir = join(root, 'node_modules/.gf-slots')
   mkdirSync(dir, { recursive: true })
