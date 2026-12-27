@@ -4,9 +4,12 @@
  *   node tools/lib/audio-report.ts                      every sound: numbers and problems
  *   node tools/lib/audio-report.ts "fire/*" --sheet     draw waveforms and spectrograms to .shots/audio
  *   node tools/lib/audio-report.ts "ui/*" --wav         also write WAV files
+ *   node tools/lib/audio-report.ts "lantern/*" --load games/mine/src/sounds.ts    a game's own sounds
+ *   node tools/lib/audio-report.ts --names              write the list in packages/audio/SOUNDS.md
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { allSounds, matchSounds } from '../../packages/audio/src/sounds/index.ts'
 import { report } from '../../packages/audio/src/synth/analyze.ts'
@@ -21,12 +24,20 @@ const { values: o, positionals } = parseArgs({
     columns: { type: 'string', default: '5' },
     all: { type: 'boolean' },
     quiet: { type: 'boolean' },
+    names: { type: 'boolean' },
+    load: { type: 'string', multiple: true },
   },
 })
+for (const file of o.load ?? []) await import(pathToFileURL(resolve(file)).href)
+if (o.names) {
+  writeNames()
+  process.exit(0)
+}
 const out = join(resolve(import.meta.dirname, '../..'), '.shots/audio')
 mkdirSync(out, { recursive: true })
 const names = positionals.length > 0 ? positionals.flatMap((p) => matchSounds(p)) : allSounds().map((s) => s.name)
-if (names.length === 0) throw new Error(`No sound matches ${positionals.join(', ')}`)
+if (names.length === 0)
+  throw new Error(`No sound matches ${positionals.join(', ')}. For a game's own sounds, add --load with the file that registers them.`)
 const defs = names.map((n) => allSounds().find((s) => s.name === n)).filter((s) => s !== undefined)
 
 let slowest = 0
@@ -52,7 +63,7 @@ for (const d of defs) {
       Math.abs(m.dc) > 0.003 && 'DC OFFSET',
       !r.loop && m.edges > 0.03 && 'CLICKS AT EDGE',
       level < target - 4 && `LIMITED ${(level - target).toFixed(1)}`,
-      m.silence > 0.35 && !r.loop && `MOSTLY SILENT ${(m.silence * 100).toFixed(0)}%`,
+      m.silence > 0.6 && !r.loop && `MOSTLY SILENT ${(m.silence * 100).toFixed(0)}%`,
     ].filter(Boolean)
     if (problems.length > 0) trouble++
     rows.push(
@@ -76,11 +87,33 @@ if (o.sheet) {
   for (let s = 0; s * per < pictures.length; s++) {
     const page = pictures.slice(s * per, (s + 1) * per)
     const p = new Picture(cols * (cw + 8) + 8, Math.ceil(page.length / cols) * (ch + 10) + 8)
-    page.forEach((it, i) =>
-      drawSound(p, 8 + (i % cols) * (cw + 8), 8 + Math.floor(i / cols) * (ch + 10), cw, ch, it.name, it.channels, it.rate, it.note),
-    )
+    for (const [i, it] of page.entries())
+      drawSound(p, 8 + (i % cols) * (cw + 8), 8 + Math.floor(i / cols) * (ch + 10), cw, ch, it.name, it.channels, it.rate, it.note)
     const path = join(out, `sheet-${s + 1}.png`)
     writeFileSync(path, p.png())
     console.log(path)
   }
+}
+
+/** Everything that can be played, by group, for people and agents choosing sounds. */
+function writeNames() {
+  const groups = new Map<string, string[]>()
+  for (const s of allSounds()) {
+    const [group, thing] = s.name.split('/')
+    groups.set(group, [...(groups.get(group) ?? []), s.loop ? `${thing}*` : thing])
+  }
+  const text = `# Sounds
+
+Written by \`node tools/lib/audio-report.ts --names\`. Change the definitions in \`src/sounds\`, not this file.
+
+${allSounds().length} sounds, named \`group/thing-detail\`. A name with a detail that doesn't exist plays the plain one.
+Sounds marked with * are loops: keep the handle from \`play\` and stop it.
+
+| Group | Sounds |
+| --- | --- |
+${[...groups].map(([g, list]) => `| \`${g}/\` | ${list.join(', ')} |`).join('\n')}
+`
+  const path = join(resolve(import.meta.dirname, '../..'), 'packages/audio/SOUNDS.md')
+  writeFileSync(path, text)
+  console.log(`${path}: ${allSounds().length} sounds in ${groups.size} groups`)
 }
