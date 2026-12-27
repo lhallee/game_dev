@@ -22,11 +22,28 @@ export class ArenaWalls {
         }
         if (!w) {
           const fx = vfx.spawn({ at: f.at, palette: this.palette, seconds: Number.POSITIVE_INFINITY, quiet: true })
-          w = { fx, rim: fx.add(curtain, { form: 'ring', size: f.radius, height: 1, lean: -0.05, torn: 0.8, rise: 0.7, drift: 0.5, body: 0.15, enter: 1.2, exit: 0.8 } as CurtainOptions), radius: f.radius, near: 0 }
+          w = {
+            fx,
+            rim: fx.add(curtain, {
+              form: 'ring',
+              size: f.radius,
+              height: 1,
+              lean: -0.05,
+              torn: 0.8,
+              rise: 0.7,
+              drift: 0.5,
+              body: 0.15,
+              enter: 1.2,
+              exit: 0.8,
+            } as CurtainOptions),
+            radius: f.radius,
+            near: 0,
+          }
           this.walls.set(f, w)
         }
         let near = 0
-        for (const p of crowd.players) near = Math.max(near, clamp(1 - (f.radius - Math.hypot(p.t.position.x - f.at.x, p.t.position.z - f.at.z)) / 5, 0, 1))
+        for (const p of crowd.players)
+          near = Math.max(near, clamp(1 - (f.radius - Math.hypot(p.t.position.x - f.at.x, p.t.position.z - f.at.z)) / 5, 0, 1))
         w.near = damp(w.near, near, 4, dt)
         w.radius = damp(w.radius, f.radius, 9, dt)
         const { o } = w.rim

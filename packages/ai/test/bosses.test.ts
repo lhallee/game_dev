@@ -3,7 +3,7 @@ import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import '../src/bosses/samples.ts'
-import { area, type BossFight, bossById, defineBoss, type Moment, presets, step } from '../src/index.ts'
+import { area, type BossFight, bossById, bosses, defineBoss, Enemy, enemies, type Moment, presets, step } from '../src/index.ts'
 import { Arena, Bot, skills } from '../src/lab.ts'
 
 // Long simulations. They take seconds alone, and far longer when the machine is busy.
@@ -23,15 +23,27 @@ const hurt = (a: Arena, fight: BossFight, hero: number, share: number) => {
   const c = a.game.world.need(b.entity, Combatant)
   const shell = c.protected && b.def.shell === true
   if (shell) c.protected = false
-  a.game.service('combat').strike(b.entity, hitSpec({ damage: c.maxHp * share, poise: 0, blockable: false, dodgeable: false, parryable: false }), {
-    attacker: hero,
-    at: b.at.clone().setY(1),
-    direction: new Vector3(0, 0, -1),
-  })
+  a.game
+    .service('combat')
+    .strike(b.entity, hitSpec({ damage: c.maxHp * share, poise: 0, blockable: false, dodgeable: false, parryable: false }), {
+      attacker: hero,
+      at: b.at.clone().setY(1),
+      direction: new Vector3(0, 0, -1),
+    })
   if (shell) c.protected = true
 }
 
 const ids = ['pale-fencer', 'the-orrery', 'the-warden']
+
+describe('identity', () => {
+  it.each(ids)('%s can be looked up from its entity, voice and all', async (id) => {
+    const { a, boss } = await start(id)
+    const e = a.game.world.need(boss.entity, Enemy)
+    expect(e.kind).toBe(id)
+    expect(enemies.get(e.kind) ?? bosses.get(e.kind)).toBe(boss.def)
+    expect(e.voice).toBe(boss.def.voice)
+  })
+})
 
 describe('phases', () => {
   it.each(ids)('%s goes through every phase once and in order', async (id) => {
@@ -74,7 +86,11 @@ describe('a fight', () => {
     expect(a.until(() => fight.state === 'fighting', 12)).not.toBeNull()
 
     a.game.world.need(hero, Combatant).hp = 1
-    a.game.service('combat').strike(hero, hitSpec({ damage: 99, dodgeable: false }), { attacker: null, at: a.where(hero).clone(), direction: new Vector3(0, 0, 1) })
+    a.game.service('combat').strike(hero, hitSpec({ damage: 99, dodgeable: false }), {
+      attacker: null,
+      at: a.where(hero).clone(),
+      direction: new Vector3(0, 0, 1),
+    })
     expect(a.until(() => fight.state === 'waiting', 6)).not.toBeNull()
     expect(fight.bosses[0].mind.health).toBe(1)
     // Back on their feet, and straight into the fight.
@@ -128,7 +144,8 @@ describe('a fight', () => {
         return
       }
       const at = warned.get(tag) ?? warned.get(`swing:${h.attacker}`)
-      if (at === undefined || a.ai.now - at < 0.2) surprises.push(`${h.spec.tags.join()} after ${at === undefined ? 'nothing' : (a.ai.now - at).toFixed(2)}`)
+      if (at === undefined || a.ai.now - at < 0.2)
+        surprises.push(`${h.spec.tags.join()} after ${at === undefined ? 'nothing' : (a.ai.now - at).toFixed(2)}`)
     })
     let quiet = 0
     let longest = 0

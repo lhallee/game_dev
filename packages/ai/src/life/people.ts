@@ -37,6 +37,7 @@ export interface PersonDef {
   senses?: Partial<SensesDef>
   temper?: Partial<Temper>
   changes?: Behavior | Record<string, Partial<Option> | null>
+  /** How they sound, by the id of a voice in `@gf/audio`. Left out, each person gets one of their own. */
   voice?: string
 }
 
@@ -49,7 +50,10 @@ export function definePerson(def: PersonDef): PersonDef {
 }
 export function personById(id: string): PersonDef {
   const d = people.get(id)
-  if (!d) throw new Error(`No person named "${id}". Known: ${[...people.keys()].join(', ') || "none; import '@gf/ai/life/samples' or define one"}`)
+  if (!d)
+    throw new Error(
+      `No person named "${id}". Known: ${[...people.keys()].join(', ') || "none; import '@gf/ai/life/samples' or define one"}`,
+    )
   return d
 }
 
@@ -162,7 +166,11 @@ export const marvel = (): Option => ({
     if (!show) return false
     const d = flat(me.at, show.at) || 1
     if (Math.abs(d - show.distance) > 1.5) {
-      const goal = new Vector3(show.at.x + ((me.at.x - show.at.x) / d) * show.distance, me.at.y, show.at.z + ((me.at.z - show.at.z) / d) * show.distance)
+      const goal = new Vector3(
+        show.at.x + ((me.at.x - show.at.x) / d) * show.distance,
+        me.at.y,
+        show.at.z + ((me.at.z - show.at.z) / d) * show.distance,
+      )
       me.legs.lookAt(null)
       yield* me.goTo(me.ai.grid.nearest(goal, me.legs.ability, 3)?.clone() ?? goal, { pace: 'walk', within: 0.9, seconds: 9 })
     }

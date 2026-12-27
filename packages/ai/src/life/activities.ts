@@ -4,6 +4,7 @@ import type { Mind } from '../brain/mind.ts'
 import type { Script } from '../brain/script.ts'
 import type { Pace } from '../nav/legs.ts'
 import { relaxed } from './manners.ts'
+import type { PersonDef } from './people.ts'
 import type { Spot } from './spots.ts'
 
 /** What someone is supposed to be doing, and where. A schedule hands these out, or a quest, or a designer. */
@@ -65,7 +66,8 @@ export function placeNear(me: Mind, middle: Vector3, radius: number): Vector3 {
     const spot = ai.grid.nearest(v, me.legs.ability, 2.5) ?? (ai.grid.tileAt(v.x, v.z) ? null : v)
     if (!spot) continue
     let near = 4
-    for (const b of ai.crowd.all) if (b.entity !== me.entity) near = Math.min(near, Math.hypot(b.t.position.x - spot.x, b.t.position.z - spot.z))
+    for (const b of ai.crowd.all)
+      if (b.entity !== me.entity) near = Math.min(near, Math.hypot(b.t.position.x - spot.x, b.t.position.z - spot.z))
     if (near > room) {
       room = near
       best = spot.clone()
@@ -119,7 +121,12 @@ export function* converse(me: Mind, c: Chat): Script {
       const z = me.at.z - middle.z
       const d = Math.hypot(x, z) || 1
       const apart = theirs ? 1.2 : 0.65
-      if (d > apart + 0.15) yield* me.goTo(new Vector3(middle.x + (x / d) * apart, me.at.y, middle.z + (z / d) * apart), { pace: 'walk', within: 0.35, seconds: 10 })
+      if (d > apart + 0.15)
+        yield* me.goTo(new Vector3(middle.x + (x / d) * apart, me.at.y, middle.z + (z / d) * apart), {
+          pace: 'walk',
+          within: 0.35,
+          seconds: 10,
+        })
     }
     c.ready.add(me)
     const late = me.now + 9

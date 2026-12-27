@@ -1,6 +1,6 @@
 import { DEG, type Entity, Transform } from '@gf/core'
 import { area } from '../../attacks/area.ts'
-import { step, type StrikeDef } from '../../attacks/def.ts'
+import { type StrikeDef, step } from '../../attacks/def.ts'
 import type { Mind } from '../../brain/mind.ts'
 import type { Script } from '../../brain/script.ts'
 import { presets } from '../../enemies/presets.ts'
@@ -38,7 +38,16 @@ function* minuteHand(me: Mind): Script {
   me.legs.stand()
   const s = announce(
     me,
-    { area: area.star(size(me) + 2, 0.9, 2), windup: 1.25, active: 4.4, spin: 82 * way, again: 0.9, answer: 'jump', look: 'beam', hit: { damage: 12, element: 'light', poise: 24, knockback: 5, launch: 3 } },
+    {
+      area: area.star(size(me) + 2, 0.9, 2),
+      windup: 1.25,
+      active: 4.4,
+      spin: 82 * way,
+      again: 0.9,
+      answer: 'jump',
+      look: 'beam',
+      hit: { damage: 12, element: 'light', poise: 24, knockback: 5, launch: 3 },
+    },
     // Starts beside the target rather than on it.
     yaw - way * 50 * DEG,
   )
@@ -56,12 +65,31 @@ function* bothHands(me: Mind): Script {
   me.legs.stand()
   const low = announce(
     me,
-    { area: area.star(size(me) + 2, 0.9, 2), windup: 1.4, active: 5.6, spin: 74 * way, again: 0.9, answer: 'jump', look: 'beam', hit: { damage: 11, element: 'light', poise: 22, knockback: 5, launch: 3 } },
+    {
+      area: area.star(size(me) + 2, 0.9, 2),
+      windup: 1.4,
+      active: 5.6,
+      spin: 74 * way,
+      again: 0.9,
+      answer: 'jump',
+      look: 'beam',
+      hit: { damage: 11, element: 'light', poise: 22, knockback: 5, launch: 3 },
+    },
     yaw + 90 * DEG,
   )
   announce(
     me,
-    { area: area.line(size(me) + 2, 2.2), windup: 1.4, active: 5.6, spin: -36 * way, again: 1.2, answer: 'move', height: 4, look: 'wall', hit: { damage: 17, element: 'void', poise: 34, knockback: 7 } },
+    {
+      area: area.line(size(me) + 2, 2.2),
+      windup: 1.4,
+      active: 5.6,
+      spin: -36 * way,
+      again: 1.2,
+      answer: 'move',
+      height: 4,
+      look: 'wall',
+      hit: { damage: 17, element: 'void', poise: 34, knockback: 7 },
+    },
     yaw + Math.PI * 0.75 * way,
   )
   while (low.telegraph.phase !== 'over') yield
@@ -73,7 +101,14 @@ function* collapse(me: Mind): Script {
   me.legs.stand()
   const seconds = 1.7 / me.haste
   me.pose('collapse', seconds)
-  const s = announce(me, { area: area.circle(5.4), windup: 1.7, answer: 'dodge', look: 'gravity', quake: 14, hit: { damage: 21, element: 'void', poise: 50, knockback: 11, launch: 5 } })
+  const s = announce(me, {
+    area: area.circle(5.4),
+    windup: 1.7,
+    answer: 'dodge',
+    look: 'gravity',
+    quake: 14,
+    hit: { damage: 21, element: 'void', poise: 50, knockback: 11, launch: 5 },
+  })
   fightOf(me)?.pull(me.at, 3.6, seconds - 0.15, 16)
   while (s.telegraph.phase === 'warning') yield
   yield 0.2
@@ -88,7 +123,15 @@ function* eclipse(me: Mind): Script {
   me.legs.stand()
   me.pose('eclipse', 3.4 / me.haste)
   me.say('eclipse')
-  const s = announce(me, { area: area.circle(size(me) + 3), windup: 3.3, answer: 'cover', height: 12, look: 'eclipse', quake: 6, hit: { damage: 40, element: 'light', poise: 70, knockback: 9, launch: 4 } })
+  const s = announce(me, {
+    area: area.circle(size(me) + 3),
+    windup: 3.3,
+    answer: 'cover',
+    height: 12,
+    look: 'eclipse',
+    quake: 6,
+    hit: { damage: 40, element: 'light', poise: 70, knockback: 9, launch: 4 },
+  })
   while (s.telegraph.phase === 'warning') yield
   // Whatever stood between it and someone is burned away.
   const standing = [...f.fixtures]
@@ -123,8 +166,29 @@ function* raisePillars(me: Mind): Script {
   const wanted = 5 - f.fixtures.size
   for (let i = 0; i < wanted; i++) {
     const at = f.spot(start + (i / wanted) * 360, 0.56)
-    announce(me, { area: area.circle(1.7), windup: 0.9, look: 'rising', quake: 8, detached: true, hit: { damage: 10, element: 'earth', poise: 30, knockback: 6, launch: 6 } }, 0, at)
-    f.timeline.after(0.9 / me.haste, () => f.raise({ shape: { kind: 'cylinder', halfHeight: 2.4, radius: 1.05 }, x: at.x, z: at.z, height: 4.8, seconds: 0.55, look: 'obelisk' }))
+    announce(
+      me,
+      {
+        area: area.circle(1.7),
+        windup: 0.9,
+        look: 'rising',
+        quake: 8,
+        detached: true,
+        hit: { damage: 10, element: 'earth', poise: 30, knockback: 6, launch: 6 },
+      },
+      0,
+      at,
+    )
+    f.timeline.after(0.9 / me.haste, () =>
+      f.raise({
+        shape: { kind: 'cylinder', halfHeight: 2.4, radius: 1.05 },
+        x: at.x,
+        z: at.z,
+        height: 4.8,
+        seconds: 0.55,
+        look: 'obelisk',
+      }),
+    )
     yield 0.14
   }
   yield 1.4
@@ -138,7 +202,17 @@ function* zodiac(me: Mind): Script {
   me.pose('zodiac', 4.4)
   let turn = me.rng.range(0, 60)
   for (let i = 0; i < 4; i++) {
-    const s = announce(me, { area: area.star(size(me) + 2, 2.3, 6), windup: i === 0 ? 1.2 : 0.9, look: 'constellation', quake: 6, hit: { damage: 13, element: 'light', poise: 26, knockback: 5 } }, turn * DEG)
+    const s = announce(
+      me,
+      {
+        area: area.star(size(me) + 2, 2.3, 6),
+        windup: i === 0 ? 1.2 : 0.9,
+        look: 'constellation',
+        quake: 6,
+        hit: { damage: 13, element: 'light', poise: 26, knockback: 5 },
+      },
+      turn * DEG,
+    )
     while (s.telegraph.phase === 'warning') yield
     turn += 30
     yield 0.1
@@ -154,13 +228,29 @@ function* supernova(me: Mind): Script {
   const body = me.body
   if (body) body.poise = 120
   me.pose('supernova', 7)
-  const s = announce(me, { area: area.circle(size(me) + 3), windup: 7, answer: 'interrupt', height: 20, look: 'supernova', quake: 20, hit: { damage: 62, element: 'light', poise: 100, knockback: 14, launch: 7 } })
+  const s = announce(me, {
+    area: area.circle(size(me) + 3),
+    windup: 7,
+    answer: 'interrupt',
+    height: 20,
+    look: 'supernova',
+    quake: 20,
+    hit: { damage: 62, element: 'light', poise: 100, knockback: 14, launch: 7 },
+  })
   let next = me.now + 1.2
   while (s.telegraph.phase === 'warning') {
     // Waves to jump on the way in.
     if (me.now > next && s.telegraph.seconds - s.telegraph.time > 1.5) {
       next = me.now + 1.7
-      announce(me, { area: area.ring(1, 2), windup: 0.55, active: 1.9, grow: 10, answer: 'jump', look: 'tide', hit: { damage: 9, element: 'light', poise: 16, knockback: 4 } })
+      announce(me, {
+        area: area.ring(1, 2),
+        windup: 0.55,
+        active: 1.9,
+        grow: 10,
+        answer: 'jump',
+        look: 'tide',
+        hit: { damage: 9, element: 'light', poise: 16, knockback: 4 },
+      })
     }
     yield
   }
@@ -168,10 +258,34 @@ function* supernova(me: Mind): Script {
   return true
 }
 
-const tide: StrikeDef = { area: area.ring(1.2, 2.3), windup: 0.85, active: 2.3, grow: 9.5, answer: 'jump', look: 'tide', hit: { damage: 10, element: 'lightning', poise: 20, knockback: 5, launch: 3 } }
-const star: StrikeDef = { area: area.circle(2.1), windup: 1, look: 'star', quake: 8, hit: { damage: 12, element: 'lightning', poise: 24, knockback: 6 } }
+const tide: StrikeDef = {
+  area: area.ring(1.2, 2.3),
+  windup: 0.85,
+  active: 2.3,
+  grow: 9.5,
+  answer: 'jump',
+  look: 'tide',
+  hit: { damage: 10, element: 'lightning', poise: 20, knockback: 5, launch: 3 },
+}
+const star: StrikeDef = {
+  area: area.circle(2.1),
+  windup: 1,
+  look: 'star',
+  quake: 8,
+  hit: { damage: 12, element: 'lightning', poise: 24, knockback: 6 },
+}
 const moon = (windup: number, turn: number): ReturnType<typeof step.strike> =>
-  step.strike({ anim: turn > 0 ? 'moon-left' : 'moon-right', area: area.cone(5, 150), turn, windup, lock: 0.18, answer: 'parry', look: 'moon', recover: 0.06, hit: { damage: 11, element: 'lightning', poise: 26, knockback: 5 } })
+  step.strike({
+    anim: turn > 0 ? 'moon-left' : 'moon-right',
+    area: area.cone(5, 150),
+    turn,
+    windup,
+    lock: 0.18,
+    answer: 'parry',
+    look: 'moon',
+    recover: 0.06,
+    hit: { damage: 11, element: 'lightning', poise: 26, knockback: 5 },
+  })
 
 export const theOrrery = defineBoss({
   id: 'the-orrery',
@@ -179,7 +293,7 @@ export const theOrrery = defineBoss({
   title: 'Clockwork of a Drowned Sky',
   about: 'A machine that casts. Jump the hands, outrun the stars, hide from the eclipse, and break its balance before the supernova.',
   look: 'orrery',
-  hp: 5600,
+  hp: 6200,
   poise: 420,
   radius: 1.25,
   height: 3.9,
@@ -190,27 +304,90 @@ export const theOrrery = defineBoss({
   senses: { sight: 60, fov: 360 },
   attacks: [
     { id: 'minute-hand', range: [0, 24], cooldown: [11, 16], steps: [minuteHand], rest: 1.3 },
-    { id: 'starfall', range: [2, 24], weight: 1.1, cooldown: [6, 9], steps: [step.barrage({ anim: 'conduct', pattern: 'chase', count: 7, every: 0.42, recover: 0.2, strike: { ...star, lead: 0.25 } })], rest: 0.9 },
+    {
+      id: 'starfall',
+      range: [2, 24],
+      weight: 1.1,
+      cooldown: [6, 9],
+      steps: [step.barrage({ anim: 'conduct', pattern: 'chase', count: 7, every: 0.42, recover: 0.2, strike: { ...star, lead: 0.25 } })],
+      rest: 0.9,
+    },
     {
       id: 'tide',
       range: [0, 14],
       cooldown: [6, 10],
-      steps: [step.strike({ ...tide, anim: 'tide', wait: false, recover: 0.45 }), step.strike({ ...tide, anim: 'tide', wait: false, windup: 0.5, recover: 0.45 }), step.strike({ ...tide, anim: 'tide', wait: false, windup: 0.5, recover: 0.7 })],
+      steps: [
+        step.strike({ ...tide, anim: 'tide', wait: false, recover: 0.45 }),
+        step.strike({ ...tide, anim: 'tide', wait: false, windup: 0.5, recover: 0.45 }),
+        step.strike({ ...tide, anim: 'tide', wait: false, windup: 0.5, recover: 0.7 }),
+      ],
       rest: 1,
     },
     // They come back if you parry them, and they hit it hard.
-    { id: 'comets', range: [5, 26], cooldown: [6, 9], steps: [step.shoot({ anim: 'comets', windup: 0.9, speed: 13, count: 5, every: 0.3, spread: 70, homing: 62, radius: 0.32, seconds: 4, look: 'comet', from: 2.4, hit: { damage: 9, element: 'lightning', poise: 22, knockback: 4 } })], rest: 0.9 },
+    {
+      id: 'comets',
+      range: [5, 26],
+      cooldown: [6, 9],
+      steps: [
+        step.shoot({
+          anim: 'comets',
+          windup: 0.9,
+          speed: 13,
+          count: 5,
+          every: 0.3,
+          spread: 70,
+          homing: 62,
+          radius: 0.32,
+          seconds: 4,
+          look: 'comet',
+          from: 2.4,
+          hit: { damage: 9, element: 'lightning', poise: 22, knockback: 4 },
+        }),
+      ],
+      rest: 0.9,
+    },
     { id: 'collapse', range: [0, 13], weight: 0.9, cooldown: [9, 14], steps: [collapse], rest: 1.5 },
-    { id: 'moon', range: [0, 3.4], weight: 1.5, cooldown: 2, arc: 180, steps: [step.face(0.12), moon(0.75, 15), moon(0.5, -15), moon(0.72, 0)], rest: 1.1 },
-    { id: 'raise-pillars', range: [0, 40], arc: 180, sight: false, cooldown: 9, when: (me) => (fightOf(me)?.fixtures.size ?? 9) < 2, steps: [raisePillars], rest: 0.4 },
-    { id: 'eclipse', range: [0, 40], arc: 180, sight: false, cooldown: [17, 24], when: (me) => (fightOf(me)?.fixtures.size ?? 0) >= 2, steps: [eclipse], rest: 2.4 },
+    {
+      id: 'moon',
+      range: [0, 3.4],
+      weight: 1.5,
+      cooldown: 2,
+      arc: 180,
+      steps: [step.face(0.12), moon(0.75, 15), moon(0.5, -15), moon(0.72, 0)],
+      rest: 1.1,
+    },
+    {
+      id: 'raise-pillars',
+      range: [0, 40],
+      arc: 180,
+      sight: false,
+      cooldown: 9,
+      when: (me) => (fightOf(me)?.fixtures.size ?? 9) < 2,
+      steps: [raisePillars],
+      rest: 0.4,
+    },
+    {
+      id: 'eclipse',
+      range: [0, 40],
+      arc: 180,
+      sight: false,
+      cooldown: [17, 24],
+      when: (me) => (fightOf(me)?.fixtures.size ?? 0) >= 2,
+      steps: [eclipse],
+      rest: 2.4,
+    },
     { id: 'both-hands', range: [0, 40], arc: 180, sight: false, cooldown: [15, 21], steps: [bothHands], rest: 1.5 },
     { id: 'zodiac', range: [0, 40], arc: 180, sight: false, cooldown: [12, 17], steps: [zodiac], rest: 1.4 },
     { id: 'supernova', range: [0, 40], hidden: true, steps: [supernova], rest: 2.5 },
   ],
   arena: { radius: 21 },
   phases: [
-    { id: 'clockwork', name: 'Clockwork', attacks: { 'minute-hand': 1, starfall: 1.1, tide: 1, comets: 1, collapse: 0.8, moon: 1.5 }, music: 'boss' },
+    {
+      id: 'clockwork',
+      name: 'Clockwork',
+      attacks: { 'minute-hand': 1, starfall: 1.1, tide: 1, comets: 1, collapse: 0.8, moon: 1.5 },
+      music: 'boss',
+    },
     {
       id: 'eclipse',
       name: 'Eclipse',
@@ -233,7 +410,17 @@ export const theOrrery = defineBoss({
       id: 'unwinding',
       name: 'Unwinding',
       when: { hp: 0.3 },
-      attacks: { starfall: 1, tide: 0.8, comets: 0.7, collapse: 0.9, moon: 1.3, zodiac: 1.6, 'both-hands': 1, 'raise-pillars': 1.5, eclipse: 1.4 },
+      attacks: {
+        starfall: 1,
+        tide: 0.8,
+        comets: 0.7,
+        collapse: 0.9,
+        moon: 1.3,
+        zodiac: 1.6,
+        'both-hands': 1,
+        'raise-pillars': 1.5,
+        eclipse: 1.4,
+      },
       haste: 1.14,
       enter: {
         seconds: 3,
@@ -277,6 +464,12 @@ export const theOrrery = defineBoss({
   threat: 14,
   voice: 'orrery',
   death: 'crumble',
-  barks: { awake: ['*The rings begin to turn.*'], dark: ['*Something passes in front of the sun.*'], eclipse: ['*The light goes out.*'], unwinding: ['*The clockwork comes loose.*'], supernova: ['*It draws in every star it has left.*'] },
+  barks: {
+    awake: ['*The rings begin to turn.*'],
+    dark: ['*Something passes in front of the sun.*'],
+    eclipse: ['*The light goes out.*'],
+    unwinding: ['*The clockwork comes loose.*'],
+    supernova: ['*It draws in every star it has left.*'],
+  },
   tags: ['boss', 'construct', 'magic'],
 })

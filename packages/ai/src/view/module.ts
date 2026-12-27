@@ -34,6 +34,7 @@ export class AiView {
   /** The model of each boss on screen. */
   readonly bodies = new Map<Boss, BossBody>()
   private readonly entities = new Map<Boss, Entity>()
+  private readonly unseen = new Set<string>()
   private readonly fixtures = new Map<Entity, { object: Object3D; gone?(): void }>()
   private readonly ctx: BodyContext
   private readonly game: Game
@@ -82,6 +83,16 @@ export class AiView {
     }
     return body
   }
+  /** An invisible boss is hard to track down, so say so once. */
+  private missing(boss: Boss) {
+    const look = boss.def.look ?? boss.def.id
+    const anim = this.game.maybe('anim' as never) as { of(e: Entity): unknown } | undefined
+    if (!anim || anim.of(boss.entity) || this.unseen.has(look)) return
+    this.unseen.add(look)
+    console.warn(
+      `Nothing draws the boss "${boss.def.id}". Give it a \`look\` that @gf/anim knows, or a model with defineBossBody('${look}', ...). The sample bosses' models are in '@gf/ai/view/samples'.`,
+    )
+  }
   private drop(boss: Boss) {
     const body = this.bodies.get(boss)
     if (!body) return
@@ -94,7 +105,13 @@ export class AiView {
   private update(dt: number) {
     const { world } = this.game
     const ai = this.game.service('ai')
-    for (const f of ai.fights) for (const b of f.bosses) if (world.exists(b.entity)) this.find(b)?.update(dt, b)
+    for (const f of ai.fights)
+      for (const b of f.bosses) {
+        if (!world.exists(b.entity)) continue
+        const body = this.find(b)
+        if (body) body.update(dt, b)
+        else if (f.time > 3) this.missing(b)
+      }
     for (const b of [...this.bodies.keys()]) if (!world.exists(b.entity) || !ai.fights.includes(b.fight)) this.drop(b)
     world.each([Fixture, Transform], (e, f, t) => {
       let shown = this.fixtures.get(e)

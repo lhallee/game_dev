@@ -111,14 +111,17 @@ export const runDown = (o: { damage?: number; seconds?: number } = {}): Option =
       // Once it has picked one, the others might as well not be there.
       me.note('quarry', p.entity, 3)
       if (d < 0.55) {
-        const direction = v.set(b.t.position.x - me.at.x, 0, b.t.position.z - me.at.z).normalize().clone()
+        const direction = v
+          .set(b.t.position.x - me.at.x, 0, b.t.position.z - me.at.z)
+          .normalize()
+          .clone()
         const at = b.t.position.clone().setY(b.t.position.y + 0.5)
         me.pose('bite', 0.4)
-        me.ai.combat?.strike(
-          p.entity,
-          hitSpec({ damage: o.damage ?? 16, poise: 30, knockback: 1, launch: 0, tags: ['attack:run-down'] }),
-          { attacker: me.entity, at, direction },
-        )
+        me.ai.combat?.strike(p.entity, hitSpec({ damage: o.damage ?? 16, poise: 30, knockback: 1, launch: 0, tags: ['attack:run-down'] }), {
+          attacker: me.entity,
+          at,
+          direction,
+        })
         yield 0.45
         continue
       }

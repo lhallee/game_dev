@@ -1,5 +1,23 @@
 import { noiseAt } from '@gf/render'
-import { abs, cameraPosition, cos, dot, exp, Fn, float, max, mix, type N, normalize, positionGeometry, sin, smoothstep, varying, vec2, vec3, vec4 } from '@gf/render/tsl'
+import {
+  abs,
+  cameraPosition,
+  cos,
+  dot,
+  exp,
+  Fn,
+  float,
+  max,
+  mix,
+  normalize,
+  positionGeometry,
+  sin,
+  smoothstep,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from '@gf/render/tsl'
 import { type ShapeKind, type ShapeOptions, type Track, unpack } from '@gf/vfx'
 import { even, flat, fxMaterial } from '@gf/vfx/nodes'
 import * as THREE from 'three/webgpu'
@@ -31,7 +49,22 @@ export const curtain: ShapeKind<CurtainOptions> = {
   capacity: 48,
   extra: 2,
   order: 32,
-  defaults: { form: 'ring', cover: 0.35, lean: 0, torn: 0.6, rise: 1.2, drift: 0.4, body: 0.35, alpha: [[0, 0], [0.5, 1], [1, 0]], enter: 0.3, exit: 0.3 },
+  defaults: {
+    form: 'ring',
+    cover: 0.35,
+    lean: 0,
+    torn: 0.6,
+    rise: 1.2,
+    drift: 0.4,
+    body: 0.35,
+    alpha: [
+      [0, 0],
+      [0.5, 1],
+      [1, 0],
+    ],
+    enter: 0.3,
+    exit: 0.3,
+  },
   build(shade, v) {
     const f = unpack(v)
     const e = v(5)
@@ -48,16 +81,15 @@ export const curtain: ShapeKind<CurtainOptions> = {
     const straight = vec3(over, y, u.mul(size).negate())
     const local = mix(round, straight, line)
     const position = f.turn(local).add(f.pos)
-    const out = varying(f.turn(mix(vec3(sin(turn), 0, cos(turn)), vec3(1, 0, 0), line)))
-    const toEye = varying(cameraPosition.sub(position))
+    // Packed four at a time: a shader may hand over 16 values at most, and the haze and effects take several.
+    const facing = varying(vec4(f.turn(mix(vec3(sin(turn), 0, cos(turn)), vec3(1, 0, 0), line)).xz, cameraPosition.sub(position).xz))
     // Meters along and up, so its texture has the same grain at any size.
-    const along = varying(mix(u.mul(size).mul(Math.PI * 2), u.mul(size), line))
-    const share = varying(w)
-    const up = varying(y)
-    const tall = flat(height)
-    const [torn, rise, drift, body] = [flat(e.z), flat(e.w), flat(g.x), flat(g.y)]
-    const ends = varying(u)
-    const straightF = flat(line)
+    const place = varying(vec4(mix(u.mul(size).mul(Math.PI * 2), u.mul(size), line), y, u, w))
+    const [along, up, ends, share] = [place.x, place.y, place.z, place.w]
+    const nature = flat(vec4(e.z, e.w, g.x, g.y))
+    const [torn, rise, drift, body] = [nature.x, nature.y, nature.z, nature.w]
+    const build = flat(vec2(height, line))
+    const [tall, straightF] = [build.x, build.y]
     const painted = Fn(() => {
       const t = f.age
       const x = along.add(t.mul(drift))
@@ -70,11 +102,17 @@ export const curtain: ShapeKind<CurtainOptions> = {
       const top = float(1).sub(torn.mul(lick.mul(0.55).add(streak.mul(0.45))))
       const left = smoothstep(top, top.mul(0.45), share).toVar()
       const foot = exp(up.mul(-5)).toVar()
-      const lip = smoothstep(0.24, 0, abs(top.mul(0.8).sub(share))).mul(streak).mul(0.5)
+      const lip = smoothstep(0.24, 0, abs(top.mul(0.8).sub(share)))
+        .mul(streak)
+        .mul(0.5)
       const heat = mix(float(0.72), float(0.24), foot.max(left.mul(streak).mul(0.6)))
-      const amount = left.mul(body.add(streak.mul(body.oneMinus()))).mul(0.75).add(foot.mul(0.9)).add(lip.mul(left))
+      const amount = left
+        .mul(body.add(streak.mul(body.oneMinus())))
+        .mul(0.75)
+        .add(foot.mul(0.9))
+        .add(lip.mul(left))
       // Seen edge-on, a sheet this thin would pile up into a hard line.
-      const face = abs(dot(normalize(out.xz), normalize(toEye.xz)))
+      const face = abs(dot(normalize(facing.xy), normalize(facing.zw)))
       const thin = smoothstep(0, 0.22, face).mul(0.75).add(0.25)
       const caps = mix(float(1), smoothstep(0, 0.03, ends).mul(smoothstep(1, 0.985, ends)), straightF)
       // Glows where it cuts through the ground and whatever stands in it.

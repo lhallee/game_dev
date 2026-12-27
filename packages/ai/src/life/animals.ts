@@ -45,14 +45,19 @@ export interface AnimalDef {
 
 export const animals = new Map<string, AnimalDef>()
 export function defineAnimal(def: AnimalDef): AnimalDef {
-  if (def.flight > def.wary) throw new Error(`Animal "${def.id}" runs at ${def.flight} m, before it notices anyone at ${def.wary} m. Make \`wary\` the larger one`)
-  if (def.flies && (def.moves ?? 'beast') !== 'flyer') throw new Error(`Animal "${def.id}" flies, so set \`moves: 'flyer'\` or another profile with flight`)
+  if (def.flight > def.wary)
+    throw new Error(`Animal "${def.id}" runs at ${def.flight} m, before it notices anyone at ${def.wary} m. Make \`wary\` the larger one`)
+  if (def.flies && (def.moves ?? 'beast') !== 'flyer')
+    throw new Error(`Animal "${def.id}" flies, so set \`moves: 'flyer'\` or another profile with flight`)
   animals.set(def.id, def)
   return def
 }
 export function animalById(id: string): AnimalDef {
   const d = animals.get(id)
-  if (!d) throw new Error(`No animal named "${id}". Known: ${[...animals.keys()].join(', ') || "none; import '@gf/ai/life/samples' or define one"}`)
+  if (!d)
+    throw new Error(
+      `No animal named "${id}". Known: ${[...animals.keys()].join(', ') || "none; import '@gf/ai/life/samples' or define one"}`,
+    )
   return d
 }
 
@@ -97,7 +102,11 @@ export const graze = (def: AnimalDef): Option => ({
       me.legs.lookAt(null)
       if (def.flies) me.legs.landed = true
       if (flat(me.at, middle) > spread || me.rng.chance(0.6))
-        yield* me.goTo(placeNear(me, middle, spread), { pace: flat(me.at, middle) > spread * 3 ? 'walk' : 'stroll', within: 0.5, seconds: 16 })
+        yield* me.goTo(placeNear(me, middle, spread), {
+          pace: flat(me.at, middle) > spread * 3 ? 'walk' : 'stroll',
+          within: 0.5,
+          seconds: 16,
+        })
       for (let i = me.rng.int(1, 3); i > 0; i--) {
         const seconds = me.rng.range(3, 8)
         me.pose(me.rng.pick(acts), seconds)

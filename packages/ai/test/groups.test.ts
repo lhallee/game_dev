@@ -105,7 +105,11 @@ describe('morale', () => {
     const squad = a.ai.mind(captain)?.squad
     const before = squad?.morale ?? 0
     const c = a.game.world.need(captain, Combatant)
-    a.game.service('combat').strike(captain, hitSpec({ damage: c.maxHp * 10 }), { attacker: hero, at: a.where(captain).clone(), direction: new Vector3(0, 0, -1) })
+    a.game.service('combat').strike(captain, hitSpec({ damage: c.maxHp * 10 }), {
+      attacker: hero,
+      at: a.where(captain).clone(),
+      direction: new Vector3(0, 0, -1),
+    })
     a.run(0.5)
     expect(squad?.morale).toBeLessThan(before - 0.15)
     // Someone who is also hurt loses heart altogether.
@@ -119,7 +123,17 @@ describe('morale', () => {
 
 describe('fair and lively', () => {
   it('is never idle for long with a target in reach', async () => {
-    for (const kind of ['raider', 'bristleback', 'bulwark', 'sellsword-captain', 'bog-clutcher', 'stone-sentinel', 'sand-maw', 'raider-archer', 'hedge-mage']) {
+    for (const kind of [
+      'raider',
+      'bristleback',
+      'bulwark',
+      'sellsword-captain',
+      'bog-clutcher',
+      'stone-sentinel',
+      'sand-maw',
+      'raider-archer',
+      'hedge-mage',
+    ]) {
       const a = await Arena.create()
       const hero = target(a)
       const e = a.ai.spawn(kind, [0, 0, -3], { yaw: Math.PI, how: 'none', target: hero })
@@ -141,7 +155,20 @@ describe('fair and lively', () => {
   })
 
   it('never hurts anyone without a warning', async () => {
-    for (const kind of ['raider', 'bristleback', 'ridge-wolf', 'sand-maw', 'bog-clutcher', 'stone-sentinel', 'raider-archer', 'hedge-mage', 'dusk-wing', 'ember-beetle', 'pale-stalker', 'gnawer']) {
+    for (const kind of [
+      'raider',
+      'bristleback',
+      'ridge-wolf',
+      'sand-maw',
+      'bog-clutcher',
+      'stone-sentinel',
+      'raider-archer',
+      'hedge-mage',
+      'dusk-wing',
+      'ember-beetle',
+      'pale-stalker',
+      'gnawer',
+    ]) {
       const a = await Arena.create()
       const hero = target(a)
       a.game.world.need(hero, Motor)
@@ -155,7 +182,8 @@ describe('fair and lively', () => {
         if (h.target !== hero || h.attacker === null) return
         const tag = h.spec.tags.find((t) => t.startsWith('attack:'))
         const at = warned.get(tag ?? '') ?? warned.get(`swing:${h.attacker}`)
-        if (at === undefined || a.ai.now - at < 0.14) surprises.push(`${kind}: ${h.spec.tags.join()} after ${at === undefined ? 'nothing' : (a.ai.now - at).toFixed(2)}`)
+        if (at === undefined || a.ai.now - at < 0.14)
+          surprises.push(`${kind}: ${h.spec.tags.join()} after ${at === undefined ? 'nothing' : (a.ai.now - at).toFixed(2)}`)
       })
       a.ai.spawn(kind, [0, 0, -3], { yaw: Math.PI, how: 'none', target: hero })
       a.run(20)

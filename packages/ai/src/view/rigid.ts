@@ -59,7 +59,13 @@ export class RigidBody extends THREE.Group {
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.boundingSphere = geometry.boundingSphere
     // Each part's geometry is already measured from its own origin.
-    this.mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4())
+    this.mesh.bind(
+      new THREE.Skeleton(
+        bones,
+        bones.map(() => new THREE.Matrix4()),
+      ),
+      new THREE.Matrix4(),
+    )
     this.add(this.mesh)
   }
 

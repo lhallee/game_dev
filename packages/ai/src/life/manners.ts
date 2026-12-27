@@ -1,5 +1,3 @@
-import type { Entity } from '@gf/core'
-import { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
 import type { Option } from '../brain/script.ts'
 import { type Being, radiusOf } from '../crowd.ts'

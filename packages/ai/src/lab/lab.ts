@@ -185,7 +185,9 @@ export async function runLab(o: LabOptions): Promise<LabReport> {
       const open =
         staged ||
         minds.length === 0 ||
-        minds.some((m) => m.recall('resting') || m.recall('dazed') || m.recall('stuck') || m.helpless || (!m.attacking && ai.isOpen(m.entity)))
+        minds.some(
+          (m) => m.recall('resting') || m.recall('dazed') || m.recall('stuck') || m.helpless || (!m.attacking && ai.isOpen(m.entity)),
+        )
       dry = open ? 0 : dry + 1 / 60
       report.drought = Math.max(report.drought, dry)
     }

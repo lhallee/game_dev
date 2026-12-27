@@ -5,7 +5,7 @@ import { Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import '../src/enemies/samples.ts'
 import '../src/life/samples.ts'
-import type { Chat, Spot } from '../src/index.ts'
+import { Animal, type Chat, definePerson, Person, type Spot } from '../src/index.ts'
 import { Arena } from '../src/lab.ts'
 import { costOf } from './cost.ts'
 
@@ -26,6 +26,18 @@ const acts = (a: Arena) => {
 }
 
 describe('townsfolk', () => {
+  it('say who they are, sound like it, and work the way their trade does', async () => {
+    const a = await Arena.create()
+    const now = acts(a)
+    definePerson({ id: 'cooper', name: 'Cooper', look: 'smith', voice: 'giant', work: ['shave-stave'] })
+    const cooper = a.ai.life.settle('cooper', [0, 0, 0], { task: { doing: 'work', at: new Vector3(1, 0, 0) } })
+    const { world } = a.game
+    expect(world.need(cooper, Person)).toMatchObject({ kind: 'cooper', voice: 'giant' })
+    expect(world.need(a.ai.life.settle('villager', [9, 0, 0]), Person).voice).toBe('')
+    expect(world.need(a.ai.life.release('hare', [-9, 0, 0])[0], Animal)).toMatchObject({ kind: 'hare', voice: '' })
+    expect(a.until(() => now.get(cooper) === 'shave-stave', 12)).not.toBeNull()
+  })
+
   it('walk to work, use the right place for it, and leave when their day moves on', async () => {
     const a = await Arena.create()
     a.spawnHero({ at: [40, 0, 40] })
@@ -57,7 +69,9 @@ describe('townsfolk', () => {
     const a = await Arena.create()
     a.spawnHero({ at: [40, 0, 40] })
     a.ai.life.spots.add({ at: new Vector3(0, 0.45, 0), act: 'sit', for: ['rest'] })
-    const both = [-4, 4].map((x) => a.ai.life.settle('villager', [x, 0, 2], { task: { doing: 'rest', at: new Vector3(0, 0, 0), radius: 5 } }))
+    const both = [-4, 4].map((x) =>
+      a.ai.life.settle('villager', [x, 0, 2], { task: { doing: 'rest', at: new Vector3(0, 0, 0), radius: 5 } }),
+    )
     a.run(12)
     expect(both.filter((e) => a.ai.owns(e)).length).toBe(1)
     expect(flat(a.where(both[0]), a.where(both[1]))).toBeGreaterThan(0.7)
@@ -95,7 +109,9 @@ describe('townsfolk', () => {
     a.spawnHero({ at: [80, 0, 80] })
     const house: Spot = { at: new Vector3(-20, 0, 0), act: 'idle', for: [], indoors: true }
     a.ai.life.spots.add(house)
-    const folk = [0, 3, 6].map((x) => a.ai.life.settle('villager', [x, 0, 0], { yaw: -Math.PI / 2, task: { doing: 'rest', at: new Vector3(x, 0, 0), radius: 1 } }))
+    const folk = [0, 3, 6].map((x) =>
+      a.ai.life.settle('villager', [x, 0, 0], { yaw: -Math.PI / 2, task: { doing: 'rest', at: new Vector3(x, 0, 0), radius: 1 } }),
+    )
     a.run(3)
     const wolf = a.ai.spawn('raider', [22, 0, 0], { yaw: Math.PI / 2, how: 'none' })
     const running = () => folk.filter((e) => a.ai.mind(e)?.doing === 'run-away').length

@@ -31,6 +31,7 @@ export const elder = definePerson({
   name: 'Elder',
   about: 'Knows everyone, walks slowly, and is too old to run.',
   look: 'elder',
+  voice: 'elder',
   sociable: 0.9,
   speed: 0.7,
   hardy: 0.35,
@@ -42,6 +43,7 @@ export const child = definePerson({
   name: 'Child',
   about: 'Always playing, never far from home, and first to run and see magic.',
   look: 'child',
+  voice: 'child',
   height: 1.2,
   radius: 0.26,
   sociable: 0.8,
@@ -98,8 +100,19 @@ export const stag = defineAnimal({
   defends: {
     style: presets.brute({ pause: [0.8, 1.6] }),
     attacks: [
-      { id: 'gore', range: [0, 1.8], steps: [step.strike({ area: area.cone(2.3, 90), windup: 0.45, answer: 'parry', hit: { damage: 14, poise: 26, knockback: 7 } })], rest: 0.6 },
-      { id: 'charge', range: [3, 11], cooldown: [5, 8], steps: [step.rush({ windup: 0.6, distance: 9, speed: 11, width: 1.1, hit: { damage: 18, poise: 40, knockback: 9 } })], rest: 1 },
+      {
+        id: 'gore',
+        range: [0, 1.8],
+        steps: [step.strike({ area: area.cone(2.3, 90), windup: 0.45, answer: 'parry', hit: { damage: 14, poise: 26, knockback: 7 } })],
+        rest: 0.6,
+      },
+      {
+        id: 'charge',
+        range: [3, 11],
+        cooldown: [5, 8],
+        steps: [step.rush({ windup: 0.6, distance: 9, speed: 11, width: 1.1, hit: { damage: 18, poise: 40, knockback: 9 } })],
+        rest: 1,
+      },
     ],
   },
 })
@@ -176,6 +189,7 @@ export const hound = defineEnemy({
   name: 'Hound',
   about: 'Bites, darts away, and finds you wherever you go.',
   look: 'hound',
+  voice: 'wolf',
   team: 'heroes',
   hp: 140,
   poise: 30,
@@ -185,7 +199,28 @@ export const hound = defineEnemy({
   style: presets.skirmisher({ courage: 1, dodge: 0.4 }),
   senses: { smell: 24, hearing: 1.5 },
   attacks: [
-    { id: 'bite', range: [0, 1.4], steps: [step.strike({ area: area.cone(1.7, 80), windup: 0.35, answer: 'parry', hit: { damage: 12, poise: 14 } }), step.hop('back', 2.4)] },
-    { id: 'pounce', range: [2.5, 6.5], cooldown: [4, 7], steps: [step.leap({ seconds: 0.5, height: 1.1, max: 6.5, short: 0.2, strike: { area: area.circle(1.3), windup: 0.7, lead: 0.4, lock: 0.5, hit: { damage: 14, poise: 24 } } })], rest: 0.6 },
+    {
+      id: 'bite',
+      range: [0, 1.4],
+      steps: [
+        step.strike({ area: area.cone(1.7, 80), windup: 0.35, answer: 'parry', hit: { damage: 12, poise: 14 } }),
+        step.hop('back', 2.4),
+      ],
+    },
+    {
+      id: 'pounce',
+      range: [2.5, 6.5],
+      cooldown: [4, 7],
+      steps: [
+        step.leap({
+          seconds: 0.5,
+          height: 1.1,
+          max: 6.5,
+          short: 0.2,
+          strike: { area: area.circle(1.3), windup: 0.7, lead: 0.4, lock: 0.5, hit: { damage: 14, poise: 24 } },
+        }),
+      ],
+      rest: 0.6,
+    },
   ],
 })

@@ -1,7 +1,26 @@
 import { DEG } from '@gf/core'
 import { noiseAt } from '@gf/render'
 import {
-  abs, atan, clamp, cos, dot, exp, Fn, float, fract, If, length, max, min, type N, positionGeometry, round, sign, sin, smoothstep, vec2,
+  abs,
+  atan,
+  clamp,
+  cos,
+  dot,
+  exp,
+  Fn,
+  float,
+  fract,
+  If,
+  length,
+  max,
+  min,
+  type N,
+  positionGeometry,
+  round,
+  sign,
+  sin,
+  smoothstep,
+  vec2,
   vec4,
 } from '@gf/render/tsl'
 import { type ShapeKind, type ShapeOptions, unpack } from '@gf/vfx'
@@ -56,7 +75,15 @@ export const warning: ShapeKind<WarningOptions> = {
   capacity: 64,
   extra: 2 + SHELTERS,
   order: 5,
-  defaults: { alpha: [[0, 0], [0.5, 1], [1, 0]], enter: 0.14, exit: 0.22 },
+  defaults: {
+    alpha: [
+      [0, 0],
+      [0.5, 1],
+      [1, 0],
+    ],
+    enter: 0.14,
+    exit: 0.22,
+  },
   build(shade, v) {
     const f = unpack(v)
     const a = flat(v(5))
@@ -129,7 +156,9 @@ export const warning: ShapeKind<WarningOptions> = {
       const spill = exp(max(d, 0).mul(-6)).mul(within.oneMinus()).mul(0.4)
       const soft = px.div(extent).max(0.004)
       const swept = smoothstep(soft, soft.negate(), q.sub(fill)).mul(within)
-      const front = exp(abs(q.sub(fill)).mul(extent).mul(-7)).mul(within).mul(fill.lessThan(0.999).select(1, 0))
+      const front = exp(abs(q.sub(fill)).mul(extent).mul(-7))
+        .mul(within)
+        .mul(fill.lessThan(0.999).select(1, 0))
 
       const now = shade.time
       // Lines that run toward the edge, or away from it.
@@ -155,9 +184,19 @@ export const warning: ShapeKind<WarningOptions> = {
         .add(shade.glow(f.row, 0.2).mul(within.mul(hot).mul(0.22)))
       // Covers some of what it lies on, so the color holds up on snow at noon.
       const hide = line.mul(0.8).add(within.mul(0.16)).add(swept.mul(0.2)).add(rim.mul(0.25))
-      return vec4(glow, hide).mul(smoothstep(1, 0.7, abs(local.y))).mul(level).mul(f.alpha)
+      return vec4(glow, hide)
+        .mul(smoothstep(1, 0.7, abs(local.y)))
+        .mul(level)
+        .mul(f.alpha)
     })().toVar()
-    const material = fxMaterial(shade, { name: 'warning', position, color: painted.rgb.mul(f.glow), alpha: painted.a, air: false, depthTest: false })
+    const material = fxMaterial(shade, {
+      name: 'warning',
+      position,
+      color: painted.rgb.mul(f.glow),
+      alpha: painted.a,
+      air: false,
+      depthTest: false,
+    })
     // Drawn from the far side of its box, so it still shows with the camera inside.
     material.side = THREE.BackSide
     return { geometry: new THREE.BoxGeometry(2, 2, 2), material }

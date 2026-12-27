@@ -425,7 +425,11 @@ export class Legs {
     if (settled) {
       const moved = this.pathGoal.distanceTo(goal)
       const stale =
-        !p || this.replan || p.state === 'failed' || moved > Math.max(1.2, far * 0.15) || (this.pathVersion !== grid.version && !this.stillGood())
+        !p ||
+        this.replan ||
+        p.state === 'failed' ||
+        moved > Math.max(1.2, far * 0.15) ||
+        (this.pathVersion !== grid.version && !this.stillGood())
       if (stale && this.sincePath > (p?.state === 'failed' ? 1.2 : 0.35)) {
         this.sincePath = 0
         this.replan = false

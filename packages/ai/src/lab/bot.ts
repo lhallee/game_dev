@@ -52,7 +52,10 @@ interface Read {
   last: number
 }
 
-const SWING = 0.32
+/** Seconds a light swing commits it for. */
+const SWING = 0.36
+/** The same move by the same attacker, landing at about the same time, is one danger. */
+const moveKey = (x: Threat, now: number) => `m${x.attacker}:${x.move}:${Math.round((now + x.seconds) * 4)}`
 const v = new Vector3()
 const w = new Vector3()
 
@@ -74,6 +77,7 @@ export class Bot {
   private readonly combat: CombatService
   private readonly rng: Rng
   private readonly reads = new Map<string, Read>()
+  private guardFrom = 0
   private guardUntil = 0
   private busyUntil = 0
   private drinking = 0
@@ -135,8 +139,8 @@ export class Bot {
       m.intent.move.set(0, 0, 0)
       return
     }
+    this.guard(now)
     if (this.skill.defends && this.defend(now, t.position)) return
-    if (now >= this.guardUntil) this.combat.guard(this.entity, false)
     if (now < this.busyUntil) return
     if (this.drink(t.position, c.hp / c.maxHp)) return
     this.fight(now, dt, t.position)
@@ -157,6 +161,7 @@ export class Bot {
       r = {
         seen: now,
         known: now + skill.reaction * clamp(rng.gauss(1, 0.22), 0.55, 1.9),
+        // Greed is seeing it coming and swinging anyway.
         plan: rng.chance(skill.greed) ? 'none' : plan,
         error: rng.gauss(0, skill.timing),
         done: false,
@@ -166,6 +171,11 @@ export class Bot {
     }
     r.last = now
     return r
+  }
+
+  /** What it made of a swing, if it has seen it. The moment of landing shifts a little with hit stop. */
+  private readOf(x: Threat, now: number): Read | undefined {
+    return this.reads.get(moveKey(x, now)) ?? this.reads.get(moveKey(x, now - 0.25))
   }
 
   /** Answer the most pressing danger it knows about. Returns true if that takes all its attention. */
@@ -187,11 +197,7 @@ export class Bot {
       if (!best || left < best.seconds) best = { seconds: left, act: () => this.answerStrike(s, read, left, at) }
     }
     for (const x of this.combat.threats(this.entity)) {
-      const key = `m${x.attacker}:${x.move}:${Math.round((now + x.seconds) * 4)}`
-      const read =
-        this.reads.get(key) ??
-        this.reads.get(`m${x.attacker}:${x.move}:${Math.round((now + x.seconds) * 4) - 1}`) ??
-        this.read(key, now, this.planForMove(x), ['none', 'dodge', 'block'])
+      const read = this.readOf(x, now) ?? this.read(moveKey(x, now), now, this.planForMove(x), ['none', 'dodge', 'block'])
       read.last = now
       if (now < read.known || read.plan === 'none' || read.done) continue
       if (!best || x.seconds < best.seconds) best = { seconds: x.seconds, act: () => this.answerMove(x, read, at) }
@@ -204,8 +210,7 @@ export class Bot {
         const p = this.game.world.get(this.volley.by, Transform)?.position
         if (p) this.game.world.need(this.entity, Motor).intent.face = yawOf(p.x - at.x, p.z - at.z)
         this.doing = 'guarding against shots'
-        this.combat.guard(this.entity, true)
-        this.guardUntil = now + 0.15
+        this.raise(now, 0.15)
         return true
       }
     }
@@ -351,9 +356,19 @@ export class Bot {
     this.faceTarget()
     if (left + read.error > early) return left < 0.45
     read.done = true
-    this.combat.guard(this.entity, true)
-    this.guardUntil = this.ai.now + hold
+    this.raise(this.ai.now, hold)
     return true
+  }
+
+  private raise(now: number, hold: number) {
+    if (now >= this.guardUntil) this.guardFrom = now
+    this.guardUntil = now + hold
+    this.guard(now)
+  }
+  /** Works like the player's button: a fresh press cuts a swing short if it can, and a held one waits for it to end. */
+  private guard(now: number) {
+    if (now >= this.guardUntil) this.combat.guard(this.entity, false)
+    else if (now === this.guardFrom || !this.game.world.get(this.entity, Fighter)?.attack) this.combat.guard(this.entity, true)
   }
 
   private dodgeWhen(ready: boolean, direction: { x: number; z: number }, read: Read): boolean {
@@ -475,8 +490,9 @@ export class Bot {
     const f = world.get(this.entity, Fighter)
     const r = world.get(this.entity, Reaction)
     if (gap > this.reach) {
-      this.doing = 'closing in'
-      if (!f?.attack) this.go(w.set(x, 0, z), gap > 4)
+      const wait = this.skill.defends && this.marked(now, at, x, z)
+      this.doing = wait ? 'waiting at the edge' : 'closing in'
+      if (!f?.attack && !wait) this.go(w.set(x, 0, z), gap > 4)
       return
     }
     this.doing = 'attacking'
@@ -490,20 +506,33 @@ export class Bot {
     }
     // Someone careful doesn't start a swing they can't finish.
     if (now >= this.wary.from && now < this.wary.until) return
-    const soon = this.skill.defends && this.soonest(now, at) < SWING && !this.rng.chance(this.skill.greed)
-    if (soon) return
+    if (this.skill.defends && this.soonest(now, at) < SWING) return
     const open = b.body.staggered > 0.9 || (this.ai.openingOf(this.ai.ownerOf(e), now, 'stagger') !== null && this.skill.defends)
+    this.guardUntil = 0
     this.combat.press(this.entity, open && this.rng.chance(0.6) ? 'heavy' : 'light')
     this.pressed = 0.05
   }
 
-  /** Seconds until the next blow it knows about. */
+  /** Whether the next step in a direction leads onto ground it knows is about to be struck. */
+  private marked(now: number, at: Vector3, x: number, z: number): boolean {
+    const d = Math.hypot(x, z) || 1
+    for (const s of this.ai.strikes.active) {
+      const g = s.telegraph
+      const read = this.reads.get(`s${g.id}`)
+      if (g.answer !== 'move' || s.def.spin || !read || now < read.known || read.plan === 'none') continue
+      const left = this.ai.strikes.arrival(s, at.x + (x / d) * 1.2, at.z + (z / d) * 1.2, 0.8, 1)
+      if (left !== null && (g.phase === 'warning' || g.active - g.live < 0.8)) return true
+    }
+    return false
+  }
+
+  /** Seconds until the next blow it has noticed and means to do something about. */
   private soonest(now: number, at: Vector3): number {
+    const minds = (r: Read | undefined) => r !== undefined && now >= r.known && r.plan !== 'none'
     let s = Number.POSITIVE_INFINITY
-    for (const x of this.combat.threats(this.entity)) s = Math.min(s, x.seconds)
+    for (const x of this.combat.threats(this.entity)) if (minds(this.readOf(x, now))) s = Math.min(s, x.seconds)
     for (const k of this.ai.strikes.active) {
-      const read = this.reads.get(`s${k.telegraph.id}`)
-      if (!read || now < read.known) continue
+      if (!minds(this.reads.get(`s${k.telegraph.id}`))) continue
       const left = this.ai.strikes.arrival(k, at.x, at.z, 0.9, 1.2)
       if (left !== null) s = Math.min(s, left)
     }

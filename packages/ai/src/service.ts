@@ -281,15 +281,19 @@ export class Ai {
    * Set up a boss fight. It waits for a player to come close, plays its
    * introduction, and starts over by itself if they die.
    *
-   *   ai.fight('the-orrery', new Vector3(0, 0, 0))
+   *   ai.fight('the-orrery', [0, 0, 0])
    *   ai.fight(['sun-twin', 'moon-twin'], at)
    */
-  fight(boss: string | BossDef | readonly (string | BossDef)[], at: Vector3, o: FightOptions = {}): BossFight {
+  fight(
+    boss: string | BossDef | readonly (string | BossDef)[],
+    at: Vector3 | readonly [x: number, y: number, z: number],
+    o: FightOptions = {},
+  ): BossFight {
     const list = (Array.isArray(boss) ? boss : [boss]) as (string | BossDef)[]
     const f = new BossFight(
       this,
       list.map((b) => (typeof b === 'string' ? bossById(b) : b)),
-      at,
+      at instanceof Vector3 ? at : new Vector3(...at),
       o,
     )
     this.fights.push(f)

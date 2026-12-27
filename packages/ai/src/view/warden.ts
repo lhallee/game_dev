@@ -1,5 +1,5 @@
-import { clamp, damp, Rng, TAU } from '@gf/core'
-import { type Builder, makeModel, type Model, rockPoly, type V3 } from '@gf/procgen'
+import { clamp, damp, TAU } from '@gf/core'
+import { type Builder, type Model, makeModel, rockPoly, type V3 } from '@gf/procgen'
 import type { Effect } from '@gf/vfx'
 import { cinders, dust, stones } from '@gf/vfx/library/particles'
 import { crack, debris, kick, shock } from '@gf/vfx/library/phrases'
@@ -20,7 +20,12 @@ const DARK = '#6f6a66'
 const MOSS = '#7d8a4c'
 const EMBER = '#ff8a3c'
 const HIP = 3
-const HIPS: V3[] = [[-1.55, 3.45, -2.1], [1.55, 3.45, -2.1], [-1.55, 3.45, 2.3], [1.55, 3.45, 2.3]]
+const HIPS: V3[] = [
+  [-1.55, 3.45, -2.1],
+  [1.55, 3.45, -2.1],
+  [-1.55, 3.45, 2.3],
+  [1.55, 3.45, 2.3],
+]
 const IDS = ['left-foreleg', 'right-foreleg', 'left-hindleg', 'right-hindleg'] as const
 const UPPER = 1.7
 const LOWER = 1.75
@@ -38,7 +43,11 @@ function pack(b: Builder, size: V3, n: V3, o: { tint?: string; fill?: number; lo
         if (!edge) continue
         const s = b.rng.range(0.9, 1.1) * fill
         b.poly(rockPoly(b.rng, [cell[0] * s, cell[1] * s, cell[2] * s], { cuts: 7, rounded: 0.25 }), {
-          at: [(x + 0.5) * cell[0] - size[0] / 2 + b.rng.range(-1, 1) * loose, (y + 0.5) * cell[1] - size[1] / 2 + b.rng.range(-1, 1) * loose, (z + 0.5) * cell[2] - size[2] / 2 + b.rng.range(-1, 1) * loose],
+          at: [
+            (x + 0.5) * cell[0] - size[0] / 2 + b.rng.range(-1, 1) * loose,
+            (y + 0.5) * cell[1] - size[1] / 2 + b.rng.range(-1, 1) * loose,
+            (z + 0.5) * cell[2] - size[2] / 2 + b.rng.range(-1, 1) * loose,
+          ],
           surface: b.rng.chance(0.3) ? 'fieldstone' : 'cut-stone',
           tint: b.rng.chance(0.35) ? DARK : (o.tint ?? STONE),
           bevel: 0.035,
@@ -55,14 +64,42 @@ const trunk = () =>
     // A shrine once stood on its back.
     b.box([2.9, 0.3, 4.6], { at: [0, 0.98, 0.3], loose: 0.05 })
     b.box([2.3, 0.24, 3.4], { at: [0, 1.22, 0.7], loose: 0.05 })
-    for (const [x, z, tall] of [[-0.95, -0.55, 1.9], [0.95, -0.55, 1.3], [-0.95, 0.75, 2.2], [0.95, 0.75, 2.2], [-0.95, 2.05, 0.7], [0.95, 2.05, 2]] as const) {
-      b.lathe([[0.27, 0], [0.27, 0.1], [0.19, 0.18], [0.17, tall]], { at: [x, 1.32, z], segments: 12, surface: 'marble', tint: '#d9d2c2' })
+    for (const [x, z, tall] of [
+      [-0.95, -0.55, 1.9],
+      [0.95, -0.55, 1.3],
+      [-0.95, 0.75, 2.2],
+      [0.95, 0.75, 2.2],
+      [-0.95, 2.05, 0.7],
+      [0.95, 2.05, 2],
+    ] as const) {
+      b.lathe(
+        [
+          [0.27, 0],
+          [0.27, 0.1],
+          [0.19, 0.18],
+          [0.17, tall],
+        ],
+        { at: [x, 1.32, z], segments: 12, surface: 'marble', tint: '#d9d2c2' },
+      )
       if (tall > 1.9) b.box([0.5, 0.14, 0.5], { at: [x, 1.36 + tall, z], surface: 'marble', tint: '#d9d2c2' })
     }
     b.box([2.5, 0.26, 0.5], { at: [0, 3.76, 0.75], loose: 0.05 })
-    for (let i = 0; i < 22; i++) b.stone([b.rng.range(0.25, 0.7), b.rng.range(0.06, 0.16), b.rng.range(0.25, 0.8)], { at: [b.rng.range(-1.6, 1.6), 0.88 + b.rng.range(0, 0.1), b.rng.range(-2.8, 2.9)], surface: 'fieldstone', tint: MOSS, turn: b.rng.range(0, 6) })
+    for (let i = 0; i < 22; i++)
+      b.stone([b.rng.range(0.25, 0.7), b.rng.range(0.06, 0.16), b.rng.range(0.25, 0.8)], {
+        at: [b.rng.range(-1.6, 1.6), 0.88 + b.rng.range(0, 0.1), b.rng.range(-2.8, 2.9)],
+        surface: 'fieldstone',
+        tint: MOSS,
+        turn: b.rng.range(0, 6),
+      })
     // Plates along the spine.
-    for (let i = 0; i < 5; i++) b.box([0.34, 0.9 - Math.abs(i - 1) * 0.14, 0.5], { at: [0, 0.9, -2.75 + i * 0.52], from: 'base', top: [0.5, 0.4], turn: [0.25, 0, 0], loose: 0.05 })
+    for (let i = 0; i < 5; i++)
+      b.box([0.34, 0.9 - Math.abs(i - 1) * 0.14, 0.5], {
+        at: [0, 0.9, -2.75 + i * 0.52],
+        from: 'base',
+        top: [0.5, 0.4],
+        turn: [0.25, 0, 0],
+        loose: 0.05,
+      })
   }, options(61))
 
 const skull = () =>
@@ -74,45 +111,103 @@ const skull = () =>
     for (const s of [-1, 1]) {
       // Eyes deep under the brow, and tusks of pale stone.
       b.ball(0.13, { at: [s * 0.52, 0.12, -0.98], surface: 'crystal', tint: EMBER, glow: 1 })
-      b.tube([[s * 0.62, -0.42, -1], [s * 0.98, -0.62, -1.5], [s * 1.02, -0.42, -2.05], [s * 0.86, 0.02, -2.4]], (t) => 0.16 * (1 - t * 0.86), { surface: 'marble', tint: '#e6dcc6', sides: 10 })
-      b.tube([[s * 0.7, 0.55, -0.1], [s * 1.25, 1, 0.15], [s * 1.5, 1.55, 0.05], [s * 1.42, 2, -0.35]], (t) => 0.2 * (1 - t * 0.84), { surface: 'basalt', sides: 9 })
+      b.tube(
+        [
+          [s * 0.62, -0.42, -1],
+          [s * 0.98, -0.62, -1.5],
+          [s * 1.02, -0.42, -2.05],
+          [s * 0.86, 0.02, -2.4],
+        ],
+        (t) => 0.16 * (1 - t * 0.86),
+        { surface: 'marble', tint: '#e6dcc6', sides: 10 },
+      )
+      b.tube(
+        [
+          [s * 0.7, 0.55, -0.1],
+          [s * 1.25, 1, 0.15],
+          [s * 1.5, 1.55, 0.05],
+          [s * 1.42, 2, -0.35],
+        ],
+        (t) => 0.2 * (1 - t * 0.84),
+        { surface: 'basalt', sides: 9 },
+      )
     }
   }, options(62))
 const jaw = () =>
   makeModel((b) => {
     b.use({ surface: 'cut-stone', tint: DARK, bevel: 0.04 })
     b.box([1.2, 0.3, 1.5], { at: [0, -0.1, -0.7], top: [1.06, 1], loose: 0.05 })
-    for (let i = 0; i < 5; i++) b.box([0.13, 0.22, 0.13], { at: [-0.44 + i * 0.22, 0.04, -1.36], from: 'base', top: [0.3, 0.3], surface: 'marble', tint: '#e6dcc6' })
+    for (let i = 0; i < 5; i++)
+      b.box([0.13, 0.22, 0.13], { at: [-0.44 + i * 0.22, 0.04, -1.36], from: 'base', top: [0.3, 0.3], surface: 'marble', tint: '#e6dcc6' })
   }, options(63))
 const gem = (size: number) =>
   makeModel((b) => {
     b.poly(rockPoly(b.rng, [size, size * 1.35, size * 0.8], { cuts: 12 }), { surface: 'crystal', tint: EMBER, glow: 0.95, bevel: 0.01 })
     b.use({ surface: 'bronze', bevel: 0.012 })
-    for (let i = 0; i < 4; i++) b.group({ turn: (i / 4) * TAU }, () => b.tube([[0, -size * 0.95, size * 0.2], [0, -size * 0.3, size * 0.78], [0, size * 0.45, size * 0.62], [0, size * 1.05, size * 0.12]], size * 0.07, { sides: 6 }))
+    for (let i = 0; i < 4; i++)
+      b.group({ turn: (i / 4) * TAU }, () =>
+        b.tube(
+          [
+            [0, -size * 0.95, size * 0.2],
+            [0, -size * 0.3, size * 0.78],
+            [0, size * 0.45, size * 0.62],
+            [0, size * 1.05, size * 0.12],
+          ],
+          size * 0.07,
+          { sides: 6 },
+        ),
+      )
   }, options(64))
 const limb = (long: number, wide: number, seed: number) =>
   makeModel((b) => {
     b.group({ at: [0, -long / 2, 0] }, () => pack(b, [wide, long, wide], [2, 2, 2], { fill: 1.1, loose: 0.05 }))
-    b.lathe([[wide * 0.5, -0.16], [wide * 0.62, 0], [wide * 0.5, 0.16]], { surface: 'bronze', segments: 14, turn: [0, 0, Math.PI / 2], bevel: 0.03 })
+    b.lathe(
+      [
+        [wide * 0.5, -0.16],
+        [wide * 0.62, 0],
+        [wide * 0.5, 0.16],
+      ],
+      { surface: 'bronze', segments: 14, turn: [0, 0, Math.PI / 2], bevel: 0.03 },
+    )
   }, options(seed))
 const foot = () =>
   makeModel((b) => {
     b.use({ surface: 'cut-stone', tint: STONE, bevel: 0.05 })
     b.box([1.35, 0.5, 1.45], { at: [0, 0.25, -0.08], top: [0.78, 0.76], loose: 0.05 })
-    for (let i = -1; i <= 1; i++) b.box([0.4, 0.34, 0.6], { at: [i * 0.45, 0.17, -0.95 + Math.abs(i) * 0.12], turn: [0, -i * 0.25, 0], top: [0.8, 0.5], tint: DARK, loose: 0.04 })
+    for (let i = -1; i <= 1; i++)
+      b.box([0.4, 0.34, 0.6], {
+        at: [i * 0.45, 0.17, -0.95 + Math.abs(i) * 0.12],
+        turn: [0, -i * 0.25, 0],
+        top: [0.8, 0.5],
+        tint: DARK,
+        loose: 0.04,
+      })
     b.ring(0.62, 0.07, { at: [0, 0.52, 0], surface: 'bronze', sides: 8 })
   }, options(67))
 const vertebra = (k: number) =>
-  makeModel((b) => {
-    const r = 0.52 * (1 - k * 0.55)
-    if (k >= 1) {
-      b.poly(rockPoly(b.rng, [1.5, 1.35, 1.6], { cuts: 10, rounded: 0.4 }), { surface: 'cut-stone', tint: DARK, bevel: 0.05 })
-      for (let i = 0; i < 9; i++) b.group({ turn: [b.rng.range(-1.2, 1.2), (i / 9) * TAU, 0] }, () => b.box([0.26, 0.7, 0.26], { at: [0, 0.5, 0], from: 'base', top: [0.1, 0.1], surface: 'basalt' }))
-      return
-    }
-    b.poly(rockPoly(b.rng, [r * 2, r * 1.7, 0.95], { cuts: 9, rounded: 0.3 }), { surface: 'fieldstone', tint: STONE, bevel: 0.035 })
-    b.box([0.2, r * 1.3, 0.4], { at: [0, r * 0.6, 0], from: 'base', top: [0.4, 0.3], turn: [0.4, 0, 0], surface: 'cut-stone', tint: DARK })
-  }, options(70 + Math.round(k * 10)))
+  makeModel(
+    (b) => {
+      const r = 0.52 * (1 - k * 0.55)
+      if (k >= 1) {
+        b.poly(rockPoly(b.rng, [1.5, 1.35, 1.6], { cuts: 10, rounded: 0.4 }), { surface: 'cut-stone', tint: DARK, bevel: 0.05 })
+        for (let i = 0; i < 9; i++)
+          b.group({ turn: [b.rng.range(-1.2, 1.2), (i / 9) * TAU, 0] }, () =>
+            b.box([0.26, 0.7, 0.26], { at: [0, 0.5, 0], from: 'base', top: [0.1, 0.1], surface: 'basalt' }),
+          )
+        return
+      }
+      b.poly(rockPoly(b.rng, [r * 2, r * 1.7, 0.95], { cuts: 9, rounded: 0.3 }), { surface: 'fieldstone', tint: STONE, bevel: 0.035 })
+      b.box([0.2, r * 1.3, 0.4], {
+        at: [0, r * 0.6, 0],
+        from: 'base',
+        top: [0.4, 0.3],
+        turn: [0.4, 0, 0],
+        surface: 'cut-stone',
+        tint: DARK,
+      })
+    },
+    options(70 + Math.round(k * 10)),
+  )
 
 const a = new THREE.Vector3()
 const b3 = new THREE.Vector3()
@@ -124,7 +219,6 @@ class WardenBody implements BossBody {
   private readonly body: RigidBody
   private readonly boss: Boss
   private readonly ctx: BodyContext
-  private readonly rng = new Rng(8)
   private readonly fires: Effect
   private readonly tail = Array.from({ length: LINKS }, () => 0)
   private roar = 0
@@ -195,7 +289,17 @@ class WardenBody implements BossBody {
     const fx = this.ctx.vfx.spawn({ at: this.boss.toWorld(p.at), palette: 'fire', seconds: 1.4 })
     crack(fx, 3.4)
     debris(fx, 24, { speed: 1.4, size: 2, spread: 1.6, palette: 'stone' })
-    fx.burst(stones, 40, { size: 1.8, spread: 1.6 }).burst(cinders, 20).light({ bright: [[0, 2], [1, 0]], reach: 12, life: 0.6 }).shake(0.6, 0.5)
+    fx.burst(stones, 40, { size: 1.8, spread: 1.6 })
+      .burst(cinders, 20)
+      .light({
+        bright: [
+          [0, 2],
+          [1, 0],
+        ],
+        reach: 12,
+        life: 0.6,
+      })
+      .shake(0.6, 0.5)
   }
 
   update(dt: number, boss: Boss) {
@@ -225,7 +329,10 @@ class WardenBody implements BossBody {
       const p = boss.part(id)
       const [x, y, z] = HIPS[i]
       // Hips ride on the body.
-      const hip = a.set(x, y - 3.85, z).applyQuaternion(body.quaternion).add(body.position)
+      const hip = a
+        .set(x, y - 3.85, z)
+        .applyQuaternion(body.quaternion)
+        .add(body.position)
       const sole = b3.copy(p.at).setY(Math.max(0, p.at.y - HIP / 2 - (i < 2 && g.lean > 0 ? -g.lean * 0.75 : 0)))
       const ankle = c.copy(sole).setY(sole.y + 0.42)
       const bend = i < 2 ? -1 : 1
@@ -233,7 +340,8 @@ class WardenBody implements BossBody {
       part[`${id}-foot`].position.copy(sole)
       part[`${id}-foot`].rotation.x = clamp(sole.y * 0.5, 0, 0.6)
       const s = this.broken.has(id) ? 0.72 : 1
-      for (const k of ['upper', 'lower', 'foot']) part[`${id}-${k}`].scale.x = part[`${id}-${k}`].scale.z = damp(part[`${id}-${k}`].scale.x, s, 12, dt)
+      for (const k of ['upper', 'lower', 'foot'])
+        part[`${id}-${k}`].scale.x = part[`${id}-${k}`].scale.z = damp(part[`${id}-${k}`].scale.x, s, 12, dt)
       const landed = sole.y < 0.06
       if (landed && !this.down[i] && g.leanTo === 0) {
         const fx = this.ctx.vfx.spawn({ at: boss.toWorld(sole), palette: 'dust', seconds: 0.8 })
@@ -270,7 +378,9 @@ class WardenBody implements BossBody {
     const along = (UPPER ** 2 - LOWER ** 2 + d * d) / (2 * d)
     const out = Math.sqrt(Math.max(0, UPPER ** 2 - along ** 2))
     // Knees point back in front and forward behind, like most animals'.
-    const side = new THREE.Vector3(Math.sign(hip.x) * 0.25, 0, -bend).addScaledVector(to, bend * to.z - Math.sign(hip.x) * 0.25 * to.x).normalize()
+    const side = new THREE.Vector3(Math.sign(hip.x) * 0.25, 0, -bend)
+      .addScaledVector(to, bend * to.z - Math.sign(hip.x) * 0.25 * to.x)
+      .normalize()
     const knee = new THREE.Vector3().copy(hip).addScaledVector(to, along).addScaledVector(side, out)
     upper.position.copy(hip)
     upper.quaternion.setFromUnitVectors(DOWN, side.subVectors(knee, hip).normalize())

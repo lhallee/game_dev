@@ -71,7 +71,7 @@ export interface EnemyDef {
   threat?: number
   /** What it says or which sounds it makes, by line: `{ spotted: ['There!'] }`. */
   barks?: Readonly<Record<string, readonly string[]>>
-  /** Prefix for its sounds: 'boar' plays 'boar-spotted' and 'boar-hurt'. */
+  /** How it sounds, by the id of a voice in `@gf/audio`: 'boar', 'wolf', 'stone'. */
   voice?: string
   /** Blows never interrupt it, only losing its balance does. Bosses are always like this. */
   steady?: boolean
@@ -123,8 +123,12 @@ export function enemyById(id: string): EnemyDef {
   return d
 }
 
-/** Marks an entity as an enemy of some kind, so loot, quests, and the bestiary know what it was. */
-export const Enemy = defineComponent('Enemy', () => ({ kind: '', level: 1, summoned: false }))
+/**
+ * Marks an entity as an enemy of some kind, so loot, quests, and the bestiary
+ * know what it was. Bosses carry it too. `kind` is the id of its definition:
+ * `enemies.get(kind) ?? bosses.get(kind)`. `voice` is empty if it has none.
+ */
+export const Enemy = defineComponent('Enemy', () => ({ kind: '', level: 1, summoned: false, voice: '' }))
 
 export interface SpawnOptions {
   yaw?: number
@@ -176,7 +180,7 @@ export function spawnEnemy(ai: Ai, def: EnemyDef, at: Vector3, o: SpawnOptions):
       weight: def.weight ?? Math.max(0.6, (def.radius / 0.35) ** 2),
       affinity: { ...def.affinity },
     }),
-    Enemy({ kind: def.id, level, summoned: false }),
+    Enemy({ kind: def.id, level, summoned: false, voice: def.voice ?? '' }),
     ...(def.components?.() ?? []),
   )
   if (def.weapons?.length) world.add(e, Fighter({ weapons: [...def.weapons] }))

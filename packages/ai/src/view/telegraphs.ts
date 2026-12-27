@@ -55,7 +55,13 @@ export class Telegraphs {
       const t = game.world.get(a.entity, Transform)
       if (!look?.aim || !t) return
       const height = game.world.get(a.entity, Combatant)?.height ?? 1.7
-      const fx = vfx.spawn({ at: p.copy(t.viewPosition), palette: look.palette, seconds: FOREVER, attach: a.entity, offset: [0, height * 0.62, 0] })
+      const fx = vfx.spawn({
+        at: p.copy(t.viewPosition),
+        palette: look.palette,
+        seconds: FOREVER,
+        attach: a.entity,
+        offset: [0, height * 0.62, 0],
+      })
       look.aim(fx, a.seconds)
       this.game.timeline.after(a.seconds + a.count * a.every, () => fx.stop(0.2))
     })
@@ -77,7 +83,13 @@ export class Telegraphs {
   private begin(t: Telegraph) {
     const look = strikeLooks.get(t.look)
     const mark = this.vfx.spawn({ at: t.at, dir: yawToDir(t.yaw, dir), palette: warningPalette(t.answer), seconds: FOREVER, quiet: true })
-    const shape = mark.add(warning, { area: t.area, answer: t.answer, fill: 0, glow: this.marks ? 1 : 0, alpha: this.marks ? undefined : 0 } as WarningOptions)
+    const shape = mark.add(warning, {
+      area: t.area,
+      answer: t.answer,
+      fill: 0,
+      glow: this.marks ? 1 : 0,
+      alpha: this.marks ? undefined : 0,
+    } as WarningOptions)
     if (!this.marks) shape.leave()
     const now = () => ({ at: t.at.clone(), yaw: t.yaw, reach: reachOf(t.area) })
     const s: Shown = { t, mark, shape, extra: null, from: now(), to: now() }
@@ -94,7 +106,12 @@ export class Telegraphs {
     s.extra?.stop(0.12)
     s.extra = null
     const look = strikeLooks.get(t.look)
-    const fx = this.vfx.spawn({ at: t.at, dir: yawToDir(t.yaw, dir), palette: look?.palette ?? t.element, seconds: t.active > 0 ? FOREVER : 1 })
+    const fx = this.vfx.spawn({
+      at: t.at,
+      dir: yawToDir(t.yaw, dir),
+      palette: look?.palette ?? t.element,
+      seconds: t.active > 0 ? FOREVER : 1,
+    })
     ;(look?.land ?? plainStrike.land)(fx, t)
     if (t.active > 0) s.extra = fx
   }
@@ -179,7 +196,19 @@ export class Telegraphs {
 /** Five shades of one warning color: pale and hot at the heart, deep at the rim. */
 function shades(color: string) {
   const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16) / 255)
-  const hex = (f: (c: number) => number) => `#${[r, g, b].map((c) => Math.round(Math.max(0, Math.min(1, f(c))) * 255).toString(16).padStart(2, '0')).join('')}`
-  return { core: hex((c) => 0.82 + c * 0.18), hot: hex((c) => 0.4 + c * 0.6), main: color, deep: hex((c) => c * c * 0.72), edge: hex((c) => c * c * 0.14) }
+  const hex = (f: (c: number) => number) =>
+    `#${[r, g, b]
+      .map((c) =>
+        Math.round(Math.max(0, Math.min(1, f(c))) * 255)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}`
+  return {
+    core: hex((c) => 0.82 + c * 0.18),
+    hot: hex((c) => 0.4 + c * 0.6),
+    main: color,
+    deep: hex((c) => c * c * 0.72),
+    edge: hex((c) => c * c * 0.14),
+  }
 }
-

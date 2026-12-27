@@ -110,7 +110,10 @@ const follow = (c: Companion): Option => ({
         settled = true
         continue
       }
-      me.legs.to(goal, { pace: far > HURRY ? 'sprint' : clamp(speed * 1.05 + (gap - 0.4) * 1.3, 1.2, me.legs.speedOf('sprint')), within: 0.45 })
+      me.legs.to(goal, {
+        pace: far > HURRY ? 'sprint' : clamp(speed * 1.05 + (gap - 0.4) * 1.3, 1.2, me.legs.speedOf('sprint')),
+        within: 0.45,
+      })
       yield
     }
   },

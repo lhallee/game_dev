@@ -16,9 +16,9 @@ import { flat, relaxed } from './manners.ts'
 import { everydayLife, type PersonDef, personById, type Show } from './people.ts'
 import { type Spot, Spots } from './spots.ts'
 
-/** Someone who lives in the world, and which definition they came from. */
-export const Person = defineComponent('Person', () => ({ kind: '' }))
-export const Animal = defineComponent('Animal', () => ({ kind: '' }))
+/** Someone who lives in the world: the definition they came from, and how they sound. `voice` is empty if the definition has none. */
+export const Person = defineComponent('Person', () => ({ kind: '', voice: '' }))
+export const Animal = defineComponent('Animal', () => ({ kind: '', voice: '' }))
 
 export const lifeTuning = tune('ai.life', {
   /** Meters at which magic and swings make people flinch. */
@@ -89,8 +89,16 @@ export class Life {
       place(x, y, z, o.yaw ?? 0),
       Name({ name: o.name ?? def.name }),
       Motor({ profile: def.moves ?? 'human', radius, height, bodyHeight: height, yaw: o.yaw ?? 0, speedScale: def.speed ?? 1 }),
-      Combatant({ team: o.team ?? def.team ?? 'townsfolk', hp, maxHp: hp, poise: 24, maxPoise: 24, radius, height: Math.max(height, 1.25) }),
-      Person({ kind: def.id }),
+      Combatant({
+        team: o.team ?? def.team ?? 'townsfolk',
+        hp,
+        maxHp: hp,
+        poise: 24,
+        maxPoise: 24,
+        radius,
+        height: Math.max(height, 1.25),
+      }),
+      Person({ kind: def.id, voice: def.voice ?? '' }),
     )
     if (def.weapons?.length) ai.game.world.add(e, Fighter({ weapons: [...def.weapons] }))
     const life = everydayLife(def.danger)
@@ -121,7 +129,13 @@ export class Life {
     const old = this.tasks.get(e)
     if (!task) this.tasks.delete(e)
     else {
-      if (old && old.doing === task.doing && old.radius === task.radius && (old.at === task.at || (old.at && task.at && old.at.equals(task.at)))) return
+      if (
+        old &&
+        old.doing === task.doing &&
+        old.radius === task.radius &&
+        (old.at === task.at || (old.at && task.at && old.at.equals(task.at)))
+      )
+        return
       this.tasks.set(e, task)
       if (task.at) me?.home.copy(task.at)
     }
@@ -134,7 +148,11 @@ export class Life {
   // --- animals ---
 
   /** Let animals loose. More than one form a herd that grazes, looks up, and runs together. */
-  release(kind: string | AnimalDef, at: Vector3 | readonly [x: number, y: number, z: number], o: { count?: number; radius?: number; yaw?: number } = {}): Entity[] {
+  release(
+    kind: string | AnimalDef,
+    at: Vector3 | readonly [x: number, y: number, z: number],
+    o: { count?: number; radius?: number; yaw?: number } = {},
+  ): Entity[] {
     const def = typeof kind === 'string' ? animalById(kind) : kind
     const { ai } = this
     const { world, events } = ai.game
@@ -153,9 +171,25 @@ export class Life {
       const e = world.spawn(
         place(spot.x, spot.y, spot.z, o.yaw ?? a),
         Name({ name: def.name }),
-        Motor({ profile: def.moves ?? 'beast', radius: def.radius, height: def.height, bodyHeight: def.height, yaw: o.yaw ?? a, speedScale: def.speed ?? 1 }),
-        Combatant({ team: 'wildlife', hp: def.hp, maxHp: def.hp, poise: 20, maxPoise: 20, radius: def.radius, height: Math.max(def.height, 1.25), weight: Math.max(0.3, (def.radius / 0.35) ** 2) }),
-        Animal({ kind: def.id }),
+        Motor({
+          profile: def.moves ?? 'beast',
+          radius: def.radius,
+          height: def.height,
+          bodyHeight: def.height,
+          yaw: o.yaw ?? a,
+          speedScale: def.speed ?? 1,
+        }),
+        Combatant({
+          team: 'wildlife',
+          hp: def.hp,
+          maxHp: def.hp,
+          poise: 20,
+          maxPoise: 20,
+          radius: def.radius,
+          height: Math.max(def.height, 1.25),
+          weight: Math.max(0.3, (def.radius / 0.35) ** 2),
+        }),
+        Animal({ kind: def.id, voice: def.voice ?? '' }),
       )
       const own = wildLife(def)
       const fights: Option[] = (def.defends?.style.behavior ?? [])
@@ -322,7 +356,9 @@ export class Life {
   }
 
   playmate(me: Mind, at: Vector3, radius: number): Mind | null {
-    const others = this.people.filter((o) => o !== me && !o.dead && relaxed(o) && this.taskOf(o.entity).doing === 'play' && flat(o.at, at) < radius)
+    const others = this.people.filter(
+      (o) => o !== me && !o.dead && relaxed(o) && this.taskOf(o.entity).doing === 'play' && flat(o.at, at) < radius,
+    )
     return others.length > 0 ? me.rng.pick(others) : null
   }
 
@@ -472,11 +508,11 @@ export class Life {
       if (i.power >= 12) this.show(i.at, null, { distance: 18, reach: 50, seconds: 6 })
     })
     events.on('ai:telegraph', (t) => {
-      for (const me of this.people)
-        if (areaDistance(t.area, t.at, t.yaw, me.at.x, me.at.z) < 4) this.scare(me, t.at, t.seconds + 1.5)
+      for (const me of this.people) if (areaDistance(t.area, t.at, t.yaw, me.at.x, me.at.z) < 4) this.scare(me, t.at, t.seconds + 1.5)
     })
     events.on('combat:hit', (h) => {
-      if (h.attacker !== null && h.result !== 'immune') this.focus.set(this.ai.ownerOf(h.attacker), { target: this.ai.ownerOf(h.target), until: this.ai.now + 2.5 })
+      if (h.attacker !== null && h.result !== 'immune')
+        this.focus.set(this.ai.ownerOf(h.attacker), { target: this.ai.ownerOf(h.target), until: this.ai.now + 2.5 })
       const c = this.companion(h.target)
       if (c && c.o.falls === 'kneel' && c.down <= 0 && c.me.body && c.me.body.hp <= 1) {
         c.down = this.ai.now + lifeTuning.kneel

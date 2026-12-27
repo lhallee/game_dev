@@ -135,7 +135,15 @@ export class AiDebug {
   private paths(m: Mind) {
     const { legs } = m
     color.set('#5ad1ff')
-    if (legs.heading.lengthSq() > 0.01) this.line(at.copy(m.at).setY(m.at.y + 0.2), slot.copy(m.at).addScaledVector(legs.heading, 1.6).setY(m.at.y + 0.2), 1)
+    if (legs.heading.lengthSq() > 0.01)
+      this.line(
+        at.copy(m.at).setY(m.at.y + 0.2),
+        slot
+          .copy(m.at)
+          .addScaledVector(legs.heading, 1.6)
+          .setY(m.at.y + 0.2),
+        1,
+      )
     const path = legs.path
     if (path?.state !== 'done') return
     let x = m.at.x
@@ -173,7 +181,8 @@ export class AiDebug {
     let el = this.labels[i]
     if (!el) {
       el = document.createElement('div')
-      el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:pre;text-align:center;padding:2px 6px;border-radius:4px;background:#0b0f16b0'
+      el.style.cssText =
+        'position:absolute;transform:translate(-50%,-100%);white-space:pre;text-align:center;padding:2px 6px;border-radius:4px;background:#0b0f16b0'
       root.append(el)
       this.labels.push(el)
     }
@@ -207,7 +216,11 @@ export class AiDebug {
     const n = 20
     for (let i = 0; i < n; i++) {
       const [s, e] = [(i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2]
-      this.line(this.a.set(c.x + Math.sin(s) * r, y, c.z + Math.cos(s) * r), this.b.set(c.x + Math.sin(e) * r, y, c.z + Math.cos(e) * r), strength)
+      this.line(
+        this.a.set(c.x + Math.sin(s) * r, y, c.z + Math.cos(s) * r),
+        this.b.set(c.x + Math.sin(e) * r, y, c.z + Math.cos(e) * r),
+        strength,
+      )
     }
   }
   private cross(c: THREE.Vector3, r: number, strength: number) {
@@ -229,9 +242,11 @@ export class AiDebug {
     }
     if (!this.root) {
       this.root = document.createElement('div')
-      this.root.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;font:11px/1.25 ui-monospace,monospace;text-shadow:0 1px 2px #000'
+      this.root.style.cssText =
+        'position:absolute;inset:0;pointer-events:none;overflow:hidden;font:11px/1.25 ui-monospace,monospace;text-shadow:0 1px 2px #000'
       this.panel = document.createElement('pre')
-      this.panel.style.cssText = 'position:absolute;left:12px;top:12px;margin:0;padding:10px 12px;max-width:46ch;background:#0b0f16d0;color:#dfe8f5;border-radius:6px;display:none'
+      this.panel.style.cssText =
+        'position:absolute;left:12px;top:12px;margin:0;padding:10px 12px;max-width:46ch;background:#0b0f16d0;color:#dfe8f5;border-radius:6px;display:none'
       this.root.append(this.panel)
       this.render.canvas.parentElement?.append(this.root)
     }

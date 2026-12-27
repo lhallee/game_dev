@@ -1,4 +1,4 @@
-import { clamp, damp, DEG, saturate } from '@gf/core'
+import { clamp, DEG, damp, saturate } from '@gf/core'
 import { Vector3 } from 'three'
 import { area } from '../../attacks/area.ts'
 import { step } from '../../attacks/def.ts'
@@ -51,7 +51,19 @@ export interface Gait {
   height: number
 }
 export const gaitOf = (b: Boss): Gait =>
-  (b.state.gait ??= { lean: 0, leanTo: 0, walk: 0, leg: 0, lift: 0, liftTo: 0, reach: new Vector3(), tail: 0, tailTo: 0, buck: 0, height: 0 } satisfies Gait) as Gait
+  (b.state.gait ??= {
+    lean: 0,
+    leanTo: 0,
+    walk: 0,
+    leg: 0,
+    lift: 0,
+    liftTo: 0,
+    reach: new Vector3(),
+    tail: 0,
+    tailTo: 0,
+    buck: 0,
+    height: 0,
+  } satisfies Gait) as Gait
 
 const X = new Vector3(1, 0, 0)
 const Z = new Vector3(0, 0, 1)
@@ -106,7 +118,13 @@ function pose(b: Boss, dt: number) {
   mount(b.part('head'), 0, HEAD.y + g.height, HEAD.z, g)
   mount(b.part('seal'), 0, BODY.y + BODY.half[1] + 0.75 + g.height, 1.1, g)
   mount(b.part('brow'), 0, HEAD.y + g.height - 0.1, HEAD.z - 0.55, g)
-  if (g.buck > 0) b.part('body').turn.multiply(b.part('head').turn.clone().setFromAxisAngle(Z, Math.sin(mind.now * 21) * 0.09 * g.buck))
+  if (g.buck > 0)
+    b.part('body').turn.multiply(
+      b
+        .part('head')
+        .turn.clone()
+        .setFromAxisAngle(Z, Math.sin(mind.now * 21) * 0.09 * g.buck),
+    )
 }
 
 const near = (me: Mind) => me.target?.at ?? me.at
@@ -117,7 +135,10 @@ function* stomp(me: Mind): Script {
   const b = boss(me)
   const g = gaitOf(b)
   me.legs.stand()
-  const local = near(me).clone().sub(me.at).applyAxisAngle(new Vector3(0, 1, 0), -me.yaw)
+  const local = near(me)
+    .clone()
+    .sub(me.at)
+    .applyAxisAngle(new Vector3(0, 1, 0), -me.yaw)
   g.leg = local.x < 0 ? 0 : 1
   const l = LEGS[g.leg]
   g.reach.set(clamp(local.x - l.x, -1.2, 1.2), 0, clamp(local.z - l.z, -1.9, 0.8))
@@ -125,7 +146,11 @@ function* stomp(me: Mind): Script {
   const windup = 1.05
   me.pose('stomp', windup / me.haste)
   g.liftTo = 1
-  const s = me.ai.strikes.warn(me.entity, { area: area.circle(2.5), windup, look: 'stomp', quake: 13, hit: { damage: 17, element: 'earth', poise: 34, knockback: 8, launch: 4 } }, { attack: 'stomp', at: foot, haste: me.haste })
+  const s = me.ai.strikes.warn(
+    me.entity,
+    { area: area.circle(2.5), windup, look: 'stomp', quake: 13, hit: { damage: 17, element: 'earth', poise: 34, knockback: 4, launch: 4 } },
+    { attack: 'stomp', at: foot, haste: me.haste },
+  )
   me.ai._ownStrike(me, s)
   try {
     while (s.telegraph.phase === 'warning') {
@@ -133,9 +158,34 @@ function* stomp(me: Mind): Script {
       yield
     }
     g.liftTo = 0
-    me.ai.strikes.warn(me.entity, { area: area.ring(0.3, 1.4), windup: 0.6, active: 1.25, grow: 9.5, answer: 'jump', look: 'shockwave', detached: true, hit: { damage: 9, element: 'earth', poise: 22, knockback: 5, launch: 4 } }, { attack: 'stomp', at: foot })
+    me.ai.strikes.warn(
+      me.entity,
+      {
+        area: area.ring(0.3, 1.4),
+        windup: 0.6,
+        active: 1.25,
+        grow: 9.5,
+        answer: 'jump',
+        look: 'shockwave',
+        detached: true,
+        // Gentle, or it would throw people into the legs they're standing between.
+        hit: { damage: 9, element: 'earth', poise: 22, knockback: 1.5, launch: 3.5 },
+      },
+      { attack: 'stomp', at: foot },
+    )
     if (b.phase >= 2)
-      me.ai.strikes.warn(me.entity, { area: area.star(13, 1.5, 5), windup: 1, look: 'fissure', quake: 6, detached: true, hit: { damage: 14, element: 'fire', poise: 24, knockback: 5, launch: 4 } }, { attack: 'stomp', at: foot, yaw: me.rng.range(0, Math.PI) })
+      me.ai.strikes.warn(
+        me.entity,
+        {
+          area: area.star(13, 1.5, 5),
+          windup: 1,
+          look: 'fissure',
+          quake: 6,
+          detached: true,
+          hit: { damage: 14, element: 'fire', poise: 24, knockback: 5, launch: 4 },
+        },
+        { attack: 'stomp', at: foot, yaw: me.rng.range(0, Math.PI) },
+      )
     // The foot is stuck, and its shoulder with it: low enough to climb.
     g.leanTo = 0.62
     me.note('stuck', true, 2.5)
@@ -155,14 +205,39 @@ function* rear(me: Mind): Script {
   me.pose('rear', 1.5 / me.haste)
   g.leanTo = -0.75
   try {
-    const s = me.ai.strikes.warn(me.entity, { area: area.circle(5.6), ahead: 2.4, windup: 1.6, lock: 0.45, look: 'crash', quake: 20, hit: { damage: 29, element: 'earth', poise: 70, knockback: 12, launch: 6 } }, { attack: 'rear', target: me.prey, haste: me.haste })
+    const s = me.ai.strikes.warn(
+      me.entity,
+      {
+        area: area.circle(5.6),
+        ahead: 2.4,
+        windup: 1.6,
+        lock: 0.45,
+        look: 'crash',
+        quake: 20,
+        hit: { damage: 29, element: 'earth', poise: 70, knockback: 12, launch: 6 },
+      },
+      { attack: 'rear', target: me.prey, haste: me.haste },
+    )
     me.ai._ownStrike(me, s)
     while (s.telegraph.phase === 'warning') {
       if (s.telegraph.locked) me.legs.lookAt(null)
       if (s.telegraph.seconds - s.telegraph.time < 0.16) g.leanTo = 0.85
       yield
     }
-    me.ai.strikes.warn(me.entity, { area: area.ring(1, 2.2), windup: 0.65, active: 1.6, grow: 10, answer: 'jump', look: 'shockwave', detached: true, hit: { damage: 12, element: 'earth', poise: 28, knockback: 6, launch: 5 } }, { attack: 'rear', at: s.telegraph.at.clone() })
+    me.ai.strikes.warn(
+      me.entity,
+      {
+        area: area.ring(1, 2.2),
+        windup: 0.65,
+        active: 1.6,
+        grow: 10,
+        answer: 'jump',
+        look: 'shockwave',
+        detached: true,
+        hit: { damage: 12, element: 'earth', poise: 28, knockback: 6, launch: 5 },
+      },
+      { attack: 'rear', at: s.telegraph.at.clone() },
+    )
     me.note('stuck', true, 3)
     yield 2.9 / me.haste
     return s.hits > 0
@@ -181,7 +256,15 @@ function* sweep(me: Mind): Script {
   try {
     const s = me.ai.strikes.warn(
       me.entity,
-      { area: area.line(8.5, 1.5), windup: 0.95, active: 1.35, spin: 265 * way, answer: 'jump', look: 'tail', hit: { damage: 14, poise: 40, knockback: 10, launch: 4 } },
+      {
+        area: area.line(8.5, 1.5),
+        windup: 0.95,
+        active: 1.35,
+        spin: 265 * way,
+        answer: 'jump',
+        look: 'tail',
+        hit: { damage: 14, poise: 40, knockback: 10, launch: 4 },
+      },
       { attack: 'sweep', at: me.at.clone(), yaw: me.yaw + Math.PI - way * 0.9, haste: me.haste },
     )
     me.ai._ownStrike(me, s)
@@ -205,7 +288,18 @@ function* shakeOff(me: Mind): Script {
   me.legs.stand()
   me.pose('buck', 1.5)
   const top = b.toWorld({ x: 0, y: BODY.y + BODY.half[1], z: 0 })
-  const s = me.ai.strikes.warn(me.entity, { area: area.circle(3.8), windup: 1.15, answer: 'jump', height: 0.7, look: 'buck', hit: { damage: 7, poise: 40, knockback: 12, launch: 7 } }, { attack: 'shake-off', at: top, haste: me.haste })
+  const s = me.ai.strikes.warn(
+    me.entity,
+    {
+      area: area.circle(3.8),
+      windup: 1.15,
+      answer: 'jump',
+      height: 0.7,
+      look: 'buck',
+      hit: { damage: 7, poise: 40, knockback: 12, launch: 7 },
+    },
+    { attack: 'shake-off', at: top, haste: me.haste },
+  )
   me.ai._ownStrike(me, s)
   try {
     while (s.telegraph.phase === 'warning') {
@@ -246,12 +340,42 @@ function* earthquake(me: Mind): Script {
       g.leanTo = -0.5
       yield 0.45
       const at = me.at.clone()
-      const s = me.ai.strikes.warn(me.entity, { area: area.ring(2, 3.2), windup: 0.75, active: 2, grow: 11.5, answer: 'jump', look: 'shockwave', quake: 16, detached: true, hit: { damage: 14, element: 'earth', poise: 30, knockback: 6, launch: 5 } }, { attack: 'earthquake', at, haste: me.haste })
+      const s = me.ai.strikes.warn(
+        me.entity,
+        {
+          area: area.ring(2, 3.2),
+          windup: 0.75,
+          active: 2,
+          grow: 11.5,
+          answer: 'jump',
+          look: 'shockwave',
+          quake: 16,
+          detached: true,
+          hit: { damage: 14, element: 'earth', poise: 30, knockback: 6, launch: 5 },
+        },
+        { attack: 'earthquake', at, haste: me.haste },
+      )
       while (s.telegraph.phase === 'warning') {
         if (s.telegraph.seconds - s.telegraph.time < 0.12) g.leanTo = 0.35
         yield
       }
-      yield* me.do(step.barrage({ anim: 'quake', pattern: 'scatter', count: 4, every: 0.1, radius: 6, recover: 0, strike: { area: area.circle(1.8), windup: 1.05, look: 'boulder', quake: 8, hit: { damage: 14, element: 'earth', poise: 28, knockback: 6 } } }))
+      yield* me.do(
+        step.barrage({
+          anim: 'quake',
+          pattern: 'scatter',
+          count: 4,
+          every: 0.1,
+          radius: 6,
+          recover: 0,
+          strike: {
+            area: area.circle(1.8),
+            windup: 1.05,
+            look: 'boulder',
+            quake: 8,
+            hit: { damage: 14, element: 'earth', poise: 28, knockback: 6 },
+          },
+        }),
+      )
     }
     g.leanTo = 0.8
     me.note('stuck', true, 4)
@@ -321,14 +445,66 @@ export const theWarden = defineBoss({
     // Glows in the middle of its back.
     { id: 'seal', name: 'Seal', at: [0, 5.4, 1.1], radius: 0.6, height: 1.5, hp: 420, share: 1.15, poise: 0.6, topples: 6, heals: 25 },
     // Only within reach when its head is on the ground.
-    { id: 'brow', name: 'Brow', at: [0, HEAD.y, -4.3], radius: 1.1, height: 1.9, hp: Number.POSITIVE_INFINITY, share: 1.35, poise: 0, open: 'broken' },
+    {
+      id: 'brow',
+      name: 'Brow',
+      at: [0, HEAD.y, -4.3],
+      radius: 1.1,
+      height: 1.9,
+      hp: Number.POSITIVE_INFINITY,
+      share: 1.35,
+      poise: 0,
+      open: 'broken',
+    },
   ],
   attacks: [
     { id: 'stomp', range: [0, 3.6], arc: 180, weight: 1.4, cooldown: [2, 4], steps: [stomp], rest: 0.5 },
     { id: 'sweep', range: [0, 5], arc: 180, cooldown: [6, 9], steps: [sweep], rest: 1.1 },
     { id: 'rear', range: [0, 5], arc: 60, weight: 0.9, cooldown: [9, 13], steps: [rear], rest: 0.6 },
-    { id: 'charge', range: [4, 24], arc: 35, weight: 1.3, cooldown: [8, 12], steps: [step.rush({ windup: 1.25, speed: 12, distance: 30, width: 0.4, turn: 16, crash: 3.6, recover: 1.2, hit: { damage: 26, poise: 70, knockback: 13, launch: 6 } })], rest: 0.6 },
-    { id: 'boulders', range: [4, 26], arc: 120, cooldown: [7, 11], steps: [step.barrage({ anim: 'heave', pattern: 'scatter', count: 6, every: 0.16, radius: 6.5, recover: 0.4, strike: { area: area.circle(1.9), windup: 1.35, look: 'boulder', quake: 9, hit: { damage: 16, element: 'earth', poise: 34, knockback: 7 } } })], rest: 1 },
+    {
+      id: 'charge',
+      range: [4, 24],
+      arc: 35,
+      weight: 1.3,
+      cooldown: [8, 12],
+      steps: [
+        step.rush({
+          windup: 1.25,
+          speed: 12,
+          distance: 30,
+          width: 0.4,
+          turn: 16,
+          crash: 3.6,
+          recover: 1.2,
+          hit: { damage: 26, poise: 70, knockback: 13, launch: 6 },
+        }),
+      ],
+      rest: 0.6,
+    },
+    {
+      id: 'boulders',
+      range: [4, 26],
+      arc: 120,
+      cooldown: [7, 11],
+      steps: [
+        step.barrage({
+          anim: 'heave',
+          pattern: 'scatter',
+          count: 6,
+          every: 0.16,
+          radius: 6.5,
+          recover: 0.4,
+          strike: {
+            area: area.circle(1.9),
+            windup: 1.35,
+            look: 'boulder',
+            quake: 9,
+            hit: { damage: 16, element: 'earth', poise: 34, knockback: 7 },
+          },
+        }),
+      ],
+      rest: 1,
+    },
     { id: 'shake-off', range: [0, 6], hidden: true, steps: [shakeOff], rest: 0.6 },
     { id: 'earthquake', range: [0, 40], hidden: true, steps: [earthquake], rest: 0.5 },
   ],
@@ -408,6 +584,11 @@ export const theWarden = defineBoss({
   threat: 14,
   voice: 'warden',
   death: 'crumble',
-  barks: { awake: ['*Stone grinds on stone.*'], breach: ['*It remembers what it was built for.*'], 'fire-within': ['*Light spills from every crack.*'], earthquake: ['*The ground answers.*'] },
+  barks: {
+    awake: ['*Stone grinds on stone.*'],
+    breach: ['*It remembers what it was built for.*'],
+    'fire-within': ['*Light spills from every crack.*'],
+    earthquake: ['*The ground answers.*'],
+  },
   tags: ['boss', 'construct', 'giant'],
 })
