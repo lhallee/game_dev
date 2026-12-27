@@ -206,7 +206,8 @@ function hall({ render, look }: DemoContext) {
   }
   const arches = extrude(arcade, 0.5)
   // The vault springs from the capitals. Its height is the higher of two pointed barrels, one along the hall and one across each bay.
-  const [SPRING, TOP, WIDE] = [6.3, 10.9, 4.55]
+  // Keep it well under the roof. Closer than the shadow bias, and sunlight leaks in along the ridge.
+  const [SPRING, TOP, WIDE] = [6.3, 10.3, 4.55]
   const profile = pointed(new THREE.Path(), 0, 1, 0, 1).getPoints(60)
   const rise = (s: number) => {
     const x = Math.min(1, Math.abs(s))

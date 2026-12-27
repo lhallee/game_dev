@@ -175,11 +175,12 @@ export default demo({
       render.add(place(pine(h, i, '#14232a', '#8295a8'), x, drift(x, z) - 0.2, z))
     }
     const env = render.environment
-    env.sunDirection.set(-0.178, 0.158, -1).normalize()
+    env.sunDirection.set(-0.155, 0.132, -1).normalize()
     Object.assign(env.clouds, { cover: 0.3, density: 0.8, cirrus: 0.8 })
     Object.assign(env.fog, { density: 0.006, height: 7, shafts: 0.5 })
     env.exposureBias = -0.75
     env.rebuildSky()
-    look([0.42, 0.74, 1.62], [0.0, 0.735, -0.16], 35)
+    // Low enough that the body hides the sun. Only the thin ears stand in its light.
+    look([0.3, 0.46, 1.66], [0.01, 0.72, -0.16], 35)
   },
 })

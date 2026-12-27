@@ -1,7 +1,17 @@
 /** Stand-in scenery made from primitives, so pages about light have something worth lighting. */
 import { clamp, hash01, lerp, smoothstep } from '@gf/core'
 import { noiseAt, noiseAtCpu, SurfaceMaterial } from '@gf/render'
-import { attribute, mix, type N, normalViewGeometry, positionWorld, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
+import {
+  attribute,
+  Fn,
+  mix,
+  type N,
+  normalViewGeometry,
+  positionPrevious,
+  positionWorld,
+  smoothstep as smoothNode,
+  vec3,
+} from '@gf/render/tsl'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three/webgpu'
 
@@ -9,6 +19,18 @@ export const color = (c: THREE.ColorRepresentation): N => {
   const k = new THREE.Color(c)
   return vec3(k.r, k.g, k.b)
 }
+
+/**
+ * For `material.positionNode`: moves vertices in the shader and tells motion blur
+ * where they were a frame ago. Leave `before` out for small slow things, which
+ * then stay crisp. Without this, blur treats the distance from the rest pose as speed.
+ */
+export const moving = (now: N, before: N = null): N =>
+  Fn((builder: any) => {
+    const p = vec3(now).toVar()
+    if (builder.needsPreviousData()) positionPrevious.assign(before ?? p)
+    return p
+  })()
 
 /** Smooth random height, about -1..1. `scale` is the width of a hill in meters. */
 export function rolling(x: number, z: number, scale: number, seed = 0): number {

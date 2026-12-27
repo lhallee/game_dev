@@ -4,7 +4,7 @@ import { attribute, mix, positionLocal, sin, smoothstep, vec3 } from '@gf/render
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { stag } from './lib/animals.ts'
-import { color, land, meadow, pine, place, rock, rolling, stoneMaterial } from './lib/props.ts'
+import { color, land, meadow, moving, pine, place, rock, rolling, stoneMaterial } from './lib/props.ts'
 
 /** Pass `&off` to see the same moment without rim light. */
 export default demo({
@@ -82,10 +82,12 @@ export default demo({
     const light = mix(color('#ffd36b'), color('#c8ff7a'), smoothstep(2, 4, own)).mul(pulse.mul(1.1).add(0.15))
     glow.colorNode = light
     ;(glow as any).emissiveNode = light
-    glow.positionNode = positionLocal
-      .mul(pulse.mul(0.4).add(0.6))
-      .add(attribute('spot', 'vec3'))
-      .add(vec3(sin(t.mul(0.6).add(own)), sin(t.mul(0.43).add(own.mul(1.7))), sin(t.mul(0.5).add(own.mul(2.3)))).mul(0.22))
+    glow.positionNode = moving(
+      positionLocal
+        .mul(pulse.mul(0.4).add(0.6))
+        .add(attribute('spot', 'vec3'))
+        .add(vec3(sin(t.mul(0.6).add(own)), sin(t.mul(0.43).add(own.mul(1.7))), sin(t.mul(0.5).add(own.mul(2.3)))).mul(0.22)),
+    )
     const bug = new THREE.InstancedBufferGeometry()
     const ball = new THREE.IcosahedronGeometry(0.017, 1)
     bug.setAttribute('position', ball.attributes.position)

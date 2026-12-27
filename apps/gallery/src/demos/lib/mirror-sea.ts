@@ -200,9 +200,9 @@ const column = (tall: number, seed: number) =>
 /**
  * A round floor at the level of an endless still sea, at the hour when the sky
  * is brighter than the ground. Broken pieces of something enormous stand
- * around it. The floor and the sea share one mirror.
+ * around it, best seen looking along `yaw`. The floor and the sea share one mirror.
  */
-export function mirrorSea(ctx: DemoContext) {
+export function mirrorSea(ctx: DemoContext, yaw = 0) {
   const { game, render } = ctx
   const env = render.environment
   const lib = game.service('surfaces')
@@ -221,6 +221,11 @@ export function mirrorSea(ctx: DemoContext) {
   water.position.y = -0.06
   water.receiveShadow = true
   render.add(water)
+  // The sea looks into the mirror too, so it can't be in the picture.
+  mirror.hide.push(water)
+  const ruins = new THREE.Group()
+  ruins.rotation.y = yaw
+  render.add(ruins)
   const kerb = makeModel(
     (b) => {
       b.use({ surface: 'gold', bevel: 0.012 })
@@ -250,13 +255,13 @@ export function mirrorSea(ctx: DemoContext) {
     const c = place(lib.mesh(kinds[i % 4]), Math.cos(a) * r, rng.range(-1.1, -0.3), Math.sin(a) * r, 1, rng.range(0, TAU))
     // Some have sunk to one side.
     if (i % 3 === 1) c.rotation.set(rng.range(-0.2, 0.2), c.rotation.y, rng.range(-0.22, 0.22))
-    render.add(c)
+    ruins.add(c)
   }
   const ring = (r: number, wide: number, arc: [number, number], at: V3, turn: V3, seed: number) => {
     const m = lib.mesh(brokenRing(r, wide, arc[0] * DEG, arc[1] * DEG, seed))
     m.position.set(...at)
     m.rotation.set(turn[0] * DEG, turn[1] * DEG, turn[2] * DEG, 'YXZ')
-    render.add(m)
+    ruins.add(m)
   }
   ring(46, 5, [-14, 158], [-14, -4, -74], [8, 18, 6], 21)
   ring(33, 3.4, [20, 236], [34, 3, -62], [-14, -38, 0], 22)

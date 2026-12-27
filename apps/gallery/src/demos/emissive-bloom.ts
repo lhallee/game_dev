@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { boat } from './lib/boat.ts'
-import { color, land, pine, place, rolling, traveler } from './lib/props.ts'
+import { color, land, moving, pine, place, rolling, traveler } from './lib/props.ts'
 import { pool } from './lib/water.ts'
 
 const lathe = (points: [number, number][], turns = 64) =>
@@ -257,10 +257,12 @@ export default demo({
     )
     dust.colorNode = shine
     ;(dust as any).emissiveNode = shine
-    dust.positionNode = positionLocal
-      .mul(k.mul(0.018).add(0.011))
-      .add(attribute('spot', 'vec3'))
-      .add(vec3(sin(t.mul(0.3).add(k.mul(40))), sin(t.mul(0.21).add(k.mul(70))).mul(0.6), sin(t.mul(0.26).add(k.mul(90)))).mul(0.6))
+    dust.positionNode = moving(
+      positionLocal
+        .mul(k.mul(0.018).add(0.011))
+        .add(attribute('spot', 'vec3'))
+        .add(vec3(sin(t.mul(0.3).add(k.mul(40))), sin(t.mul(0.21).add(k.mul(70))).mul(0.6), sin(t.mul(0.26).add(k.mul(90)))).mul(0.6)),
+    )
     const cloud = new THREE.Mesh(swarm, dust)
     cloud.frustumCulled = false
     render.add(cloud)

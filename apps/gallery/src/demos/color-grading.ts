@@ -1,11 +1,11 @@
 import { clamp, hash01, lerp, Order, Rng } from '@gf/core'
 import { type GradeProfile, mixGrades, noiseAt, SurfaceMaterial, styles } from '@gf/render'
-import { abs, fract, max, mix, positionLocal, positionWorld, sin, smoothstep, vec2, vec3 } from '@gf/render/tsl'
+import { abs, attribute, fract, max, mix, positionLocal, positionWorld, sin, smoothstep, vec2, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { boat } from './lib/boat.ts'
 import { house } from './lib/house.ts'
-import { color, oak, place, rolling, traveler } from './lib/props.ts'
+import { color, moving, oak, place, rolling, traveler } from './lib/props.ts'
 import { pool } from './lib/water.ts'
 
 const base = styles.painterly.grade
@@ -196,13 +196,15 @@ export default demo({
         const cloth = new SurfaceMaterial({ side: THREE.DoubleSide, roughness: 0.8, traits: { rim: 0.2, translucency: color(c).mul(0.9) } })
         cloth.colorNode = color(c)
         const k = positionLocal.y.negate()
-        cloth.positionNode = positionLocal.add(
-          vec3(
-            0,
-            0,
-            sin(t.mul(2.6).add(positionWorld.x.mul(1.7)))
-              .mul(k)
-              .mul(0.35),
+        cloth.positionNode = moving(
+          positionLocal.add(
+            vec3(
+              0,
+              0,
+              sin(t.mul(2.6).add(attribute('sway', 'float')))
+                .mul(k)
+                .mul(0.35),
+            ),
           ),
         )
         const p = line.getPointAt((i + 0.7) / 19.4)
@@ -212,6 +214,7 @@ export default demo({
           new THREE.Vector3(0.2, 0, 0),
         ])
         flag.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
+        flag.setAttribute('sway', new THREE.Float32BufferAttribute(new Array(3).fill(p.x * 1.7), 1))
         mesh(flag, cloth, p.x, p.y, p.z).receiveShadow = false
       }
     }
@@ -234,12 +237,11 @@ export default demo({
       const b = document.createElement('button')
       b.type = 'button'
       b.style.cssText = 'all:unset;cursor:pointer;pointer-events:auto;text-align:center;flex:0 1 128px'
-      const c = document.createElement('canvas')
-      c.width = 256
-      c.height = 144
-      c.style.cssText =
-        'position:static;display:block;width:100%;height:auto;border-radius:6px;margin-bottom:7px;background:#0006;transition:box-shadow .3s'
-      b.append(c, name)
+      const picture = document.createElement('img')
+      picture.alt = ''
+      picture.style.cssText =
+        'display:block;width:100%;aspect-ratio:16/9;border-radius:6px;margin-bottom:7px;background:#0006;transition:box-shadow .3s'
+      b.append(picture, name)
       b.onclick = () => {
         from = shown
         fade = 0
@@ -247,11 +249,11 @@ export default demo({
         mark()
       }
       bar.append(b)
-      return { name, canvas: c }
+      return { name, picture }
     })
     const mark = () => {
       for (const f of frames)
-        f.canvas.style.boxShadow = f.name === now ? '0 0 0 2px #fff,0 6px 18px #000a' : '0 0 0 1px #ffffff45,0 4px 12px #0007'
+        f.picture.style.boxShadow = f.name === now ? '0 0 0 2px #fff,0 6px 18px #000a' : '0 0 0 1px #ffffff45,0 4px 12px #0007'
     }
     mark()
     document.getElementById('ui')?.append(bar)
@@ -270,7 +272,7 @@ export default demo({
       for (const f of frames) {
         render.pipeline.setGrade(GRADES[f.name])
         render._draw()
-        f.canvas.getContext('2d')?.drawImage(source, 0, 0, f.canvas.width, f.canvas.height)
+        f.picture.src = source.toDataURL('image/jpeg', 0.8)
       }
       render.pipeline.setGrade(shown)
     })

@@ -23,7 +23,7 @@ import {
 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
-import { color, land, place, rock, traveler } from './lib/props.ts'
+import { color, land, moving, place, rock, traveler } from './lib/props.ts'
 
 const PEAK = { x: 8, z: -92, height: 47, radius: 60 }
 
@@ -163,7 +163,8 @@ function plume(): THREE.Mesh {
 }
 
 type Field = (x: number, y: number) => number
-const cells: Field = (x, y) => {
+/** Distances to the nearest and second nearest of a set of scattered points. */
+const cells = (x: number, y: number): [number, number] => {
   let [a, b] = [9, 9]
   const [i, j] = [Math.floor(x), Math.floor(y)]
   for (let v = -1; v <= 1; v++)
@@ -173,18 +174,17 @@ const cells: Field = (x, y) => {
       if (d < a) [a, b] = [d, a]
       else if (d < b) b = d
     }
-  return a + b * 10
+  return [a, b]
 }
 const FIELDS: [string, Field][] = [
   ['layered', (x, y) => noiseAtCpu(x * 0.6, y * 0.6, 0) * 1.5 - 0.25],
   ['ridged', (x, y) => ridge(x * 0.6, y * 0.6) ** 2.2],
-  ['cells', (x, y) => cells(x * 6, y * 6) % 10],
+  ['cells', (x, y) => cells(x * 6, y * 6)[0]],
   [
     'cracks',
     (x, y) => {
-      const c = cells(x * 6, y * 6)
-      const near = c % 10 < 1.6 ? c % 10 : 0
-      return clamp(((c - near) / 10 - near) * 4, 0, 1)
+      const [near, next] = cells(x * 6, y * 6)
+      return (next - near) * 4
     },
   ],
   [
@@ -299,7 +299,7 @@ export default demo({
     const crater = new THREE.PointLight('#ff5a1c', 260, 90, 1.5)
     crater.position.set(PEAK.x, PEAK.height * 0.98, PEAK.z + 2)
     render.add(crater)
-    render.addGlow(crater, { strength: 0.035, radius: 60 })
+    render.addGlow(crater, { strength: 0.014, radius: 110 })
     // Sparks.
     const rng = new Rng(5)
     const n = 420
@@ -322,23 +322,27 @@ export default demo({
     const shine = mix(color('#ffc46b'), color('#ff3d0c'), life).mul(life.oneMinus().mul(1.3))
     ember.colorNode = shine
     ;(ember as any).emissiveNode = shine
-    const fly = vec3(
-      sin(life.mul(9).add(mine.mul(40)))
-        .mul(0.35)
-        .add(life.mul(0.8)),
-      life.mul(life.mul(-0.5).add(1.4)).mul(3.4),
-      sin(life.mul(7).add(mine.mul(90))).mul(0.3),
-    )
-    const burst = vec3(
-      mine.mul(61).sin().mul(15).mul(life).add(life.mul(6)),
-      life.mul(life.mul(-1.25).add(1.45)).mul(46).mul(mine.mul(0.6).add(0.5)),
-      mine.mul(37).cos().mul(12).mul(life),
-    )
-    ember.positionNode = positionLocal
-      .mul(mix(0.016, 0.16, far))
-      .mul(life.oneMinus().mul(0.8).add(0.3))
-      .add(at.xyz)
-      .add(mix(fly, burst, far))
+    const fly = (l: N) =>
+      vec3(
+        sin(l.mul(9).add(mine.mul(40)))
+          .mul(0.35)
+          .add(l.mul(0.8)),
+        l.mul(l.mul(-0.5).add(1.4)).mul(3.4),
+        sin(l.mul(7).add(mine.mul(90))).mul(0.3),
+      )
+    const burst = (l: N) =>
+      vec3(
+        mine.mul(61).sin().mul(15).mul(l).add(l.mul(6)),
+        l.mul(l.mul(-1.25).add(1.45)).mul(46).mul(mine.mul(0.6).add(0.5)),
+        mine.mul(37).cos().mul(12).mul(l),
+      )
+    const flight = (l: N) =>
+      positionLocal
+        .mul(mix(0.016, 0.16, far))
+        .mul(l.oneMinus().mul(0.8).add(0.3))
+        .add(at.xyz)
+        .add(mix(fly(l), burst(l), far))
+    ember.positionNode = moving(flight(life), flight(life.sub(mine.mul(0.12).add(0.16).div(60)).max(0)))
     const ball = new THREE.IcosahedronGeometry(1, 0)
     const swarm = new THREE.InstancedBufferGeometry()
     swarm.setAttribute('position', ball.attributes.position)

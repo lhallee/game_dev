@@ -1,10 +1,10 @@
 import { clamp, hash01, lerp, smoothstep as step01 } from '@gf/core'
 import { noiseAt, noiseAtCpu, SurfaceMaterial } from '@gf/render'
-import { attribute, mix, positionLocal, positionWorld, sin, smoothstep, vec3 } from '@gf/render/tsl'
+import { attribute, mix, type N, positionLocal, positionWorld, sin, smoothstep, vec3 } from '@gf/render/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
-import { color, land, meadow, pine, place, rock, stoneMaterial, traveler } from './lib/props.ts'
+import { color, land, meadow, moving, pine, place, rock, stoneMaterial, traveler } from './lib/props.ts'
 
 /** The ledge we stand on, in meters above the valley floor. */
 const LEDGE = 330
@@ -190,20 +190,22 @@ export default demo({
     // A signal cairn with a strip of cloth in the wind.
     const cloth = new SurfaceMaterial({ side: THREE.DoubleSide, roughness: 0.85, traits: { rim: 0.4, translucency: color('#e8b04a') } })
     cloth.colorNode = color('#e3a33c')
-    const t = render.environment.u.time
     const s = positionLocal.x
-    cloth.positionNode = positionLocal.add(
-      vec3(
-        0,
-        sin(s.mul(4.2).sub(t.mul(5)))
-          .mul(s)
-          .mul(0.055)
-          .sub(s.mul(s).mul(0.09)),
-        sin(s.mul(5.1).sub(t.mul(6.2)))
-          .mul(s)
-          .mul(0.12),
-      ),
-    )
+    const wave = (t: N) =>
+      positionLocal.add(
+        vec3(
+          0,
+          sin(s.mul(4.2).sub(t.mul(5)))
+            .mul(s)
+            .mul(0.055)
+            .sub(s.mul(s).mul(0.09)),
+          sin(s.mul(5.1).sub(t.mul(6.2)))
+            .mul(s)
+            .mul(0.12),
+        ),
+      )
+    const t = render.environment.u.time
+    cloth.positionNode = moving(wave(t), wave(t.sub(1 / 60)))
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.26, 40, 3).translate(0.675, 0, 0), cloth)
     flag.castShadow = true
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 3.1, 9), new SurfaceMaterial({ color: '#5a4632', roughness: 0.9 }))
