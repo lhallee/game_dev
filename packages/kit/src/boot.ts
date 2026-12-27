@@ -47,7 +47,7 @@ export function play(def: GameDef): Promise<Kit | null> {
       const kit = await Kit.create(def, { canvas, root, quality, instant: stepped }, { quality, forget: stepped })
       handle.kit = kit
       handle.game = kit.game
-      kit.game.attachInput(canvas)
+      kit.game.service('ui').pointer = kit.game.attachInput(canvas)
       if (!stepped) kit.game.start()
       if (query.has('play')) await kit.newGame()
       else await kit.toTitle()

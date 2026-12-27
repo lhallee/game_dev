@@ -2,35 +2,48 @@
  * Have bots play a game and report what broke.
  *
  *   pnpm playtest starter                    the standard checks plus the game's own scenarios
- *   pnpm playtest starter first-minutes      one scenario
+ *   pnpm playtest starter story              one scenario
  *   pnpm playtest starter --seed 7           different random choices
- *   pnpm playtest starter --no-pictures      faster: skips screenshots
+ *   pnpm playtest starter --browser          play in a real page: pictures, and errors in drawing and menus
  *
- * Scenarios live in games/<slug>/playtests/*.ts. Simulation runs as fast as the
- * machine allows, so two minutes of play usually takes a few seconds.
- * Reports and pictures go to .shots/playtest-<slug>/.
+ * Standard scenarios: story follows the campaign to its end, wander runs
+ * around, mash presses everything. A game's own live in
+ * games/<slug>/playtests/*.ts.
+ *
+ * Without --browser the whole game runs in Node, several scenarios at a time
+ * and much faster than real time. Reports and pictures go to
+ * .shots/playtest-<slug>/.
  */
+import { fork } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { cpus } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import type { PlaytestReport } from '@gf/kit/playtest'
+import type { PlaytestReport, Scenario } from '@gf/kit/playtest'
 import { launchBrowser, openPage } from './lib/browser.ts'
-import { main, pickGame, root } from './lib/games.ts'
+import { type GameInfo, main, pickGame, root } from './lib/games.ts'
 import { ensureServer } from './lib/server.ts'
 import { takeSlot } from './lib/slots.ts'
 
-const STANDARD = ['wander', 'mash']
+const STANDARD = ['story', 'wander', 'mash']
+
+type Result = PlaytestReport & { errors: string[]; pictures: string[]; took: number }
+
+const { values: o, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    seed: { type: 'string', default: '1' },
+    browser: { type: 'boolean' },
+    query: { type: 'string', multiple: true, default: [] },
+    timeout: { type: 'string', default: '600' },
+    /** Play one scenario in this process and send the report to the parent. */
+    child: { type: 'boolean' },
+  },
+})
 
 main(async () => {
-  const { values: o, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      seed: { type: 'string', default: '1' },
-      'no-pictures': { type: 'boolean' },
-      query: { type: 'string', multiple: true, default: [] },
-      timeout: { type: 'string', default: '300' },
-    },
-  })
   const game = pickGame(positionals[0])
   const dir = join(game.dir, 'playtests')
   const own = existsSync(dir)
@@ -38,14 +51,114 @@ main(async () => {
         .filter((f) => f.endsWith('.ts'))
         .map((f) => f.replace(/\.ts$/, ''))
     : []
+  if (o.child) {
+    const name = positionals[1]
+    process.send?.(await playHere(game, name, own.includes(name)))
+    process.exit(0)
+  }
   const names = positionals.slice(1).length ? positionals.slice(1) : [...STANDARD, ...own]
+  for (const n of names)
+    if (![...STANDARD, ...own].includes(n)) {
+      console.error(`No scenario named "${n}". There are: ${[...STANDARD, ...own].join(', ')}`)
+      return 1
+    }
   const out = join(root, '.shots', `playtest-${game.slug}`)
   mkdirSync(out, { recursive: true })
+  const reports = o.browser ? await playInBrowser(game, names, own, out) : await playInNode(names)
+  const path = join(out, 'report.json')
+  writeFileSync(path, `${JSON.stringify(reports, null, 2)}\n`)
+  const bad = reports.filter((r) => !r.passed).length
+  console.log(
+    `\n${bad ? `${bad} of ${reports.length} scenarios found problems.` : `All ${reports.length} scenarios passed.`} Full report: ${path}`,
+  )
+  return bad ? 1 : 0
+})
 
+// --- in Node ---
+
+/** Several processes, so one scenario that hangs or crashes can't take the others with it. */
+async function playInNode(names: string[]): Promise<Result[]> {
+  const waiting = names.map((name, i) => ({ name, i }))
+  const reports: Result[] = []
+  const worker = async () => {
+    for (let job = waiting.shift(); job; job = waiting.shift()) {
+      reports[job.i] = await playInChild(job.name)
+      print(reports[job.i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(names.length, cpus().length - 1)) }, worker))
+  return reports
+}
+
+function playInChild(name: string): Promise<Result> {
+  const t0 = Date.now()
+  return new Promise((done) => {
+    const child = fork(import.meta.filename, [positionals[0], name, '--child', '--seed', o.seed], {
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    })
+    let trouble = ''
+    let report: Result | null = null
+    child.stderr?.on('data', (d) => {
+      trouble += d
+    })
+    const limit = setTimeout(() => {
+      trouble = `It was still going after ${o.timeout} s, so it was stopped. Something may be looping forever.`
+      child.kill('SIGKILL')
+    }, Number(o.timeout) * 1000)
+    child.on('message', (r) => {
+      report = r as Result
+    })
+    child.on('exit', () => {
+      clearTimeout(limit)
+      done({ ...(report ?? failed(name, trouble.trim() || 'The process ended without a word')), took: (Date.now() - t0) / 1000 })
+    })
+  })
+}
+
+async function playHere(game: GameInfo, name: string, own: boolean): Promise<Omit<Result, 'took'>> {
+  const errors: string[] = []
+  for (const level of ['error', 'warn'] as const)
+    console[level] = (...a: unknown[]) => {
+      errors.push(`${level}: ${a.map((x) => (x instanceof Error ? (x.stack ?? x.message) : String(x))).join(' ')}`)
+    }
+  try {
+    const { default: def } = await import(pathToFileURL(join(game.dir, 'src/game.ts')).href)
+    // The game's own copy, whatever version that is.
+    const kit = await import(pathToFileURL(createRequire(join(game.dir, 'package.json')).resolve('@gf/kit')).href)
+    const scenario: Scenario | undefined = own
+      ? (await import(pathToFileURL(join(game.dir, 'playtests', `${name}.ts`)).href)).default
+      : kit.standardScenarios.find((s: Scenario) => s.name === name)
+    if (!scenario) throw new Error(`playtests/${name}.ts has no default export. End it with: export default defineScenario({ ... })`)
+    const running = await kit.headless(def, { play: !scenario.fromTitle })
+    if (scenario.fromTitle) await running.toTitle()
+    const report: PlaytestReport = await kit.playScenario(running.game, scenario, { seed: Number(o.seed) })
+    return { ...report, passed: report.passed && !errors.some((e) => e.startsWith('error')), errors, pictures: [] }
+  } catch (err) {
+    return { ...failed(name, (err as Error).stack ?? String(err)), errors }
+  }
+}
+
+function failed(name: string, what: string): Result {
+  return {
+    scenario: name,
+    passed: false,
+    seconds: 0,
+    findings: [{ severity: 'blocker', what, time: 0, at: null, count: 1 }],
+    log: [],
+    stats: {},
+    errors: [],
+    pictures: [],
+    took: 0,
+  }
+}
+
+// --- in a page ---
+
+async function playInBrowser(game: GameInfo, names: string[], own: string[], out: string): Promise<Result[]> {
   await takeSlot(root)
   const server = await ensureServer(game.dir)
   const browser = await launchBrowser()
-  const reports: (PlaytestReport & { errors: string[]; pictures: string[] })[] = []
+  const reports: Result[] = []
   try {
     for (const name of names) {
       const t0 = Date.now()
@@ -68,7 +181,7 @@ main(async () => {
       })
       try {
         const report = (await page.evaluate(
-          async ({ name, seed, own, pictures }) => {
+          async ({ name, seed, own }) => {
             const gf = (window as any).__gf
             await gf.ready
             const kit = await gf.playtest()
@@ -76,51 +189,33 @@ main(async () => {
               ? (await import(/* @vite-ignore */ `/playtests/${name}.ts`)).default
               : kit.standardScenarios.find((s: any) => s.name === name)
             if (!scenario) throw new Error(`No scenario named "${name}"`)
-            const onShot = pictures
-              ? async (label: string) => {
-                  gf.game.tick(1 / 60)
-                  gf.game.tick(1 / 60)
-                  const c = document.querySelector('canvas')
-                  if (c) await (window as any).__gfShot(label, c.toDataURL('image/png'))
-                }
-              : null
+            const onShot = async (label: string) => {
+              gf.game.tick(1 / 60)
+              gf.game.tick(1 / 60)
+              const c = document.querySelector('canvas')
+              if (c) await (window as any).__gfShot(label, c.toDataURL('image/png'))
+            }
             return kit.playScenario(gf.game, scenario, { seed, onShot })
           },
-          { name, seed: Number(o.seed), own: own.includes(name), pictures: !o['no-pictures'] },
+          { name, seed: Number(o.seed), own: own.includes(name) },
         )) as PlaytestReport
         if (errors.length) report.passed = false
-        reports.push({ ...report, errors, pictures })
+        reports.push({ ...report, errors, pictures, took: (Date.now() - t0) / 1000 })
       } catch (err) {
-        const what = String((err as Error).message).split('\n')[0]
-        reports.push({
-          scenario: name,
-          passed: false,
-          seconds: 0,
-          findings: [{ severity: 'blocker', what, time: 0, at: null, count: 1 }],
-          log: [],
-          stats: {},
-          errors,
-          pictures,
-        })
+        reports.push({ ...failed(name, String((err as Error).message).split('\n')[0]), errors, pictures, took: (Date.now() - t0) / 1000 })
       }
       await page.close()
-      print(reports.at(-1)!, (Date.now() - t0) / 1000)
+      print(reports.at(-1)!)
     }
   } finally {
     await browser.close()
     server.stop()
   }
-  const path = join(out, 'report.json')
-  writeFileSync(path, `${JSON.stringify(reports, null, 2)}\n`)
-  const bad = reports.filter((r) => !r.passed).length
-  console.log(
-    `\n${bad ? `${bad} of ${reports.length} scenarios found problems.` : `All ${reports.length} scenarios passed.`} Full report: ${path}`,
-  )
-  return bad ? 1 : 0
-})
+  return reports
+}
 
-function print(r: PlaytestReport & { errors: string[]; pictures: string[] }, took: number) {
-  console.log(`\n${r.passed ? 'pass' : 'FAIL'}  ${r.scenario}  (${r.seconds.toFixed(0)} s played in ${took.toFixed(0)} s)`)
+function print(r: Result) {
+  console.log(`\n${r.passed ? 'pass' : 'FAIL'}  ${r.scenario}  (${r.seconds.toFixed(0)} s played in ${r.took.toFixed(0)} s)`)
   for (const f of r.findings) {
     const where = f.at ? ` at (${f.at.map((v) => v.toFixed(0)).join(', ')})` : ''
     console.log(`  ${f.severity}: ${f.what}${where}, ${f.time.toFixed(1)} s in${f.count > 1 ? `, ${f.count} times` : ''}`)

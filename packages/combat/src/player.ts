@@ -1,5 +1,5 @@
 import { angleDelta, type Entity, Player, Transform, yawOf } from '@gf/core'
-import { Motor } from '@gf/movement'
+import { Motor, PlayerControl } from '@gf/movement'
 import type { Combat } from './combat.ts'
 import { Fighter, type FighterData } from './state.ts'
 import { assist, isTarget, pickLockOn } from './targeting.ts'
@@ -17,13 +17,23 @@ export function playerControl(combat: Combat) {
   const { input, world } = game
   let flick = 0
   let rest = 0
+  let driving = false
+  /** With `assist.toggleGuard`, whether the guard is meant to be up. */
+  let raised = false
 
+  const letGo = (e: Entity, f: FighterData) => {
+    f.holding.light = f.holding.heavy = raised = false
+    combat.guard(e, false)
+  }
   const drive = (e: Entity, f: FighterData, dt: number) => {
-    if (input.context !== 'gameplay') {
-      f.holding.light = f.holding.heavy = false
-      combat.guard(e, false)
+    if (world.get(e, PlayerControl)?.enabled === false) {
+      // Something else moves this body now, such as a scene. Let go once, and then stay out of its way.
+      if (driving) letGo(e, f)
+      driving = false
       return
     }
+    driving = true
+    if (input.context !== 'gameplay') return letGo(e, f)
     if (input.consume('attack', FRESH)) combat.press(e, 'light')
     if (input.consume('heavy', FRESH)) combat.press(e, 'heavy')
     f.holding.light = input.down('attack')
@@ -31,7 +41,8 @@ export function playerControl(combat: Combat) {
     // A new press may cancel a windup. A guard that was already up only comes back once the swing is done.
     const fresh = input.consume('guard', FRESH)
     const swinging = f.attack !== null && f.attack.phase !== 'recovery'
-    if (!input.down('guard')) combat.guard(e, false)
+    if (fresh) raised = !raised
+    if (!(assist.toggleGuard ? raised : input.down('guard'))) combat.guard(e, false)
     else if (fresh || !swinging) combat.guard(e, true)
     if (input.consume('swapWeapon', FRESH) && f.weapons.length > 1)
       combat.switchWeapon(e, ((f.switchTo ?? f.weapon) + 1) % f.weapons.length)

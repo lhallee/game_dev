@@ -1,3 +1,5 @@
+import { defineBoss } from '@gf/ai'
+import { theWarden } from '@gf/ai/bosses/samples/the-warden'
 import { defineEncounter } from '@gf/story'
 import { bellHill, oldRoad } from './places.ts'
 
@@ -13,11 +15,15 @@ export const roadWolves = defineEncounter({
   ],
 })
 
+/** A ready-made boss with a few things changed: a gentler one, for a first chapter. */
+export const bellWarden = defineBoss({ ...theWarden, id: 'bell-warden', name: 'The Warden', title: 'Keeper of the quiet', hp: 2300 })
+
 export const wardenFight = defineEncounter({
   id: 'warden-fight',
   name: 'The Warden of the bell',
   at: bellHill,
-  waves: [{ spawn: { 'the-warden': 1 } }],
+  level: 'player',
+  waves: [{ spawn: { [bellWarden.id]: 1 } }],
   arena: { radius: 26, lock: true },
   music: 'boss',
 })

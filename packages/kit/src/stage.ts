@@ -60,6 +60,8 @@ export class Stage {
   /** Alternates while one person keeps talking, so long speeches don't sit on one picture. */
   private takes = 0
   private readonly walking = new Map<Entity, { to: Vector3; from: Vector3; left: number; seconds: number }>()
+  /** Everyone a scene has called on. They wait for their cues until it's over. */
+  private readonly onSet = new Set<Entity>()
 
   constructor(game: Game, bodies: Bodies, sky: Sky | null = null) {
     this.game = game
@@ -71,9 +73,19 @@ export class Stage {
     events.on('story:line', ({ line, how }) => this.speak(line, how))
     events.on('story:cue', ({ cue }) => this.cue(cue))
     events.on('story:scene', ({ change }) => {
-      if (change === 'end' || change === 'skip') this.release()
+      if (change !== 'end' && change !== 'skip') return
+      this.release()
+      for (const e of this.onSet) this.bodies.release(e)
+      this.onSet.clear()
     })
     game.system('fixed', Order.fixed.intent + 50, 'kit:stage', (dt) => this.walk(dt))
+  }
+
+  /** Keep someone where the scene wants them, instead of wandering out of the picture. */
+  private hold(e: Entity | undefined) {
+    if (e === undefined || this.onSet.has(e) || !this.game.service('story').scenes.playing) return
+    this.onSet.add(e)
+    this.bodies.borrow(e)
   }
 
   /** The camera belongs to the story right now. */
@@ -136,6 +148,7 @@ export class Stage {
     if (line.who === 'narrator') return
     const e = entityOf(this.game, line.who)
     if (e === undefined) return
+    if (how === 'scene') this.hold(e)
     this.bodies.say(e, line.text, line.mood, line.seconds)
     if (line.gesture) this.bodies.play(e, line.gesture)
     if (line.look) {
@@ -173,6 +186,7 @@ export class Stage {
     switch (c.type) {
       case 'shot': {
         const who = c.look?.who ? entityOf(game, c.look.who) : undefined
+        this.hold(who)
         const at = c.look
           ? this.pointOf(c.look)
           : (game.world.get(game.world.first(Player) ?? -1, Transform)?.position.clone() ?? new Vector3())
@@ -193,6 +207,7 @@ export class Stage {
       }
       case 'move': {
         const e = entityOf(game, c.who)
+        this.hold(e)
         if (e === undefined) break
         const to = this.pointOf(c.to)
         if (c.seconds <= 0) {
@@ -206,6 +221,7 @@ export class Stage {
       }
       case 'face': {
         const e = entityOf(game, c.who)
+        this.hold(e)
         if (e === undefined) break
         const to = this.pointOf(c.toward)
         const p = game.world.need(e, Transform).position
@@ -214,6 +230,7 @@ export class Stage {
       }
       case 'play': {
         const e = entityOf(game, c.who)
+        this.hold(e)
         if (e !== undefined) bodies.play(e, c.clip)
         break
       }

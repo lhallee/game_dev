@@ -1,3 +1,4 @@
+import { assist } from '@gf/combat'
 import type { Game } from '@gf/core'
 import { comfort } from '@gf/movement'
 import { type Quality, type QualityName, qualityPresets } from '@gf/render'
@@ -71,6 +72,11 @@ export function bindSettings(game: Game, o: { quality?: QualityName } = {}): () 
   watch('camera.follow', () => void (comfort.follow = settings.num('camera.follow')))
   watch('camera.shoulder', () => void (comfort.shoulder = settings.text('camera.shoulder')))
   watch('accessibility.reduceMotion', () => void (comfort.motion = settings.on('accessibility.reduceMotion') ? 0 : 1))
+
+  watch('gameplay.aimAssist', () => void (assist.strength = settings.num('gameplay.aimAssist') * 2))
+  watch('gameplay.autoLockOn', () => void (assist.autoLock = settings.on('gameplay.autoLockOn')))
+  watch('accessibility.toggleGuard', () => void (assist.toggleGuard = settings.text('accessibility.toggleGuard') === 'toggle'))
+  if (render) watch('accessibility.reduceFlashes', () => void (render.fx.flashes = !settings.on('accessibility.reduceFlashes')))
 
   const rpg = game.maybe('rpg')
   if (rpg) {

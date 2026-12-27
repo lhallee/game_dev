@@ -1,4 +1,4 @@
-import { requestMove } from '@gf/movement'
+import { PlayerControl, requestMove } from '@gf/movement'
 import { Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { assist, hitSpec, longsword, rules } from '../src/index.ts'
@@ -52,6 +52,30 @@ describe('player control', () => {
     expect(a.combat.movesOf(hero).id).toBe('spear')
   })
 
+  it('can keep the guard up without holding the button', () => {
+    const { input } = a.game
+    assist.toggleGuard = true
+    const hero = a.spawn({ player: true })
+    a.settle()
+    const tap = () => {
+      input.press('guard')
+      a.step(3)
+      input.release('guard')
+      a.step(10)
+    }
+    tap()
+    expect(a.c(hero).guarding).toBe(true)
+    tap()
+    expect(a.c(hero).guarding).toBe(false)
+    // A menu lowers it for good.
+    tap()
+    const close = input.pushContext('ui')
+    a.step(2)
+    close()
+    a.step(5)
+    expect(a.c(hero).guarding).toBe(false)
+  })
+
   it('does nothing while a menu has the input', () => {
     const { input } = a.game
     const hero = a.spawn({ player: true })
@@ -65,6 +89,35 @@ describe('player control', () => {
     a.step(3)
     expect(a.f(hero).attack).toBeNull()
     close()
+  })
+
+  it('stays out of the way while something else moves the body', () => {
+    const { input, world } = a.game
+    const hero = a.spawn({ player: true })
+    const control = world.add(hero, PlayerControl())
+    a.settle()
+    input.press('guard')
+    a.step(3)
+    expect(a.c(hero).guarding).toBe(true)
+
+    // A scene takes over: the player's own guard drops, and one raised by the scene stays up.
+    control.enabled = false
+    a.step(1)
+    expect(a.c(hero).guarding).toBe(false)
+    a.combat.guard(hero, true)
+    input.press('attack')
+    a.step(5)
+    expect(a.c(hero).guarding).toBe(true)
+    expect(a.f(hero).attack).toBeNull()
+
+    control.enabled = true
+    a.combat.guard(hero, false)
+    input.release('guard')
+    input.release('attack')
+    a.step(2)
+    input.press('attack')
+    a.step(2)
+    expect(a.f(hero).attack).not.toBeNull()
   })
 
   it('locks on, faces the target, changes target with a flick, and lets go', () => {

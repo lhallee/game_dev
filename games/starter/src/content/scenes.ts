@@ -12,7 +12,7 @@ export const arrival = defineScene({
     { shot: 'wide', look: bellHill, from: [-34, 16, 26], to: [-24, 12, 20], seconds: 7 },
     { wait: 2 },
     { title: 'Hollowmere', subtitle: 'The ninety-first quiet morning', seconds: 3.5 },
-    { wait: 2 },
+    { wait: 4 },
     { shot: 'close', look: 'edda', seconds: 5 },
     ['edda', 'Any moment now.', { mood: 'tired' }],
     { wait: 1.2 },

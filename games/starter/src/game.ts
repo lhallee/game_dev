@@ -40,6 +40,7 @@ export default defineGame({
     weapons: ['longsword'],
     spells: ['storm-needle', 'briar-snare', 'still-mirror'],
     ultimate: 'candle-to-sun',
+    refill: { 'seed-bread': 3 },
   },
 
   content,

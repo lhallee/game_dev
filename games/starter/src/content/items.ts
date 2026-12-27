@@ -12,7 +12,7 @@ export const bread = defineItem({
   kind: 'consumable',
   value: 3,
   stack: 10,
-  use: heal(35),
+  use: heal(45),
 })
 export const pelt = defineItem({ id: 'ridge-pelt', name: 'Ridge wolf pelt', kind: 'material', value: 9, stack: 20 })
 

@@ -19,6 +19,12 @@ export interface HeroDef {
   spells?: string[]
   /** The spell on its own button. */
   ultimate?: string
+  /**
+   * Things the player always has at least this many of after a rest or a
+   * defeat, by item id: `{ tonic: 3 }`. A hard fight can then be tried again
+   * without shopping first.
+   */
+  refill?: Readonly<Record<string, number>>
   hp?: number
   mana?: number
   height?: number
@@ -112,6 +118,19 @@ export function bindHero(game: Game, hero: HeroDef, bodies: Bodies): void {
     events.on('rpg:equip', rearm)
     events.on('player:spawn', rearm)
     events.on('game:load', rearm)
+  }
+
+  // --- supplies ---
+
+  if (rpg && hero.refill) {
+    const refill = () => {
+      for (const [id, n] of Object.entries(hero.refill ?? {})) {
+        const missing = n - rpg.hero.inventory.count(id)
+        if (missing > 0) rpg.hero.inventory.add(id, missing)
+      }
+    }
+    events.on('story:rest', refill)
+    events.on('story:respawn', refill)
   }
 
   // --- spells ---

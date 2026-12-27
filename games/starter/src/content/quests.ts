@@ -5,7 +5,7 @@ import { edda } from './people.ts'
 import { bellHill, oldRoad } from './places.ts'
 
 /** What the story remembers. Each fact starts at the value here, and `oneOf` at its first. */
-export const facts = defineFacts({ 'met-edda': false, bell: oneOf(['silent', 'rung', 'kept']) })
+export const facts = defineFacts({ bell: oneOf(['silent', 'rung', 'kept']) })
 
 export const quietBell = defineQuest({
   id: 'quiet-bell',
@@ -13,8 +13,13 @@ export const quietBell = defineQuest({
   kind: 'main',
   giver: edda,
   summary: 'The bell above the valley has stopped, and nobody who went to look has said why.',
-  start: 'climb',
+  start: 'ask',
   stages: {
+    ask: {
+      journal: 'Edda stands outside every morning at the same hour, looking up at the hill.',
+      objectives: { edda: talk(edda, 'See what Edda is waiting for') },
+      next: 'climb',
+    },
     climb: {
       journal: 'Edda has kept the bell for thirty years. It stopped in autumn. She’d go herself, but her knees have opinions.',
       objectives: {
@@ -26,7 +31,7 @@ export const quietBell = defineQuest({
     },
     warden: {
       journal: 'Something is standing where the bell should be.',
-      objectives: { warden: defeat('the-warden', 1, 'Defeat the Warden') },
+      objectives: { warden: defeat('bell-warden', 1, 'Defeat the Warden') },
       next: 'return',
     },
     return: {

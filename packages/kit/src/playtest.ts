@@ -1,7 +1,13 @@
+import { Bot as Fencer, skills } from '@gf/ai/lab/bot'
 import { Combatant } from '@gf/combat'
-import { angleDelta, type Entity, type Game, hashString, Name, Player, Rng, Transform, yawOf } from '@gf/core'
-import { Motor } from '@gf/movement'
+import { angleDelta, type Entity, type Game, hashString, Name, Order, Player, Rng, Transform, yawOf } from '@gf/core'
+import { Caster } from '@gf/magic'
+import { Motor, PlayerControl } from '@gf/movement'
 import { Vector3 } from 'three'
+import { followStory } from './story-bot.ts'
+
+/** How well the bot fights. See `skills` in @gf/ai/lab/bot. */
+export type Skill = keyof typeof skills
 
 /** Something a playtest found. */
 export interface Finding {
@@ -146,8 +152,11 @@ export class Bot {
   }
 
   /** Walk or run to a place, jumping and dodging around when stuck. Returns whether it got there. */
-  async goTo(to: { x: number; z: number; y?: number }, o: { within?: number; timeout?: number; sprint?: boolean } = {}): Promise<boolean> {
-    const { within = 2, timeout = 90, sprint = true } = o
+  async goTo(
+    to: { x: number; z: number; y?: number },
+    o: { within?: number; timeout?: number; sprint?: boolean /** Don't report it if the bot doesn't get there. */; quiet?: boolean } = {},
+  ): Promise<boolean> {
+    const { within = 2, timeout = 90, sprint = true, quiet = false } = o
     const goal = new Vector3(to.x, to.y ?? 0, to.z)
     const flat = () => Math.hypot(goal.x - this.position.x, goal.z - this.position.z)
     if (sprint) this.hold('sprint')
@@ -180,56 +189,89 @@ export class Bot {
     this.stop()
     this.release('sprint')
     const ok = flat() <= within
-    if (!ok)
+    if (!ok && !quiet)
       this.problem(`Couldn't reach (${to.x.toFixed(0)}, ${to.z.toFixed(0)}); stopped ${flat().toFixed(1)} m short after ${t.toFixed(0)} s`)
     return ok
   }
 
   /**
-   * Fight whatever is near until it's over. `skill` 0 only attacks, 1 answers
-   * almost every telegraph. Returns true if the bot won.
+   * Fight whatever is near until it's over, as well as a person of this skill
+   * would: 'reckless' never defends, 'average' is on their first tries, and
+   * 'expert' has done it a hundred times. When there's room it casts what the
+   * player knows, unless `spells` is false, and when hurt it eats and drinks
+   * what heals from the bag. Returns true if the bot won.
    */
-  async fight(o: { seconds?: number; skill?: number; radius?: number; spells?: string[] } = {}): Promise<boolean> {
-    const { seconds = 120, skill = 0.6, radius = 40, spells = [] } = o
+  async fight(o: { seconds?: number; skill?: Skill; radius?: number; spells?: boolean } = {}): Promise<boolean> {
+    const { seconds = 120, skill = 'average', radius = 40, spells = true } = o
     const { world } = this.game
-    let threat = 0
-    const off = this.game.events.on('combat:attack', (a) => {
-      // React to an attack aimed at us after a human delay, if we notice it at all.
-      if (a.entity !== this.player && this.rng.chance(skill)) threat = Math.max(0.12, a.timing.windup - 0.1)
-    })
-    let won = false
-    for (let t = 0; t < seconds; t += 0.05) {
-      const me = this.player
-      const foes = this.enemies(radius)
-      if (me === undefined || world.get(me, Combatant)?.dead) break
-      if (!foes.length) {
-        won = true
-        break
-      }
-      const foe = world.need(foes[0], Transform).position
-      const dist = foe.distanceTo(this.position)
-      this.aim(foe.clone().setY(foe.y + 1), 0.25)
-      if (threat > 0) {
-        threat -= 0.05
-        if (threat <= 0) {
-          this.game.input.setMove(this.rng.sign(), 0.2)
-          await this.press('dodge', 0.05)
-        }
-      } else if (dist > 2.6) {
-        this.steer(foe)
-        if (dist > 9 && spells.length && this.rng.chance(0.04)) await this.press(this.rng.pick(spells), 0.4)
-        else if (dist > 9) this.hold('sprint')
-        else this.release('sprint')
-      } else {
-        this.steer(foe, 0.3)
-        await this.press(this.rng.chance(0.25) ? 'heavy' : 'attack', 0.05)
-      }
-      await this.wait(0.05)
-    }
-    off()
+    const me = this.player
+    const control = me === undefined ? undefined : world.get(me, PlayerControl)
+    if (me === undefined || !control) return false
     this.stop()
     this.release('sprint')
+    const fencer = this.fencerFor(me, skill)
+    // The fencer moves the body itself, so the buttons have to let go of it.
+    control.enabled = false
+    this.fighting = fencer
+    let won = false
+    try {
+      for (let t = 0; t < seconds; t += 0.1) {
+        const body = world.get(me, Combatant)
+        if (!body || body.dead || !control || this.game.time.paused) break
+        const foes = this.enemies(radius)
+        if (!foes.length) {
+          // A boss between two phases can't be touched, but the fight isn't over.
+          won = !this.game.maybe('ai')?.fights.some((f) => f.state === 'intro' || f.state === 'fighting' || f.state === 'ending')
+          if (won) break
+          await this.wait(0.1)
+          continue
+        }
+        if (body.hp < body.maxHp * 0.45) this.heal()
+        if (spells && this.rng.chance(0.06)) this.conjure(me, foes[0])
+        await this.wait(0.1)
+      }
+    } finally {
+      this.fighting = null
+      control.enabled = true
+    }
     return won
+  }
+  private fighting: Fencer | null = null
+  private readonly fencers = new Map<string, Fencer>()
+  private fencerFor(me: Entity, skill: Skill) {
+    const key = `${me}:${skill}`
+    let f = this.fencers.get(key)
+    if (!f) {
+      if (!this.fencers.size) this.game.system('fixed', Order.fixed.intent + 20, 'playtest:fight', (dt) => this.fighting?.step(dt))
+      f = new Fencer(this.game, me, skills[skill], { seed: hashString(`${this.report.scenario}:${key}`) })
+      this.fencers.set(key, f)
+    }
+    return f
+  }
+  /** Cast a spell that suits the distance, and let go of it after as long as it wants to be held. */
+  private conjure(me: Entity, foe: Entity) {
+    const { game } = this
+    const magic = game.maybe('magic')
+    if (!magic) return
+    const far = game.world.need(me, Transform).position.distanceTo(game.world.need(foe, Transform).position)
+    const fits = (game.world.get(me, Caster)?.spells ?? []).filter((id) => {
+      const { hints } = magic.spell(id)
+      if (!hints || !['attack', 'area', 'control'].includes(hints.use)) return false
+      return far >= hints.range[0] && far <= hints.range[1] && magic.canCast(me, id)
+    })
+    if (!fits.length) return
+    const id = this.rng.pick(fits)
+    if (magic.cast(me, id, { target: foe })) game.timeline.after(magic.spell(id).hints?.hold ?? 0.4, () => magic.release(me))
+  }
+  /** Use the first thing in the bag that heals. */
+  private heal() {
+    const hero = this.game.maybe('rpg')?.hero
+    for (const s of hero?.inventory.ofKind('consumable') ?? []) if (hero?.use(s.uid)) return
+  }
+
+  /** Play the story by following its markers, until it ends or time runs out. Returns whether it ended. */
+  story(o: Parameters<typeof followStory>[1] = {}): Promise<boolean> {
+    return followStory(this, o)
   }
 
   /** Mash everything at random. Good at finding states nobody thought of. */
@@ -384,6 +426,17 @@ export async function playScenario(game: Game, s: Scenario, o: { seed?: number; 
 
 /** Checks worth running on any game, whatever it's about. */
 export const standardScenarios: Scenario[] = [
+  {
+    name: 'story',
+    about: 'Follows the story from the start, for up to half an hour of play.',
+    async run(bot) {
+      const story = bot.game.maybe('story')
+      if (!story?.content.all('campaign').length) return bot.note('This game has no campaign to follow')
+      await bot.shot('begin')
+      const ended = await bot.story({ minutes: 30 })
+      await bot.shot(ended ? 'ending' : 'where it stopped')
+    },
+  },
   {
     name: 'wander',
     about: 'Runs around, jumps, and slides for two minutes, turning often.',

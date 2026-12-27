@@ -1,6 +1,6 @@
 import { Combatant, combatModule, Fighter } from '@gf/combat'
 import { at, Game, MemoryStorage, Player } from '@gf/core'
-import { Motor, movementModule } from '@gf/movement'
+import { Motor, movementModule, PlayerControl } from '@gf/movement'
 import { destructionModule, Layer, physicsModule } from '@gf/physics'
 import { Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -62,6 +62,20 @@ describe('player controls', () => {
     g.world.need(hero, Caster).spells.push('mendsong')
     g.advance(0.05)
     expect(hand.slots).toEqual([...BAR, 'mendsong'])
+  })
+
+  it('casts nothing while something else moves the body', async () => {
+    const { tap, cast, g, hero } = await play()
+    const control = g.world.add(hero, PlayerControl({ enabled: false }))
+    g.advance(0.05)
+    tap('spell1')
+    g.advance(1)
+    expect(cast).toEqual([])
+    control.enabled = true
+    g.advance(0.5)
+    tap('spell1')
+    g.advance(1)
+    expect(cast).toEqual(['storm-needle'])
   })
 
   it('casts with number keys, the cast button, and the ultimate button', async () => {

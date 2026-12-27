@@ -23,6 +23,8 @@ export const assist = tune('combat.assist', {
   snap: 1900,
   /** Lock on to someone nearby automatically when a fight starts. */
   autoLock: false,
+  /** Press once to raise the guard and again to lower it, instead of holding the button. */
+  toggleGuard: false,
   lockRange: 24,
   /** Farther than this, lock-on lets go. */
   lockBreak: 32,

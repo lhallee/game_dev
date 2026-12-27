@@ -1,5 +1,5 @@
 import { openShop } from '@gf/rpg'
-import { defineBarks, defineDialogue, questIs, startQuest } from '@gf/story'
+import { defineBarks, defineDialogue, questIs } from '@gf/story'
 import { bram, edda } from './people.ts'
 import { facts, quietBell } from './quests.ts'
 
@@ -11,8 +11,7 @@ export const eddaTalk = defineDialogue({
   cast: { edda },
   // The conversation opens at the first entry that fits.
   start: [
-    { if: facts.not('met-edda'), go: 'welcome' },
-    { if: questIs(quietBell, 'available'), go: 'offer' },
+    { if: questIs(quietBell, 'ask'), go: 'welcome' },
     { if: questIs(quietBell, 'return'), go: 'clapper' },
     { if: questIs(quietBell, 'choose'), go: 'choice' },
     { if: questIs(quietBell, 'rung'), go: 'rung' },
@@ -22,25 +21,24 @@ export const eddaTalk = defineDialogue({
   nodes: {
     welcome: [
       ['edda', 'You’re up early. Or late. Hard to say, since autumn.', { mood: 'tired', camera: 'close' }],
-      { do: facts.set('met-edda') },
-      { go: 'offer' },
-    ],
-    offer: [
       ['edda', 'There’s a bell on that hill. Thirty years I rang it, and one morning it wouldn’t ring.'],
       {
         choose: [
-          {
-            say: 'I’ll go up and look.',
-            do: startQuest(quietBell),
-            then: [['edda', 'Take the old road. Mind the wolves. They were never brave until it went quiet.', { mood: 'worried' }]],
-          },
+          { say: 'I’ll go up and look.' },
           {
             say: 'What does it matter? It’s a bell.',
-            then: [['edda', 'That’s what I said, the first week.', { mood: 'wry' }], { go: 'offer' }],
+            then: [
+              [
+                'edda',
+                'That’s what I said, the first week. By the third I was putting my boots on before dawn, to stand here.',
+                { mood: 'wry' },
+              ],
+            ],
           },
-          { say: 'Another time.', then: [['edda', 'It’ll still be there. That’s rather the trouble.']] },
+          { say: 'Why did nobody go up?', then: [['edda', 'Two did. They came back very polite, and wouldn’t say.', { mood: 'worried' }]] },
         ],
       },
+      ['edda', 'Take the old road. Mind the wolves. They were never brave until it went quiet.', { mood: 'worried' }],
     ],
     waiting: [['edda', ['East, along the old road, and then up. Always up.', 'If you see it, don’t shout. It doesn’t like shouting.']]],
     clapper: [

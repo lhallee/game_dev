@@ -34,12 +34,13 @@ describe('The Quiet Bell', () => {
     expect(kit.cast.entity('edda')).toBeDefined()
   })
 
-  it('gives the quest when Edda is asked', async () => {
+  it('sends the player to Edda, and Edda sends them up the hill', async () => {
+    expect(story().quests.markers()[0]?.objective).toBe('edda')
     story().dialogue.talkTo('edda')
     for (let i = 0; i < 20 && !story().dialogue.view?.choices.length; i++) story().dialogue.next()
     story().dialogue.choose(0)
     for (let i = 0; i < 20 && story().dialogue.view; i++) story().dialogue.next()
-    expect(story().quests.view('quiet-bell')?.state).toBe('active')
+    expect(story().quests.view('quiet-bell')?.stage).toBe('climb')
   })
 
   it('meets wolves on the road and the Warden on the hill', async () => {

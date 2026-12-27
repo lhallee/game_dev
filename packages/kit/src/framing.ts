@@ -8,6 +8,8 @@ export interface Sitting {
   /** The one it's about: whoever is speaking, or what a scene looks at. */
   subject: Vector3
   height: number
+  /** Which way they face. The camera goes to that side when they're alone, or it would film the back of their head. */
+  facing: Vector3
   /** Whoever they're facing, if anyone. */
   other: Vector3 | null
   otherHeight: number
@@ -28,7 +30,7 @@ const up = (p: Vector3, y: number) => new Vector3(p.x, p.y + y, p.z)
 
 /** Unit vectors along the line from the subject to whoever they face, and across it. */
 function axes(s: Sitting) {
-  const along = s.other ? new Vector3(s.other.x - s.subject.x, 0, s.other.z - s.subject.z) : new Vector3(0, 0, -1)
+  const along = s.other ? new Vector3(s.other.x - s.subject.x, 0, s.other.z - s.subject.z) : s.facing.clone().setY(0)
   if (along.lengthSq() < 0.01) along.set(0, 0, -1)
   along.normalize()
   return { along, across: new Vector3(-along.z * s.side, 0, along.x * s.side) }
@@ -122,9 +124,12 @@ export function clearView(game: Game, from: Vector3, look: Vector3): Vector3 {
 export function sittingFor(game: Game, subject: Entity | Vector3, other: Entity | null, seed: string): Sitting {
   const a = subject instanceof Vector3 ? { at: subject, height: 1.75 } : standing(game, subject)
   const b = other === null ? null : standing(game, other)
+  const facing = new Vector3(0, 0, -1)
+  if (a && 'turn' in a) facing.applyQuaternion(a.turn)
   return {
     subject: (a?.at ?? new Vector3()).clone(),
     height: a?.height ?? 1.75,
+    facing,
     other: b?.at.clone() ?? null,
     otherHeight: b?.height ?? 1.75,
     side: hashString(seed) % 2 ? 1 : -1,

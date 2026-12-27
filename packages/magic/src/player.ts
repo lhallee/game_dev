@@ -1,6 +1,6 @@
 import { Fighter } from '@gf/combat'
 import { defineComponent, type Entity, Player, tune, yawOf } from '@gf/core'
-import { Motor } from '@gf/movement'
+import { Motor, PlayerControl } from '@gf/movement'
 import { Vector3 } from 'three'
 import type { Magic } from './cast/service.ts'
 import { castTime, type SpellDef } from './cast/spell.ts'
@@ -91,7 +91,8 @@ export class PlayerSpells {
 
     const now = magic.casts.get(e)
     if (!now && !hand.aiming) this.button = null
-    if (input.context !== 'gameplay') {
+    // While a scene or a bot drives this body, its buttons do nothing.
+    if (input.context !== 'gameplay' || world.get(e, PlayerControl)?.enabled === false) {
       this.want = hand.aiming = null
       if (this.button) magic.release(e)
       return

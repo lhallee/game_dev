@@ -37,7 +37,7 @@ export const wayfarer = defineSkillTree({
 // Experience and loot. How these two fight is in @gf/ai.
 export const wolf = defineFoe({ id: 'ridge-wolf', name: 'Ridge wolf', level: 1, hp: 60, damage: 9, every: 2, xp: 24, loot: wolfLoot })
 export const warden = defineFoe({
-  id: 'the-warden',
+  id: 'bell-warden',
   name: 'The Warden',
   level: 3,
   hp: 420,
