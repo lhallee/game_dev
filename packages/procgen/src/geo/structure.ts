@@ -89,7 +89,7 @@ export function planStructure(b: Builder, pos: Float32Array, index: ArrayLike<nu
   tieLoose(fits, pieces, bonds)
 
   // Vertices built outside any piece go to the nearest one.
-  const owners = new Uint32Array(b.owners.length)
+  const owners = new Uint32Array(b.count)
   const p = new Vector3()
   for (let i = 0; i < owners.length; i++) {
     let o = b.owners[i]
@@ -137,7 +137,9 @@ function pieceVolumes(b: Builder, pos: Float32Array, index: ArrayLike<number>): 
     const o = b.owners[index[t]]
     if (o < 0 || index[t] < b.pieces[o].from || index[t] >= b.pieces[o].to) continue
     const k = b.pieces[o].from * 3
-    const [i, j, l] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3]
+    const i = index[t] * 3
+    const j = index[t + 1] * 3
+    const l = index[t + 2] * 3
     const ax = pos[i] - pos[k]
     const ay = pos[i + 1] - pos[k + 1]
     const az = pos[i + 2] - pos[k + 2]
@@ -162,6 +164,7 @@ function contact(a: Fit, b: Fit): number {
     const v = (axis + 2) % 3
     const [n, s, t] = [a.axes[axis], a.axes[u], a.axes[v]]
     const [hn, hu, hv] = [a.half[axis], a.half[u], a.half[v]]
+    if (hu * hv * 4 <= best) continue
     for (const sign of [-1, 1]) {
       let hits = 0
       for (let i = 0; i < N; i++)

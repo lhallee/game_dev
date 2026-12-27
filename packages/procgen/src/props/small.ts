@@ -1,5 +1,6 @@
+import { smoothstep } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
-import { mix3, ngon, rect, spline, spline2, type V2, type V3 } from '../geo/shapes.ts'
+import { mix3, ngon, rect, roundRect, spline, spline2, type V2, type V3 } from '../geo/shapes.ts'
 import { fish } from './camp.ts'
 import { apple, coins } from './containers.ts'
 import { defineProp } from './define.ts'
@@ -857,96 +858,95 @@ defineProp({
   collide: 'box',
   build(b) {
     b.use({ surface: 'bone', bevel: 0.002 })
-    const n = b.level === 0 ? 18 : 8
-    const m = b.level === 0 ? 22 : 10
-    // Braincase: rings from the back of the head to the brow.
-    const rows = Array.from({ length: n + 1 }, (_, i) => {
-      const t = i / n
-      const a = t * Math.PI
-      const r = Math.sin(a) ** 0.82
-      const wide = 0.071 * (1 - 0.13 * t)
-      return Array.from({ length: m }, (_, j): V3 => {
-        const q = (j / m) * Math.PI * 2
-        const low = Math.sin(q) < 0 ? 0.72 : 1
-        return [Math.cos(q) * r * wide, 0.118 + Math.sin(q) * r * 0.067 * low, -Math.cos(a) * 0.092 - 0.014]
-      })
-    })
-    b.loft(rows, { crease: 180, caps: false })
-    // Upper face.
-    const face: V2[] = [
-      [-0.026, 0.04],
-      [0.026, 0.04],
-      [0.036, 0.062],
-      [0.055, 0.085],
-      [0.056, 0.118],
-      [0.04, 0.132],
-      [-0.04, 0.132],
-      [-0.056, 0.118],
-      [-0.055, 0.085],
-      [-0.036, 0.062],
-    ]
-    b.extrude(face, 0.05, { at: [0, 0, 0.048], bevel: 0.012 })
-    for (const s of [-1, 1]) {
-      // Brow, cheekbone, and socket.
-      b.tube(
-        spline(
-          [
-            [s * 0.008, 0.112, 0.077],
-            [s * 0.032, 0.122, 0.078],
-            [s * 0.056, 0.11, 0.058],
-          ],
-          7,
-        ),
-        0.0078,
-        { sides: 7 },
-      )
-      b.tube(
-        spline(
-          [
-            [s * 0.022, 0.075, 0.074],
-            [s * 0.046, 0.079, 0.064],
-            [s * 0.064, 0.085, 0.028],
-            [s * 0.066, 0.094, -0.01],
-          ],
-          9,
-        ),
-        (t) => 0.0085 - t * 0.0035,
-        { sides: 7 },
-      )
-      b.extrude(
-        ngon(1, 14).map(([x, y]): V2 => [x * 0.0165, y * 0.0145]),
-        0.004,
-        { at: [s * 0.0262, 0.0965, 0.0725], turn: [0.12, s * 0.22, -s * 0.2], surface: 'ash', tint: '#15100c', bevel: 0, wear: 0 },
-      )
+    const fine = b.level === 0
+    const [rings, columns] = fine ? [40, 60] : b.level === 1 ? [16, 22] : [9, 12]
+    const bump = (d: number) => Math.exp(-d * d)
+    /** Bone from the crown (t = 0) to the upper teeth (t = 1). The angle runs around the head from the middle of the face. */
+    const skin = (t: number, angle: number): V3 => {
+      const front = (1 + Math.cos(angle)) / 2
+      const crown = Math.sqrt(1 - Math.abs(1 - Math.min(1, t / 0.46)) ** 2.3)
+      const jawward = smoothstep(0.5, 1, t)
+      const wide = 0.07 * crown * (1 - 0.56 * jawward ** 1.3)
+      const ahead = 0.082 * crown * (1 - 0.14 * jawward)
+      const behind = 0.098 * crown * (1 - 0.62 * jawward ** 1.6)
+      const [c, s] = [Math.cos(angle), Math.sin(angle)]
+      // The face ends lower than the back of the head.
+      let y = 0.186 - (0.186 - 0.079) * t * (1 - front) - (0.186 - 0.036) * t * front
+      let x = Math.sign(s) * Math.abs(s) ** 0.92 * wide
+      let z = c > 0 ? c ** 0.86 * ahead : -(Math.abs(c) ** 0.92) * behind
+      if (z > -0.02) {
+        const side = Math.abs(x)
+        const face = smoothstep(-0.01, 0.03, z)
+        // Temples pinch in, cheekbones flare out, and the cheek is hollow under them.
+        x *= 1 - 0.12 * bump((y - 0.118) / 0.017) * bump((z - 0.03) / 0.03)
+        x *= 1 + 0.34 * bump((y - 0.082) / 0.012) * bump((z - 0.036) / 0.034)
+        x *= 1 - 0.2 * bump((y - 0.056) / 0.013) * bump((z - 0.03) / 0.03)
+        // Brow and the bridge of the nose.
+        z += face * 0.0055 * bump((y - 0.124) / 0.008) * smoothstep(0.062, 0.03, side)
+        z += face * 0.007 * bump((y - 0.101) / 0.016) * bump(side / 0.008)
+        // Sockets, tilted down toward the outside, and the opening of the nose.
+        const socket = Math.hypot((side - 0.0305) / 0.0185, (y - 0.1035 + (side - 0.03) * 0.22) / 0.0155)
+        z -= face * 0.036 * smoothstep(1.12, 0.62, socket)
+        const nose = Math.hypot(side / (0.0065 + 0.007 * smoothstep(0.09, 0.07, y)), (y - 0.0775) / 0.0135)
+        z -= face * 0.024 * smoothstep(1.15, 0.7, nose)
+        // The bone over the teeth stands out a little.
+        z += face * 0.004 * bump((y - 0.047) / 0.01) * bump(side / 0.03)
+      }
+      y += 0.003 * bump((t - 0.2) / 0.2) * front
+      return [x, y, z]
     }
-    b.extrude(
-      [
-        [0, 0.014],
-        [-0.0085, -0.01],
-        [0, -0.006],
-        [0.0085, -0.01],
-      ].reverse() as [number, number][],
-      0.012,
-      { at: [0, 0.077, 0.07], surface: 'leather', tint: '#1c1713', bevel: 0, wear: 0 },
+    const rows = Array.from({ length: rings + 1 }, (_, i) =>
+      Array.from({ length: columns }, (_, j) => {
+        // Columns crowd toward the face, where the detail is.
+        const u = (j / columns) * 2 - 1
+        return skin(Math.max(0.004, i / rings), Math.sign(u) * Math.abs(u) ** 1.45 * Math.PI)
+      }),
     )
-    for (let i = 0; i < 8; i++) {
-      const a = (i - 3.5) * 0.24
-      b.box([0.0066, 0.012, 0.005], { at: [Math.sin(a) * 0.029, 0.037, 0.045 + Math.cos(a) * 0.029], turn: a, bevel: 0.0018 })
-      b.box([0.006, 0.01, 0.0045], { at: [Math.sin(a) * 0.027, 0.0245, 0.043 + Math.cos(a) * 0.028], turn: a, bevel: 0.0016 })
+    // Upside down, so that columns x rows point outward.
+    b.grid([...rows].reverse(), { closed: true, crease: 180 })
+    // The underside.
+    const rim = rows[rings]
+    b.grid([rim.map((): V3 => [0, 0.066, 0.004]), rim], { closed: true, crease: 40 })
+    // Shadow fills the holes.
+    b.use({ surface: 'ash', tint: '#15100c', bevel: 0, wear: 0 }, () => {
+      for (const s of [-1, 1]) b.ball(0.0165, { at: [s * 0.0285, 0.102, 0.0255], segments: 14, squash: 0.85 })
+      b.ball(0.0105, { at: [0, 0.075, 0.0395], segments: 10, squash: 1.2 })
+    })
+    for (let i = 0; i < 10; i++) {
+      const a = (i - 4.5) * 0.235
+      const [x, z] = [Math.sin(a) * 0.0285, 0.0425 + Math.cos(a) * 0.0285]
+      const big = i > 2 && i < 7 ? 1.15 : 1
+      b.box([0.0062 * big, 0.0125, 0.0055], { at: [x, 0.0325, z], turn: a, top: [1, 1.2], bevel: 0.0018, tint: '#f6eedb' })
+      b.box([0.0055, 0.011, 0.005], { at: [x * 0.95, 0.0225, z - 0.0015], turn: a, bevel: 0.0016, tint: '#f3e8d0' })
     }
+    // Lower jaw: a curved bar with a broad upright plate at each end.
     const jaw = spline(
       [
-        [-0.058, 0.074, -0.004],
-        [-0.052, 0.03, 0.006],
-        [-0.034, 0.012, 0.045],
-        [0, 0.009, 0.07],
-        [0.034, 0.012, 0.045],
-        [0.052, 0.03, 0.006],
-        [0.058, 0.074, -0.004],
+        [-0.0425, 0.034, 0.012],
+        [-0.038, 0.02, 0.035],
+        [-0.025, 0.0115, 0.0585],
+        [0, 0.0095, 0.0715],
+        [0.025, 0.0115, 0.0585],
+        [0.038, 0.02, 0.035],
+        [0.0425, 0.034, 0.012],
       ],
-      22,
+      fine ? 24 : 8,
     )
-    b.sweep(jaw, rect(0.011, 0.02), { up: [0, 1, 0.05], bevel: 0.003 })
+    b.sweep(jaw, roundRect(0.0095, 0.019, 0.004, fine ? 3 : 1), { up: [0, 1, 0.1] })
+    const plate: V2[] = [
+      [0.018, 0.028],
+      [0.016, 0.05],
+      [0.02, 0.071],
+      [0.012, 0.077],
+      [0.005, 0.066],
+      [-0.006, 0.079],
+      [-0.013, 0.072],
+      [-0.011, 0.045],
+      [-0.006, 0.026],
+      [0.006, 0.021],
+    ]
+    for (const s of [-1, 1])
+      b.extrude(plate, 0.0058, { at: [s * 0.0435, 0, 0.011], turn: [0, -Math.PI / 2 + s * 0.12, 0], bevel: 0.0022, crease: 50 })
   },
 })
 

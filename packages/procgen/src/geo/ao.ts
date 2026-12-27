@@ -1,3 +1,5 @@
+import { length3 } from './shapes.ts'
+
 /**
  * Soft shadows in creases and under overhangs, baked into the vertices. The
  * model is stamped into a coarse grid, and each vertex looks around in a few
@@ -8,12 +10,15 @@ const DIRECTIONS = 14
 const STEPS = [1, 2, 3, 4.4, 6.2, 8.5]
 const REACH = 9.5
 
-/** Directions over a half sphere, more of them near the pole, as light falls. */
-const dirs = Array.from({ length: DIRECTIONS }, (_, i) => {
+/** Directions over a half sphere, more of them near the pole, as light falls. X, Y, and Z of each in turn. */
+const dirs = Float64Array.from({ length: DIRECTIONS * 3 }, (_, k) => {
+  const i = Math.floor(k / 3)
   const r = Math.sqrt((i + 0.5) / DIRECTIONS)
   const a = i * 2.39996
-  return [Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r)]
+  return k % 3 === 0 ? Math.cos(a) * r : k % 3 === 1 ? Math.sin(a) * r : Math.sqrt(1 - r * r)
 })
+/** How much something at each step shades. Near things shade more. */
+const shades = STEPS.map((t) => 1 - (t / REACH) ** 1.5)
 
 export interface AoOptions {
   strength: number
@@ -40,7 +45,9 @@ export function bakeAo(pos: Float32Array, nor: Float32Array, index: ArrayLike<nu
   const grid = new Uint8Array(w * h * d)
   const inv = 1 / cell
   for (let t = 0; t < index.length; t += 3) {
-    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3]
+    const a = index[t] * 3
+    const b = index[t + 1] * 3
+    const c = index[t + 2] * 3
     const abx = pos[b] - pos[a]
     const aby = pos[b + 1] - pos[a + 1]
     const abz = pos[b + 2] - pos[a + 2]
@@ -79,14 +86,18 @@ export function bakeAo(pos: Float32Array, nor: Float32Array, index: ArrayLike<nu
     const py = (y0 - lo[1]) * inv + ny * 1.6
     const pz = (z0 - lo[2]) * inv + nz * 1.6
     let blocked = 0
-    for (const [a, b, c] of dirs) {
+    for (let k = 0; k < dirs.length; k += 3) {
+      const a = dirs[k]
+      const b = dirs[k + 1]
+      const c = dirs[k + 2]
       const dx = ux * a + vx * b + nx * c
       const dy = uy * a + vy * b + ny * c
       const dz = uz * a + vz * b + nz * c
-      for (const t of STEPS) {
+      for (let m = 0; m < STEPS.length; m++) {
+        const t = STEPS[m]
         const y = py + dy * t
         if (y < floor) {
-          blocked += 1 - (t / REACH) ** 1.5
+          blocked += shades[m]
           break
         }
         const x = (px + dx * t) | 0
@@ -94,7 +105,7 @@ export function bakeAo(pos: Float32Array, nor: Float32Array, index: ArrayLike<nu
         const z = (pz + dz * t) | 0
         if (x < 0 || z < 0 || y < 0 || x >= w || yi >= h || z >= d) continue
         if (grid[(yi * d + z) * w + x]) {
-          blocked += 1 - (t / REACH) ** 1.5
+          blocked += shades[m]
           break
         }
       }
@@ -102,17 +113,43 @@ export function bakeAo(pos: Float32Array, nor: Float32Array, index: ArrayLike<nu
     return 1 - blocked / DIRECTIONS
   }
   const open = new Float32Array(n)
-  for (let i = 0; i < n; i++) open[i] = look(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2])
+  // Corners shared by several textures come as copies, close together in the list. Remember where the last ones went.
+  const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length)
+  const recent = new Int32Array(1024).fill(-1)
+  for (let i = 0; i < n; i++) {
+    const k = i * 3
+    const slot = (Math.imul(bits[k], 73856093) ^ Math.imul(bits[k + 1], 19349663) ^ Math.imul(bits[k + 2], 83492791)) >>> 22
+    const j = recent[slot] * 3
+    if (
+      j >= 0 &&
+      pos[j] === pos[k] &&
+      pos[j + 1] === pos[k + 1] &&
+      pos[j + 2] === pos[k + 2] &&
+      nor[j] === nor[k] &&
+      nor[j + 1] === nor[k + 1] &&
+      nor[j + 2] === nor[k + 2]
+    ) {
+      open[i] = open[recent[slot]]
+      continue
+    }
+    recent[slot] = i
+    open[i] = look(pos[k], pos[k + 1], pos[k + 2], nor[k], nor[k + 1], nor[k + 2])
+  }
   // The corners of a large face often sit in creases while its middle is open. Average the middles in, or the whole face goes dark.
   const sum = new Float32Array(n)
   const weight = new Float32Array(n)
   const large = (cell * 5) ** 2
   for (let t = 0; t < index.length; t += 3) {
-    const [i, j, k] = [index[t], index[t + 1], index[t + 2]]
-    const [a, b, c] = [i * 3, j * 3, k * 3]
-    const [abx, aby, abz] = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]]
-    const [acx, acy, acz] = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]]
-    const area = Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx) / 2
+    const a = index[t] * 3
+    const b = index[t + 1] * 3
+    const c = index[t + 2] * 3
+    const abx = pos[b] - pos[a]
+    const aby = pos[b + 1] - pos[a + 1]
+    const abz = pos[b + 2] - pos[a + 2]
+    const acx = pos[c] - pos[a]
+    const acy = pos[c + 1] - pos[a + 1]
+    const acz = pos[c + 2] - pos[a + 2]
+    const area = length3(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx) / 2
     if (area < large) continue
     const v = look(
       (pos[a] + pos[b] + pos[c]) / 3,
@@ -122,9 +159,9 @@ export function bakeAo(pos: Float32Array, nor: Float32Array, index: ArrayLike<nu
       nor[a + 1],
       nor[a + 2],
     )
-    for (const m of [i, j, k]) {
-      sum[m] += v * area
-      weight[m] += area
+    for (let m = t; m < t + 3; m++) {
+      sum[index[m]] += v * area
+      weight[index[m]] += area
     }
   }
   for (let i = 0; i < n; i++) {

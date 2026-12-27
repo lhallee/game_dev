@@ -346,10 +346,10 @@ export function book(b: Builder, at: V3, [t, h, d]: V3, tint: string, lean = 0) 
   b.group({ at, turn: [0, 0, -lean] }, () => {
     b.use({ surface: 'leather', tint, bevel: 0.002 })
     const cover = 0.0032
-    for (const s of [-1, 1]) b.box([cover, h, d], { at: [s * (t / 2 - cover / 2), 0, 0], from: 'base' })
+    // A shelf holds dozens, so only the spine gets rounded edges.
+    for (const s of [-1, 1]) b.box([cover, h, d], { at: [s * (t / 2 - cover / 2), 0, 0], from: 'base', bevel: 0 })
     b.box([t, h, cover * 1.6], { at: [0, 0, d / 2 - cover], from: 'base', bevel: 0.003 })
-    for (const y of [0.18, 0.4, 0.78])
-      b.box([t + 0.003, h * 0.022, 0.006], { at: [0, h * y, d / 2 - 0.001], surface: 'gold', bevel: 0.001 })
+    for (const y of [0.18, 0.4, 0.78]) b.box([t + 0.003, h * 0.022, 0.006], { at: [0, h * y, d / 2 - 0.001], surface: 'gold', bevel: 0 })
     b.box([t - cover * 2, h - 0.01, d - 0.012], {
       at: [0, 0.005, -0.003],
       from: 'base',
@@ -493,15 +493,49 @@ defineProp({
     b.bend(
       (p) => [p[0], p[1] + 0.006 * (1 + Math.sin(p[0] * 4 + wave) * Math.sin(p[2] * 5)), p[2]],
       () => {
-        const layer = (k: number, y: number, tint: string) => {
-          const n = b.level === 0 ? 8 : 2
-          // Cut into strips so the bends show.
-          for (let i = 0; i < n; i++) b.box([(l - k) / n, 0.008, w - k], { at: [((i + 0.5) / n - 0.5) * (l - k), y, 0], tint, bevel: 0 })
+        // One surface, cut along the edges of its bands. Stacked layers would poke through each other in the folds.
+        const top = 0.012
+        const bands: [inset: number, tint: string][] = [
+          [0, main],
+          [0.16, cream],
+          [0.24, second],
+          [0.5, main],
+        ]
+        const lines = (size: number) => {
+          const edges = bands.map(([k]) => (size - k) / 2)
+          const all = [...edges.map((e) => -e), ...edges.reverse()]
+          if (b.level > 0) return all
+          return all.flatMap((from, n) => {
+            const gap = (all[n + 1] ?? from) - from
+            const steps = Math.max(1, Math.ceil(gap / 0.16))
+            return Array.from({ length: steps }, (_, k) => from + (gap * k) / steps)
+          })
         }
-        layer(0, 0.006, main)
-        layer(0.16, 0.0085, cream)
-        layer(0.24, 0.01, second)
-        layer(0.5, 0.0115, main)
+        const [xs, zs] = [lines(l), lines(w)]
+        const between = (list: number[], from: number, to: number) => list.filter((v) => v > from - 1e-6 && v < to + 1e-6)
+        const patch = (x0: number, x1: number, z0: number, z1: number, tint: string) =>
+          b.grid(
+            between(xs, x0, x1).map((x) => between(zs, z0, z1).map((z): V3 => [x, top, z])),
+            { tint },
+          )
+        bands.forEach(([k, tint], n) => {
+          const [x, z] = [(l - k) / 2, (w - k) / 2]
+          const inner = bands[n + 1]
+          if (!inner) {
+            patch(-x, x, -z, z, tint)
+            return
+          }
+          const [u, v] = [(l - inner[0]) / 2, (w - inner[0]) / 2]
+          patch(-x, -u, -z, z, tint)
+          patch(u, x, -z, z, tint)
+          patch(-u, u, -z, -v, tint)
+          patch(-u, u, v, z, tint)
+        })
+        const hem = (row: (y: number) => V3[]) => b.grid([row(-0.008), row(top)], { tint: main })
+        hem((y) => xs.map((x) => [x, y, w / 2]))
+        hem((y) => [...xs].reverse().map((x) => [x, y, -w / 2]))
+        hem((y) => zs.map((z) => [-l / 2, y, z]))
+        hem((y) => [...zs].reverse().map((z) => [l / 2, y, z]))
         const beads = Math.round((l - 0.4) / 0.2)
         for (const s of [-1, 1])
           for (let i = 0; i < beads; i++)

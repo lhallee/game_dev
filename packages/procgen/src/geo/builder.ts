@@ -13,6 +13,7 @@ import {
   dot3,
   inset,
   len3,
+  length3,
   mix3,
   mul,
   ngon,
@@ -41,7 +42,7 @@ export interface Finish {
   sway: number
   /** How rubbed the edges are, 0..1. */
   wear: number
-  /** How crooked it is: the most a corner strays, in meters. */
+  /** How crooked it is: the most a corner strays, in meters. Thin parts stray less. */
   loose: number
   /** Edge bevel in meters. */
   bevel: number
@@ -154,6 +155,10 @@ export interface BuilderOptions {
 }
 
 const AXES = { x: 0, y: 1, z: 2 } as const
+/** Vertices to make room for at first. */
+const ROOM = 1024
+/** The point handed to bends. */
+const bending: [number, number, number] = [0, 0, 0]
 const unset: Finish = {
   surface: 'stone',
   tint: '#ffffff',
@@ -191,14 +196,16 @@ export class Builder {
   /** The look of the next part. */
   finish: Finish
 
-  // One entry per vertex.
-  /** @internal */ readonly pos: number[] = []
-  /** @internal */ readonly nor: number[] = []
-  /** @internal */ readonly uvs: number[] = []
-  /** @internal */ readonly shade: number[] = []
-  /** @internal */ readonly tints: number[] = []
-  /** @internal */ readonly layers: number[] = []
-  /** @internal */ readonly owners: number[] = []
+  /** Vertices so far. @internal */
+  count = 0
+  // Their values, in arrays that double when they fill up.
+  /** @internal */ pos = new Float64Array(3 * ROOM)
+  /** @internal */ nor = new Float32Array(3 * ROOM)
+  /** @internal */ uvs = new Float32Array(2 * ROOM)
+  /** @internal */ shade = new Uint8Array(4 * ROOM)
+  /** @internal */ tints = new Uint8Array(4 * ROOM)
+  /** @internal */ layers = new Uint16Array(ROOM)
+  /** @internal */ owners = new Int32Array(ROOM)
   /** Triangles by surface. @internal */
   readonly faces = new Map<string, number[]>()
   private readonly layerOf = new Map<string, number>()
@@ -289,7 +296,7 @@ export class Builder {
       body()
       return this.piece_
     }
-    const from = this.pos.length / 3
+    const from = this.count
     const id = this.pieces.length
     const asked = this.asked
     this.pieces.push({ material, anchored: o.anchored ?? false, frame: this.full.clone(), from, to: from })
@@ -298,7 +305,7 @@ export class Builder {
     this.piece_ = -1
     // A piece too small for this level stays in the list, so numbers match at every level.
     if (this.asked === asked) this.pieces.pop()
-    else this.pieces[id].to = this.pos.length / 3
+    else this.pieces[id].to = this.count
     return id
   }
 
@@ -334,13 +341,13 @@ export class Builder {
 
   /** Wrap what's built inside in one collision shape, fitted to it. */
   solid(kind: 'box' | 'cylinder' | 'hull', body: () => void): this {
-    const from = this.pos.length
+    const from = this.count
     body()
-    if (this.pos.length === from) return this
+    if (this.count === from) return this
     const inv = this.full.clone().invert()
     const v = new Vector3()
     const points: V3[] = []
-    for (let i = from; i < this.pos.length; i += 3) {
+    for (let i = from * 3; i < this.count * 3; i += 3) {
       v.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]).applyMatrix4(inv)
       points.push([v.x, v.y, v.z])
     }
@@ -605,7 +612,7 @@ export class Builder {
       const layer = this.layer(surface)
       const list = this.list(surface)
       for (const s of [1, -1]) {
-        const first = this.pos.length / 3
+        const first = this.count
         for (const p of flat) this.vert(p[0], p[1], z * s, 0, 0, s, p[0] * s + this.ou, p[1] + this.ov, 0, layer)
         for (const [a, b, c] of tris)
           s > 0 ? this.tri(list, first + a, first + b, first + c) : this.tri(list, first + a, first + c, first + b)
@@ -699,7 +706,7 @@ export class Builder {
     const g = model.geometry
     const at = (n: string) => g.getAttribute(n).array
     const [p, nr, uv, sh, ti, la] = [at('position'), at('normal'), at('uv'), at('shade'), at('tint'), at('layer')]
-    const first = this.pos.length / 3
+    const first = this.count
     const count = p.length / 3
     const names = model.surfaces.map((s) => o.surface ?? s)
     const before = this.finish
@@ -782,7 +789,7 @@ export class Builder {
       if (hex.length !== 7 || Number.isNaN(n)) throw new Error(`Tint "${hex}" isn't a color. Write it like #aa3322.`)
       // Stored as the square root of linear light, which spends the 8 bits where eyes notice.
       const lin = (c: number) => Math.sqrt(c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-      t = [lin(((n >> 16) & 255) / 255) * 255, lin(((n >> 8) & 255) / 255) * 255, lin((n & 255) / 255) * 255]
+      t = [byte(lin(((n >> 16) & 255) / 255)), byte(lin(((n >> 8) & 255) / 255)), byte(lin((n & 255) / 255))]
       this.tintCache.set(hex, t)
     }
     return t
@@ -849,46 +856,111 @@ export class Builder {
     let px = e[0] * x + e[4] * y + e[8] * z + e[12]
     let py = e[1] * x + e[5] * y + e[9] * z + e[13]
     let pz = e[2] * x + e[6] * y + e[10] * z + e[14]
-    const q = this.nm.elements
-    let ax = q[0] * nx + q[3] * ny + q[6] * nz
-    let ay = q[1] * nx + q[4] * ny + q[7] * nz
-    let az = q[2] * nx + q[5] * ny + q[8] * nz
-    let l = Math.hypot(ax, ay, az) || 1
+    const g = this.nm.elements
+    let ax = g[0] * nx + g[3] * ny + g[6] * nz
+    let ay = g[1] * nx + g[4] * ny + g[7] * nz
+    let az = g[2] * nx + g[5] * ny + g[8] * nz
+    let l = length3(ax, ay, az) || 1
     ax /= l
     ay /= l
     az /= l
     for (const s of this.stages) {
       // Bend the point and two neighbors on the surface to see how the normal turned.
-      const n: V3 = [ax, ay, az]
-      const side: V3 = Math.abs(ay) < 0.9 ? [0, 1, 0] : [1, 0, 0]
-      const t1 = unit(cross3(side, n))
-      const t2 = cross3(n, t1)
+      // The first neighbor lies along the normal crossed with whichever axis is far from it.
+      let sx: number
+      let sy: number
+      let sz: number
+      if (Math.abs(ay) < 0.9) {
+        l = length3(az, 0, -ax) || 1
+        sx = az / l
+        sy = 0
+        sz = -ax / l
+      } else {
+        l = length3(0, -az, ay) || 1
+        sx = 0
+        sy = -az / l
+        sz = ay / l
+      }
       const step = 1e-3
-      const p: V3 = [px, py, pz]
+      // This runs for every vertex, so all three calls share one array, and answers are read before the next call.
+      const p = bending
+      p[0] = px + sx * step
+      p[1] = py + sy * step
+      p[2] = pz + sz * step
+      let q = s.bend(p)
+      let ux = q[0]
+      let uy = q[1]
+      let uz = q[2]
+      p[0] = px + (ay * sz - az * sy) * step
+      p[1] = py + (az * sx - ax * sz) * step
+      p[2] = pz + (ax * sy - ay * sx) * step
+      q = s.bend(p)
+      let vx = q[0]
+      let vy = q[1]
+      let vz = q[2]
+      p[0] = px
+      p[1] = py
+      p[2] = pz
       const p0 = s.bend(p)
-      const p1 = s.bend(add(p, mul(t1, step)))
-      const p2 = s.bend(add(p, mul(t2, step)))
-      const bent = unit(cross3(sub(p1, p0), sub(p2, p0)))
-      ;[px, py, pz] = apply(s.m, p0)
+      ux -= p0[0]
+      uy -= p0[1]
+      uz -= p0[2]
+      vx -= p0[0]
+      vy -= p0[1]
+      vz -= p0[2]
+      let bx = uy * vz - uz * vy
+      let by = uz * vx - ux * vz
+      let bz = ux * vy - uy * vx
+      l = length3(bx, by, bz) || 1
+      bx /= l
+      by /= l
+      bz /= l
+      const k = s.m.elements
+      px = k[0] * p0[0] + k[4] * p0[1] + k[8] * p0[2] + k[12]
+      py = k[1] * p0[0] + k[5] * p0[1] + k[9] * p0[2] + k[13]
+      pz = k[2] * p0[0] + k[6] * p0[1] + k[10] * p0[2] + k[14]
       const w = s.nm.elements
-      ax = w[0] * bent[0] + w[3] * bent[1] + w[6] * bent[2]
-      ay = w[1] * bent[0] + w[4] * bent[1] + w[7] * bent[2]
-      az = w[2] * bent[0] + w[5] * bent[1] + w[8] * bent[2]
-      l = Math.hypot(ax, ay, az) || 1
+      ax = w[0] * bx + w[3] * by + w[6] * bz
+      ay = w[1] * bx + w[4] * by + w[7] * bz
+      az = w[2] * bx + w[5] * by + w[8] * bz
+      l = length3(ax, ay, az) || 1
       ax /= l
       ay /= l
       az /= l
     }
-    const i = this.pos.length / 3
-    this.pos.push(px, py, pz)
-    this.nor.push(ax, ay, az)
-    this.uvs.push(u, v)
-    this.shade.push(255, wear * this.finish.wear * 255, this.vary * 255, this.power * 255)
-    const pull = this.finish.sway > 0 && this.share ? this.share([px, py, pz]) : sway
-    this.tints.push(this.tint[0], this.tint[1], this.tint[2], Math.min(1, this.finish.sway * pull * 2) * 255)
-    this.layers.push(layer)
-    this.owners.push(this.piece_)
+    const i = this.count++
+    if (i === this.layers.length) this.grow()
+    const { pos, nor, uvs, shade, tints, finish, tint } = this
+    pos[i * 3] = px
+    pos[i * 3 + 1] = py
+    pos[i * 3 + 2] = pz
+    nor[i * 3] = ax
+    nor[i * 3 + 1] = ay
+    nor[i * 3 + 2] = az
+    uvs[i * 2] = u
+    uvs[i * 2 + 1] = v
+    const c = i * 4
+    shade[c] = 255
+    shade[c + 1] = byte(wear * finish.wear)
+    shade[c + 2] = byte(this.vary)
+    shade[c + 3] = byte(this.power)
+    tints[c] = tint[0]
+    tints[c + 1] = tint[1]
+    tints[c + 2] = tint[2]
+    if (finish.sway > 0) tints[c + 3] = byte(finish.sway * (this.share ? this.share([px, py, pz]) : sway) * 2)
+    this.layers[i] = layer
+    this.owners[i] = this.piece_
     return i
+  }
+
+  private grow() {
+    this.pos = doubled(this.pos)
+    this.nor = doubled(this.nor)
+    this.uvs = doubled(this.uvs)
+    this.shade = doubled(this.shade)
+    this.tints = doubled(this.tints)
+    this.layers = doubled(this.layers)
+    this.owners = doubled(this.owners)
   }
 
   private tri(list: number[], a: number, b: number, c: number) {
@@ -905,14 +977,16 @@ export class Builder {
   ) {
     const f = this.finish
     const { verts, faces } = p
-    if (f.loose > 0)
+    // Thin parts stray less, or they would turn inside out.
+    const stray = Math.min(f.loose, Math.min(...bounds(verts).half) * 0.4) * 2
+    if (stray > 0)
       p = {
         faces,
         verts: verts.map(
           (v, i): V3 => [
-            v[0] + (hash01(h, i * 3 + 10) - 0.5) * 2 * f.loose,
-            v[1] + (hash01(h, i * 3 + 11) - 0.5) * 2 * f.loose,
-            v[2] + (hash01(h, i * 3 + 12) - 0.5) * 2 * f.loose,
+            v[0] + (hash01(h, i * 3 + 10) - 0.5) * stray,
+            v[1] + (hash01(h, i * 3 + 11) - 0.5) * stray,
+            v[2] + (hash01(h, i * 3 + 12) - 0.5) * stray,
           ],
         ),
       }
@@ -973,7 +1047,7 @@ export class Builder {
     }
     if (bevel === 0) {
       for (let i = 0; i < nf; i++) {
-        const first = this.pos.length / 3
+        const first = this.count
         for (const k of faces[i]) put(v[k], normals[i], i, 0)
         for (let k = 1; k < faces[i].length - 1; k++) this.tri(lists[i], first, first + k, first + k + 1)
       }
@@ -1063,16 +1137,24 @@ export class Builder {
     for (let i = 0; i < R - 1; i++)
       for (let j = 0; j < Q; j++) {
         const j1 = (j + 1) % C
-        const [a, b, c, d] = [rows[i][j], rows[i][j1], rows[i + 1][j1], rows[i + 1][j]]
-        const n = cross3(sub(c, a), sub(d, b))
+        const a = rows[i][j]
+        const b = rows[i][j1]
+        const c = rows[i + 1][j1]
+        const d = rows[i + 1][j]
+        const ux = c[0] - a[0]
+        const uy = c[1] - a[1]
+        const uz = c[2] - a[2]
+        const vx = d[0] - b[0]
+        const vy = d[1] - b[1]
+        const vz = d[2] - b[2]
         const k = i * Q + j
-        nx[k] = n[0]
-        ny[k] = n[1]
-        nz[k] = n[2]
+        nx[k] = uy * vz - uz * vy
+        ny[k] = uz * vx - ux * vz
+        nz[k] = ux * vy - uy * vx
       }
     const sharp = (a: number, b: number) => {
-      const la = Math.hypot(nx[a], ny[a], nz[a])
-      const lb = Math.hypot(nx[b], ny[b], nz[b])
+      const la = length3(nx[a], ny[a], nz[a])
+      const lb = length3(nx[b], ny[b], nz[b])
       return la > 1e-12 && lb > 1e-12 && (nx[a] * nx[b] + ny[a] * ny[b] + nz[a] * nz[b]) / (la * lb) < limit
     }
     // A hard edge doubles its vertices, one set for each side.
@@ -1143,36 +1225,50 @@ export class Builder {
     const list = this.list(this.finish.surface)
     const point = rows.map((r) => dist(r[0], r[Math.floor(C / 2)]) < 1e-6 && dist(r[0], r[Math.floor(C / 4)]) < 1e-6)
     for (const back of o.twoSided ? [false, true] : [false]) {
-      const first = this.pos.length / 3
+      const first = this.count
       const sign = back ? -1 : 1
       for (const line of lines) {
         const i = line.at
         const fixed = i === 0 ? o.startNormal : i === R - 1 ? o.endNormal : undefined
         for (const col of cols) {
           const j = col.at
-          let n: V3 = [0, 0, 0]
-          if (fixed) n = fixed
-          else {
-            for (const di of [-1, 0]) {
-              const a = i + di
-              if (a < 0 || a >= R - 1 || (line.side === -1 && di === 0) || (line.side === 1 && di === -1)) continue
+          let x = 0
+          let y = 0
+          let z = 0
+          if (fixed) {
+            x = fixed[0]
+            y = fixed[1]
+            z = fixed[2]
+          } else {
+            for (let a = i - 1; a <= i; a++) {
+              if (a < 0 || a >= R - 1 || (line.side === -1 && a === i) || (line.side === 1 && a < i)) continue
               // The tip of a cone or dome looks the same from every side.
               if (point[i]) {
-                for (let q = 0; q < Q; q++) n = [n[0] + nx[a * Q + q], n[1] + ny[a * Q + q], n[2] + nz[a * Q + q]]
+                for (let k = a * Q; k < (a + 1) * Q; k++) {
+                  x += nx[k]
+                  y += ny[k]
+                  z += nz[k]
+                }
                 continue
               }
-              for (const dj of [-1, 0]) {
-                const b = closed ? (j + dj + C) % C : j + dj
-                if (b < 0 || b >= Q || (col.side === -1 && dj === 0) || (col.side === 1 && dj === -1)) continue
-                n = [n[0] + nx[a * Q + b], n[1] + ny[a * Q + b], n[2] + nz[a * Q + b]]
+              for (let q = j - 1; q <= j; q++) {
+                const b = closed ? (q + C) % C : q
+                if (b < 0 || b >= Q || (col.side === -1 && q === j) || (col.side === 1 && q < j)) continue
+                x += nx[a * Q + b]
+                y += ny[a * Q + b]
+                z += nz[a * Q + b]
               }
             }
-            n = unit(n)
+            const l = length3(x, y, z) || 1
+            x /= l
+            y /= l
+            z /= l
           }
           const p = rows[i][j]
           const wear = Math.max(o.wearU?.[j] ?? 0, o.wearV?.[i] ?? 0)
-          const [u, v] = o.turnUv ? [line.along, col.along] : [col.along, line.along]
-          this.vert(p[0], p[1], p[2], n[0] * sign, n[1] * sign, n[2] * sign, u + this.ou, v + this.ov, wear, layer, o.swayAt?.(i, j) ?? 1)
+          const u = o.turnUv ? line.along : col.along
+          const v = o.turnUv ? col.along : line.along
+          this.vert(p[0], p[1], p[2], x * sign, y * sign, z * sign, u + this.ou, v + this.ov, wear, layer, o.swayAt?.(i, j) ?? 1)
         }
       }
       const W = cols.length
@@ -1206,7 +1302,7 @@ export class Builder {
     const rings = name === 'end-grain'
     const k = rings ? 0.235 / Math.max(reach, 1e-4) : 1
     const [ou, ov] = rings ? [0.25, 0.25] : [this.ou, this.ov]
-    const first = this.pos.length / 3
+    const first = this.count
     for (let i = 0; i < loop.length; i++)
       this.vert(loop[i][0], loop[i][1], loop[i][2], normal[0], normal[1], normal[2], flat[i][0] * k + ou, flat[i][1] * k + ov, 0, layer)
     let turned = 0
@@ -1220,6 +1316,14 @@ export class Builder {
 }
 
 const noop = () => {}
+const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255)
+
+function doubled<T extends Float64Array | Float32Array | Uint8Array | Uint16Array | Int32Array>(a: T): T {
+  const b = new (a.constructor as new (n: number) => T)(a.length * 2)
+  b.set(a)
+  return b
+}
+
 const hash01 = (a: number, b: number) => hashInt(a, b) / 4294967296
 
 function pickFinish(o: Partial<Finish>): Partial<Finish> {

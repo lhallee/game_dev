@@ -57,7 +57,7 @@ const valley: [style: string, x: number, z: number, yaw: number][] = [
 export default demo({
   title: 'Modular facades',
   about:
-    'Every house is built from a floor plan, a list of parts, and a seed: walls, doors, windows, braces, dormers, and roofs. Click to build the street again. Add &view=valley to see every style.',
+    'Every house is built from a floor plan, a list of parts, and a seed: walls, doors, windows, braces, dormers, and roofs. Double-click to build the street again. Add &view=valley to see every style.',
   techniques: ['modular-facades', 'pbr-textures', 'procedural-instancing'],
   shotAt: 0.2,
   async setup(ctx) {

@@ -110,20 +110,34 @@ export function lid(b: Builder, radius: number, y: number, thick = 0.02, count =
   }
 }
 
-/** Burning logs' remains: glowing lumps, with the anchors a fire needs. */
+/** Burning logs' remains: a heap of glowing lumps, with the anchors a fire needs. */
 export function embers(b: Builder, radius: number, at: V3, power = 3) {
-  const n = 14
+  // A bed that glows between the lumps, so the heap has no holes.
+  b.lathe(
+    [
+      [radius * 1.02, at[1] - radius * 0.12],
+      [radius * 0.8, at[1] + radius * 0.06],
+      [radius * 0.4, at[1] + radius * 0.16],
+      [0, at[1] + radius * 0.19],
+    ],
+    { at: [at[0], 0, at[2]], segments: 14, caps: false, surface: 'basalt', tint: '#ff5a1c', glow: 0.5 },
+  )
+  const n = 26
   for (let i = 0; i < n; i++) {
     const a = i * 2.4
-    const r = Math.sqrt(i / n) * radius
-    const s = radius * b.rng.range(0.22, 0.36)
-    b.stone([s, s * 0.8, s], {
-      at: [at[0] + Math.cos(a) * r, at[1] + b.rng.range(0, 0.02), at[2] + Math.sin(a) * r],
+    const out = Math.sqrt((i + 0.4) / n)
+    const s = radius * b.rng.range(0.2, 0.34)
+    const heap = (1 - out * out) * radius * 0.24
+    b.stone([s * 1.15, s * 0.75, s], {
+      at: [at[0] + Math.cos(a) * out * radius * 0.92, at[1] + heap + b.rng.range(-0.004, 0.012), at[2] + Math.sin(a) * out * radius * 0.92],
+      turn: [b.rng.range(-0.5, 0.5), a, b.rng.range(-0.5, 0.5)],
       surface: 'basalt',
-      cuts: 7,
-      bevel: 0.004,
-      glow: b.rng.range(0.1, 0.55),
-      tint: '#ff7a2a',
+      cuts: 8,
+      rounded: 0.65,
+      bevel: 0,
+      // Hottest in the middle, gray at the rim.
+      glow: b.rng.range(0, 0.35) + (1 - out) * 0.35,
+      tint: b.rng.pick(['#ff7a2a', '#ff6a1f', '#c9552a', '#8a8078']),
     })
   }
   fire(b, [at[0], at[1] + radius * 0.3, at[2]], radius * 2.4, power)

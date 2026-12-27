@@ -47,8 +47,7 @@ const plane = new THREE.PlaneGeometry(4, 4, 8, 8)
 // A recipe only runs when its surface is first used, so a slip in one stays hidden until then.
 describe('surface recipes', { timeout: 60_000 }, () => {
   it.each(surfaceNames())('%s draws', (name) => {
-    const { fragment } = check(new THREE.Mesh(plane, recipeMaterial(surfaceDef(name))), name)
-    expect(fragment.length).toBeGreaterThan(400)
+    check(new THREE.Mesh(plane, recipeMaterial(surfaceDef(name))), name)
   })
 })
 

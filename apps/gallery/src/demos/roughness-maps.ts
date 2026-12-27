@@ -205,8 +205,9 @@ export default demo({
         put(c, s * 7.4, 3.2 - i * 5.4, { yaw: i, lods: false })
       }
     pool(render, { y: -14, size: 6000, tint: '#1d3f4a', roughness: 0.12, ripple: 6, height: 0.12, mirror: false })
+    // Hills on both sides, and open water wherever the low sun goes.
     const coast = (x: number, z: number) =>
-      ramp(500, 1500, Math.hypot(x, z)) * ramp(0.12, 0.5, Math.abs(x / z + 0.24)) * (150 + rolling(x, z, 420, 3) * 190) - 30
+      ramp(500, 1500, Math.hypot(x, z)) * ramp(0.3, 0.75, Math.abs(x / z - 0.2)) * (150 + rolling(x, z, 420, 3) * 190) - 30
     render.add(land({ size: 5200, segments: 220, height: coast, grass: '#5b6b4a', dry: '#7f7a55', rock: '#74686a' }))
 
     // The sun swings slowly from side to side, and the shine sweeps across the floor.

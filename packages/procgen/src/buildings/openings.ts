@@ -194,12 +194,19 @@ function flowers(b: Builder, w: number, seed: number) {
     for (let i = 0; i < n; i++) {
       const x = b.rng.range(-0.46, 0.46) * w
       const a = b.rng.range(-0.3, 2.4)
-      b.ball(b.rng.range(0.018, 0.032), {
-        at: [x, -0.04 + Math.sin(a) * 0.1, 0.12 + Math.cos(a) * 0.105],
+      const r = b.rng.range(0.022, 0.038)
+      // A little cup of petals facing out. There are hundreds on a street, so each is five triangles.
+      const cup: V2[] = [
+        [r, 0],
+        [0, r * 0.55],
+      ]
+      b.lathe(cup, {
+        at: [x, -0.05 + Math.sin(a) * 0.115, 0.12 + Math.cos(a) * 0.12],
+        turn: [Math.PI / 2 - a, 0, x * 1.5],
         surface: 'silk',
         tint: tones[i % 2],
         segments: 5,
-        squash: 0.7,
+        caps: false,
       })
     }
   })

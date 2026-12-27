@@ -95,11 +95,12 @@ export interface ModelOptions {
 /** @internal Called by `Builder.build`. */
 export function finishModel(b: Builder, o: ModelOptions, full?: StructurePlan | null): Model {
   const surfaces = b.surfaceNames()
-  const position = new Float32Array(b.pos)
-  const normal = new Float32Array(b.nor)
-  const shade = Uint8Array.from(b.shade, (v) => Math.round(Math.min(255, Math.max(0, v))))
+  const n = b.count
+  const position = new Float32Array(b.pos.subarray(0, n * 3))
+  const normal = b.nor.slice(0, n * 3)
+  const shade = b.shade.slice(0, n * 4)
   const total = [...b.faces.values()].reduce((s, l) => s + l.length, 0)
-  const index = position.length / 3 > 65535 ? new Uint32Array(total) : new Uint16Array(total)
+  const index = n > 65535 ? new Uint32Array(total) : new Uint16Array(total)
   const geometry = new BufferGeometry()
   let at = 0
   surfaces.forEach((name, i) => {
@@ -113,7 +114,7 @@ export function finishModel(b: Builder, o: ModelOptions, full?: StructurePlan | 
 
   let plan: StructurePlan | null = null
   let owners: Uint32Array | null = null
-  if (full !== undefined) owners = full && nearestPieces(b.owners, position, full)
+  if (full !== undefined) owners = full && nearestPieces(b.owners.subarray(0, n), position, full)
   else if (b.pieces.length > 1) {
     const made = planStructure(b, position, index)
     plan = made.plan
@@ -121,10 +122,10 @@ export function finishModel(b: Builder, o: ModelOptions, full?: StructurePlan | 
   }
   geometry.setAttribute('position', new BufferAttribute(position, 3))
   geometry.setAttribute('normal', new BufferAttribute(normal, 3))
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(b.uvs), 2))
+  geometry.setAttribute('uv', new BufferAttribute(b.uvs.slice(0, n * 2), 2))
   geometry.setAttribute('shade', new BufferAttribute(shade, 4, true))
-  geometry.setAttribute('tint', new BufferAttribute(Uint8Array.from(b.tints, Math.round), 4, true))
-  geometry.setAttribute('layer', new BufferAttribute(new Uint32Array(b.layers), 1))
+  geometry.setAttribute('tint', new BufferAttribute(b.tints.slice(0, n * 4), 4, true))
+  geometry.setAttribute('layer', new BufferAttribute(new Uint32Array(b.layers.subarray(0, n)), 1))
   if (owners) geometry.setAttribute('piece', new BufferAttribute(owners, 1))
   geometry.setIndex(new BufferAttribute(index, 1))
   geometry.computeBoundingBox()

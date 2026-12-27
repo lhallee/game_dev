@@ -529,7 +529,7 @@ function panel(b: Builder, cover: Cover, s: Slope, p: Panel, tint: string, last:
       // Neighbors round a shared edge the same way, so only the edges of the slope need trimming.
       const from = Math.round(a / wide)
       const to = Math.max(from + 1, Math.round(d / wide))
-      const n = 5
+      const n = 4
       const xs: number[] = []
       for (let t = from; t < to; t++) for (let q = 0; q < n; q++) xs.push((t + q / n) * wide)
       xs.push(to * wide)
