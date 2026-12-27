@@ -9,6 +9,7 @@ Times are in frames of 1/60 second. In each table:
 - **Next** is the first frame a follow-up attack can start.
 - **Damage** and **Poise** add up every hit of the move, without charge or criticals.
 - **Reach** includes the step toward the target.
+- **Back** and **forward** are away from and toward the opponent. Pushing toward a different enemy turns to face them instead.
 - **Hit** and **Block** say how many frames sooner (+) or later (-) than the target the attacker can act again.
 
 ## The rules in numbers
@@ -23,7 +24,7 @@ Times are in frames of 1/60 second. In each table:
 | Parry | 100 poise damage to the attacker; if that breaks it, 1.8 s stagger and 1.4 s to riposte |
 | Guard raised again within 0.4 s | half the parry window |
 | Guard break | 1.9 s stagger |
-| Perfect dodge | within 10 frames of being hit; 1.3 s to counter for ×1.6 |
+| Perfect dodge | a blow reaches where you stood within 10 frames of leaving; 1.3 s to counter for ×1.6 |
 | Thrown instead of pushed | knockback of 9 m/s or more, or any launch |
 | Juggle | up to 10 hits, each lifting 10% less |
 | Down, then getting up | 0.65 s, then 0.45 s with 0.7 s of safety |

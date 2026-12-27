@@ -133,20 +133,20 @@ export function pine(height: number, seed: number, dark = '#23402f', light = '#5
   const shade: number[] = []
   const index: number[] = []
   const r = (i: number, k: number) => hash01(i, k, seed)
-  const TIERS = 15
+  const TIERS = 19
   const SEGMENTS = 5
   let id = 0
   for (let t = 0; t < TIERS; t++) {
     const k = t / (TIERS - 1)
     const y = height * (0.15 + 0.83 * k ** 0.82)
     const reach = height * lerp(0.24, 0.035, k ** 0.9) * lerp(0.84, 1.12, r(t, 1))
-    const boughs = Math.round(lerp(11, 5, k))
+    const boughs = Math.round(lerp(13, 5, k))
     for (let b = 0; b < boughs; b++, id++) {
       const a = ((b + r(id, 2) * 0.6) / boughs) * Math.PI * 2 + t * 2.4
       const long = reach * lerp(0.74, 1.12, r(id, 3))
-      const wide = long * 0.4
+      const wide = long * 0.34
       // Every tier hangs down over the one below it.
-      const droop = Math.max(long * lerp(0.4, 0.6, r(id, 4)), height * 0.075)
+      const droop = Math.max(long * lerp(0.4, 0.6, r(id, 4)), height * 0.065)
       const [cx, cz] = [Math.cos(a), Math.sin(a)]
       const first = pos.length / 3
       // Each bough is a folded blade: high along the middle, hanging at the ragged edges.

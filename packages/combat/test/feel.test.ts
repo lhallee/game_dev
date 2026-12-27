@@ -1,4 +1,5 @@
 import { Player } from '@gf/core'
+import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { feel, hitSpec } from '../src/index.ts'
 import { Arena } from './arena.ts'
@@ -99,6 +100,25 @@ describe('hit stop', () => {
     expect(lots.log).toEqual(none.log)
     expect(some.ticks).toBeGreaterThan(none.ticks + 30)
     expect(lots.ticks).toBeGreaterThan(some.ticks)
+  })
+
+  it('lasts exactly as many frames as the move asks for, long or short', async () => {
+    const a = await Arena.create({ feel: true })
+    const hero = a.spawn({ player: true })
+    const foe = a.foe(1.8, { combatant: TOUGH })
+    const { time } = a.game
+    for (const frames of [3, 6, 8, 9, 11, 14]) {
+      a.combat.restore(foe)
+      a.settle()
+      const spec = hitSpec({ damage: 5, poise: 5, hitStop: frames / 60, tags: ['melee'] })
+      a.combat.strike(foe, spec, { attacker: hero, at: a.pos(foe).clone().setY(1), direction: new Vector3(0, 0, -1) })
+      let held = 0
+      for (let i = 0; i < 40; i++) {
+        a.game.tick(time.fixedDt, { draw: false })
+        if (time.dt < time.realDt * 0.5 || a.r(foe).still) held++
+      }
+      expect(held, `${frames} frames`).toBe(frames)
+    }
   })
 
   it('stops the whole world only for the biggest blows', async () => {

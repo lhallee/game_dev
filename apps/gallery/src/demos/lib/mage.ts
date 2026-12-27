@@ -106,11 +106,17 @@ export class Mage {
     if (dt > 0) this.cloth.step(rig, rig.object.position, rig.object.quaternion, Math.min(dt, 1 / 30), this.air, 0)
     if (next.face !== this.face) {
       this.face = next.face
-      applyExpression(this.person.face, next.face === 'neutral' ? neutral() : { ...neutral(), ...EXPRESSIONS[next.face as keyof typeof EXPRESSIONS] })
+      applyExpression(
+        this.person.face,
+        next.face === 'neutral' ? neutral() : { ...neutral(), ...EXPRESSIONS[next.face as keyof typeof EXPRESSIONS] },
+      )
     }
   }
 
-  private choose(dt: number, m: { velocity: { x: number; y: number; z: number }; grounded: boolean; yaw: number; mode: string }): { key: string; blend: number; face: string } {
+  private choose(
+    dt: number,
+    m: { velocity: { x: number; y: number; z: number }; grounded: boolean; yaw: number; mode: string },
+  ): { key: string; blend: number; face: string } {
     const cue = castBody(this.magic, this.entity, info, 'staff')
     if (cue) {
       this.sample(cue.clip, cue.time)
@@ -142,7 +148,13 @@ export class Mage {
       const [fx, fz] = [-Math.sin(m.yaw), -Math.cos(m.yaw)]
       const ahead = m.velocity.x * fx + m.velocity.z * fz
       const right = -m.velocity.x * fz + m.velocity.z * fx
-      makePose(mergePose(gaitPose(speed, this.stride, Math.atan2(-right, ahead), MOVE_STYLES.graceful), carry('staff', smoothstep(2.6, 5, speed), sin)), this.want)
+      makePose(
+        mergePose(
+          gaitPose(speed, this.stride, Math.atan2(-right, ahead), MOVE_STYLES.graceful),
+          carry('staff', smoothstep(2.6, 5, speed), sin),
+        ),
+        this.want,
+      )
       return { key: speed > 3 ? 'run' : 'walk', blend: 0.16, face: 'neutral' }
     }
     const breath = Math.sin(this.game.time.elapsed * 1.6)
@@ -165,7 +177,9 @@ export class Mage {
     clip(name).sample(time, this.want)
     if (!name.endsWith('~')) return
     // The left hand casts. The right keeps hold of the staff.
-    const hold = makePose({ armR: { reach: [0.32, 1.06, 0.24], elbow: [0.7, -0.8, -0.3], blade: [0.04, 0.98, 0.14], edge: [0, -0.1, 1], hand: 'grip' } })
+    const hold = makePose({
+      armR: { reach: [0.32, 1.06, 0.24], elbow: [0.7, -0.8, -0.3], blade: [0.04, 0.98, 0.14], edge: [0, -0.1, 1], hand: 'grip' },
+    })
     blendPose(this.want, this.want, hold, 1, ARM_R)
   }
 }

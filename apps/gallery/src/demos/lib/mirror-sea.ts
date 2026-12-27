@@ -1,7 +1,26 @@
 import { clamp, DEG, Rng, TAU } from '@gf/core'
 import { type Builder, makeModel, type V3 } from '@gf/procgen'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
-import { abs, atan, cos, float, floor, fract, fwidth, length, max, min, mix, type N, positionLocal, saturate, sin, smoothstep as step, vec2, vec3 } from '@gf/render/tsl'
+import {
+  abs,
+  atan,
+  cos,
+  float,
+  floor,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  type N,
+  positionLocal,
+  saturate,
+  sin,
+  smoothstep as step,
+  vec2,
+  vec3,
+} from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import type { DemoContext } from '../../demo.ts'
 import { color, place } from './props.ts'
@@ -19,18 +38,37 @@ function inlay(p: N): N {
   const circle = (at: number, w: number) => line(r.sub(at), w)
   /** Marks along a circle, between two radii. */
   const ticks = (n: number, from: number, to: number, w: number) => {
-    const cell = fract(a.mul(n / TAU).add(0.5)).sub(0.5).mul(TAU / n).mul(r)
-    return line(cell, w).mul(step(from - 0.02, from + 0.02, r)).mul(step(to + 0.02, to - 0.02, r))
+    const cell = fract(a.mul(n / TAU).add(0.5))
+      .sub(0.5)
+      .mul(TAU / n)
+      .mul(r)
+    return line(cell, w)
+      .mul(step(from - 0.02, from + 0.02, r))
+      .mul(step(to + 0.02, to - 0.02, r))
   }
   /** Straight lines joining points on a circle, `skip` apart. */
   const star = (n: number, skip: number, at: number, w: number, turn = 0) => {
     const half = (Math.PI * skip) / n
-    const cell = fract(a.sub(turn).mul(n / TAU)).sub(0.5).mul(TAU / n)
+    const cell = fract(a.sub(turn).mul(n / TAU))
+      .sub(0.5)
+      .mul(TAU / n)
     const m = r.mul(cos(cell)).sub(at * Math.cos(half))
     return line(m, w).mul(step(at + 0.05, at - 0.05, r))
   }
   let g: N = circle(2.2, 0.05)
-  for (const [at, w] of [[2.5, 0.015], [6.6, 0.03], [7, 0.075], [7.95, 0.02], [13.6, 0.03], [14.4, 0.07], [15.3, 0.02], [20.6, 0.03], [21.1, 0.09], [22.5, 0.09]] as const) g = max(g, circle(at, w))
+  for (const [at, w] of [
+    [2.5, 0.015],
+    [6.6, 0.03],
+    [7, 0.075],
+    [7.95, 0.02],
+    [13.6, 0.03],
+    [14.4, 0.07],
+    [15.3, 0.02],
+    [20.6, 0.03],
+    [21.1, 0.09],
+    [22.5, 0.09],
+  ] as const)
+    g = max(g, circle(at, w))
   g = max(g, ticks(72, 7.2, 7.75, 0.012))
   g = max(g, ticks(12, 7, 13.6, 0.022))
   g = max(g, ticks(120, 14.55, 14.95, 0.014))
@@ -41,7 +79,9 @@ function inlay(p: N): N {
   g = max(g, star(7, 3, 6.6, 0.02, 0.3))
   g = max(g, star(24, 7, 20.6, 0.016, 0.13))
   // Round marks between the outer rings.
-  const seat = fract(a.mul(12 / TAU)).sub(0.5).mul(TAU / 12)
+  const seat = fract(a.mul(12 / TAU))
+    .sub(0.5)
+    .mul(TAU / 12)
   const dot = length(vec2(r.mul(cos(seat)).sub(18), r.mul(sin(seat))))
   g = max(g, line(dot.sub(1.15), 0.035))
   g = max(g, line(dot.sub(0.8), 0.014))
@@ -64,7 +104,9 @@ function floorMaterial({ render }: DemoContext) {
   const seam = min(min(cut, cut.oneMinus()).mul(TAU).div(count).mul(r), min(fract(r.div(2.9)), fract(r.div(2.9)).oneMinus()).mul(2.9))
   const joint = step(0.035, 0.012, seam)
   const id = noiseAt(vec2(band.mul(0.173), floor(atan(p.y, p.x).div(TAU).mul(count).add(band.mul(0.37))).mul(0.0917)))
-  const gold = inlay(p).mul(step(-0.42, -0.05, wear.add(fine.mul(0.4)))).toVar()
+  const gold = inlay(p)
+    .mul(step(-0.42, -0.05, wear.add(fine.mul(0.4))))
+    .toVar()
   const stone = mix(color('#0d1020'), color('#232842'), saturate(id.x.mul(0.5).add(0.5).mul(0.6).add(wear.mul(0.35)).add(fine.mul(0.15))))
   m.colorNode = mix(stone.mul(joint.mul(0.7).oneMinus()), color('#f0b860'), gold)
   m.metalnessNode = gold
@@ -85,16 +127,29 @@ const brokenRing = (r: number, wide: number, from: number, to: number, seed: num
         const a = from + ((to - from) * i) / n
         return [Math.cos(a) * r, Math.sin(a) * r, 0]
       })
-      const box = (w: number, d: number): [number, number][] => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]
+      const box = (w: number, d: number): [number, number][] => [
+        [-w / 2, -d / 2],
+        [w / 2, -d / 2],
+        [w / 2, d / 2],
+        [-w / 2, d / 2],
+      ]
       b.use({ surface: 'bronze', tint: '#c9b28a', bevel: 0.08 })
       b.sweep(path, box(wide, wide * 0.34), { up: [0, 0, 1], crease: 30 })
       b.use({ surface: 'gold', bevel: 0.03 })
-      for (const s of [-1, 1]) b.sweep(path.map(([x, y]): V3 => [x * (1 + (s * wide * 0.42) / r), y * (1 + (s * wide * 0.42) / r), 0]), box(wide * 0.09, wide * 0.44), { up: [0, 0, 1], crease: 30 })
+      for (const s of [-1, 1])
+        b.sweep(
+          path.map(([x, y]): V3 => [x * (1 + (s * wide * 0.42) / r), y * (1 + (s * wide * 0.42) / r), 0]),
+          box(wide * 0.09, wide * 0.44),
+          { up: [0, 0, 1], crease: 30 },
+        )
       const marks = Math.round(((to - from) / TAU) * 96)
       for (let i = 1; i < marks; i++) {
         const a = from + ((to - from) * i) / marks
         const long = i % 4 === 0
-        b.group({ at: [Math.cos(a) * r, Math.sin(a) * r, 0], turn: [0, 0, a] }, () => void b.box([wide * (long ? 0.62 : 0.34), wide * 0.05, wide * 0.4], { bevel: 0.02 }))
+        b.group(
+          { at: [Math.cos(a) * r, Math.sin(a) * r, 0], turn: [0, 0, a] },
+          () => void b.box([wide * (long ? 0.62 : 0.34), wide * 0.05, wide * 0.4], { bevel: 0.02 }),
+        )
       }
     },
     { seed, lods: false, ground: false, collide: 'none' },
@@ -110,16 +165,33 @@ const column = (tall: number, seed: number) =>
       const drums = Math.round(tall / 1.7)
       const each = tall / drums
       b.box([2.7, 0.5, 2.7], { from: 'base', at: [0, -0.4, 0] })
-      b.lathe([[1.28, 0.1], [1.32, 0.24], [1.16, 0.4], [1.2, 0.5], [r, 0.66]], { segments: 40 })
+      b.lathe(
+        [
+          [1.28, 0.1],
+          [1.32, 0.24],
+          [1.16, 0.4],
+          [1.2, 0.5],
+          [r, 0.66],
+        ],
+        { segments: 40 },
+      )
       for (let i = 0; i < drums; i++) {
         const k = 1 - (i / drums) * 0.12
         const last = i === drums - 1
-        b.lathe([[r * k, 0], [r * k * 0.995, each * 0.985]], {
-          at: [b.rng.range(-0.025, 0.025), 0.62 + i * each, b.rng.range(-0.025, 0.025)],
-          segments: 96,
-          crease: 60,
-          bump: (a, y) => -0.055 * Math.abs(Math.sin((a * flutes) / 2)) ** 0.6 - (last ? clamp(y / each - 0.4 - Math.sin(a * 2 + seed) * 0.3 - Math.sin(a * 5 + seed * 3) * 0.1, 0, 1) * 1.1 : 0),
-        })
+        b.lathe(
+          [
+            [r * k, 0],
+            [r * k * 0.995, each * 0.985],
+          ],
+          {
+            at: [b.rng.range(-0.025, 0.025), 0.62 + i * each, b.rng.range(-0.025, 0.025)],
+            segments: 96,
+            crease: 60,
+            bump: (a, y) =>
+              -0.055 * Math.abs(Math.sin((a * flutes) / 2)) ** 0.6 -
+              (last ? clamp(y / each - 0.4 - Math.sin(a * 2 + seed) * 0.3 - Math.sin(a * 5 + seed * 3) * 0.1, 0, 1) * 1.1 : 0),
+          },
+        )
       }
     },
     { seed, lods: false, ground: false, collide: 'none' },
@@ -152,8 +224,18 @@ export function mirrorSea(ctx: DemoContext) {
   const kerb = makeModel(
     (b) => {
       b.use({ surface: 'gold', bevel: 0.012 })
-      const at = (r: number, y: number): V3[] => Array.from({ length: 160 }, (_, i) => [Math.cos((i / 160) * TAU) * r, y, -Math.sin((i / 160) * TAU) * r] as const)
-      b.sweep(at(FLOOR, -0.05), [[-0.09, -0.09], [0.09, -0.09], [0.09, 0.09], [-0.09, 0.09]], { loop: true, up: [0, 1, 0] })
+      const at = (r: number, y: number): V3[] =>
+        Array.from({ length: 160 }, (_, i) => [Math.cos((i / 160) * TAU) * r, y, -Math.sin((i / 160) * TAU) * r] as const)
+      b.sweep(
+        at(FLOOR, -0.05),
+        [
+          [-0.09, -0.09],
+          [0.09, -0.09],
+          [0.09, 0.09],
+          [-0.09, 0.09],
+        ],
+        { loop: true, up: [0, 1, 0] },
+      )
     },
     { seed: 1, lods: false, ground: false, collide: 'none' },
   )

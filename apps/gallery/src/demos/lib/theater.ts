@@ -1,8 +1,8 @@
 /** A valley to cast spells in: a lake, a wood, an old tower, and someone to aim at. */
 import { Combatant, combatModule, Fighter } from '@gf/combat'
-import { at, clamp, type Entity, hash01, lerp, smoothstep, Transform } from '@gf/core'
+import { at, clamp, type Entity, hash01, lerp, Player, smoothstep, Transform } from '@gf/core'
 import { Caster, type Magic, magicModule } from '@gf/magic'
-import { Motor, movementModule } from '@gf/movement'
+import { cameraModule, Motor, movementModule, playerModule } from '@gf/movement'
 import { Breakable, destructionModule, Layer, physicsModule, type Structure, towerPlan } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
 import { Flora } from '@gf/procgen/flora/index'
@@ -107,6 +107,8 @@ export interface TheaterOptions {
   wood?: boolean
   /** Use the full land with its forest and grass. Without it the hills are one plain mesh, which draws many times faster. */
   land?: boolean
+  /** Put a person in the caster's shoes, with a camera that follows. */
+  play?: boolean
 }
 
 export interface Theater {
@@ -116,6 +118,8 @@ export interface Theater {
   mage: Mage
   targets: Entity[]
   tower: Structure | null
+  /** Set the targets that were beaten back on their feet. */
+  raise(): void
   /** Put everything back where it was: ground, tower, targets, and caster. */
   reset(caster?: [x: number, z: number, yaw: number]): void
 }
@@ -131,11 +135,20 @@ export const TARGETS: [number, number][] = [
 
 export async function theater({ game, render }: DemoContext, o: TheaterOptions = {}): Promise<Theater> {
   const full = o.land !== false
-  await game.use(procgenModule({ resolution: full ? 1024 : 256 }), physicsModule(), destructionModule(), movementModule(), combatModule({ control: false, feel: false }))
+  await game.use(
+    procgenModule({ resolution: full ? 1024 : 256 }),
+    physicsModule(),
+    destructionModule(),
+    movementModule(),
+    combatModule({ control: false, feel: false }),
+  )
+  if (o.play) await game.use(cameraModule(), playerModule())
   if (full) await game.use(landModule({ source, palette: 'autumn', viewDistance: 9000 }))
   await game.use(
     vfxModule(),
-    magicModule(full ? {} : { ground: (x, z) => ({ height: groundHeight(x, z), fuel: 0.66, water: groundHeight(x, z) < WATER, waterLevel: WATER }) }),
+    magicModule(
+      full ? {} : { ground: (x, z) => ({ height: groundHeight(x, z), fuel: 0.66, water: groundHeight(x, z) < WATER, waterLevel: WATER }) },
+    ),
     destructionViewModule(),
   )
   const land = game.maybe('land')
@@ -161,6 +174,7 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
     Fighter({ weapons: ['staff'] }),
     Caster({ spells: [...magic.book.keys()], mana: 1000, maxMana: 1000, regen: 200 }),
   )
+  if (o.play) game.world.add(hero, Player())
   const mage = new Mage(game, render, magic, hero, 'scholar')
   const tip = new THREE.Vector3()
   magic.handOf = (e: Entity, out: THREE.Vector3) => (e === hero ? out.copy(tip) : null)
@@ -182,7 +196,10 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
   let tower: Structure | null = null
   if (o.tower !== false) {
     const { x, z } = PLACES.tower
-    const e = game.world.spawn(at(x, groundHeight(x, z) - 0.1, z, 0.5), Breakable({ plan: towerPlan({ radius: 3.2, height: 14, top: 'roof', seed: 4 }), id: 'tower', seed: 3 }))
+    const e = game.world.spawn(
+      at(x, groundHeight(x, z) - 0.1, z, 0.5),
+      Breakable({ plan: towerPlan({ radius: 3.2, height: 14, top: 'roof', seed: 4 }), id: 'tower', seed: 3 }),
+    )
     game.advance(1 / 60)
     tower = game.world.need(e, Breakable).structure
   }
@@ -207,7 +224,7 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
   const show = (dt: number) => {
     mage.update(dt)
     mage.tip(tip)
-    targets.forEach((e, i) => place(e, dolls[i]))
+    for (const [i, e] of targets.entries()) place(e, dolls[i])
   }
   game.system('update', 205, 'theater:figures', show)
   show(0)
@@ -220,6 +237,13 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
     mage,
     targets,
     tower,
+    raise() {
+      targets.forEach((e, i) => {
+        if (game.world.exists(e) && !game.world.get(e, Combatant)?.dead) return
+        if (game.world.exists(e)) game.world.destroy(e)
+        targets[i] = raise(i)
+      })
+    },
     reset(caster) {
       home = caster ?? home
       magic.clear()
@@ -262,7 +286,9 @@ function plainGround(game: DemoContext['game'], render: RenderService) {
   const broad = noiseAt(here.div(60)).x
   const fine = noiseAt(here.div(5)).y.toVar()
   const blades = noiseAt(here.div(1.1)).x.toVar()
-  const grass = mix(color('#36501f'), color('#77703a'), smoothNode(0.35, 0.7, broad.mul(0.6).add(fine.mul(0.4)))).mul(blades.mul(0.8).add(0.6))
+  const grass = mix(color('#36501f'), color('#77703a'), smoothNode(0.35, 0.7, broad.mul(0.6).add(fine.mul(0.4)))).mul(
+    blades.mul(0.8).add(0.6),
+  )
   const rock = mix(color('#6d6a66'), color('#454449'), fine)
   const lush = mix(color('#2f6b22'), color('#8cc04a'), blades)
   const rough = fine.sub(0.5)
@@ -274,15 +300,23 @@ function plainGround(game: DemoContext['game'], render: RenderService) {
   c = mix(c, mix(color('#8fb8cf'), color('#eaf5fb'), blades), ice)
   m.colorNode = c
   m.roughnessNode = mix(mix(float(0.95), float(0.22), s.wet.clamp(0, 1)), float(0.4), ice)
-  m.emissiveNode = vec3(1, 0.24, 0.03).mul(s.heat.clamp(0, 1).mul(smoothNode(0.45, 0.8, noiseAt(here.div(0.8)).z.add(s.heat.mul(0.2)))).mul(3.2))
+  m.emissiveNode = vec3(1, 0.24, 0.03).mul(
+    s.heat
+      .clamp(0, 1)
+      .mul(smoothNode(0.45, 0.8, noiseAt(here.div(0.8)).z.add(s.heat.mul(0.2))))
+      .mul(3.2),
+  )
   const mesh = new THREE.Mesh(g, m)
   mesh.receiveShadow = mesh.castShadow = true
   render.add(mesh)
 
   const [cells, size] = [150, 300]
   const heights = new Float32Array((cells + 1) ** 2)
-  for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) heights[j * (cells + 1) + i] = groundHeight((i / cells - 0.5) * size, (j / cells - 0.5) * size)
-  game.service('physics').addStatic({ kind: 'heightfield', cells, size, heights }, new THREE.Vector3(), null, { layer: Layer.terrain, surface: 'grass' })
+  for (let j = 0; j <= cells; j++)
+    for (let i = 0; i <= cells; i++) heights[j * (cells + 1) + i] = groundHeight((i / cells - 0.5) * size, (j / cells - 0.5) * size)
+  game
+    .service('physics')
+    .addStatic({ kind: 'heightfield', cells, size, heights }, new THREE.Vector3(), null, { layer: Layer.terrain, surface: 'grass' })
 }
 
 /** A practice figure: straw on a post, in a tin hat. */

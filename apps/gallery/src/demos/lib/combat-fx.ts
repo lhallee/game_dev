@@ -495,9 +495,9 @@ export function combatFx({ game, render }: DemoContext, o: CombatFxOptions) {
 const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2)
 
 /**
- * `fx.ghost`, for bodies that have already been drawn. Drawing pads a
- * skeleton's bone matrices to fill a texture, and a new ghost has no room for
- * the padding, so it is hidden while the copy is made.
+ * `fx.ghost` for characters. Their skeletons pad the bone matrices to fill a
+ * texture, and a new ghost has no room for the padding, so it is hidden while
+ * the copy is made.
  */
 function afterimage(fx: Pick<Effect, 'ghost'>, body: THREE.Object3D, o: Parameters<Effect['ghost']>[1]) {
   const padded: [THREE.Skeleton, Float32Array][] = []

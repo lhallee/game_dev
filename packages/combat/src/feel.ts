@@ -50,7 +50,8 @@ export function installFeel(combat: Combat): () => void {
       const stop = stopFor(h)
       // Held in hand, a weapon stops with whatever it bites into. An archer doesn't.
       const inHand = h.attacker !== null && h.spec.tags.includes('melee')
-      if (stop >= feel.worldStop && mine) time.hitStop(stop)
+      // A hair short, or rounding in the clock's countdown holds one frame too many.
+      if (stop >= feel.worldStop && mine) time.hitStop(stop - 1e-3)
       else if (stop > 0) {
         combat.freeze(h.target, stop)
         if (inHand && h.attacker !== null) combat.freeze(h.attacker, stop)
