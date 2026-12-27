@@ -130,6 +130,56 @@ export interface AttackEvent {
   target: Entity | null
 }
 
+/** Where a blow comes from. */
+export interface Strike {
+  attacker: Entity | null
+  /** Point of contact. */
+  at: Vector3
+  /** Which way the blow travels. */
+  direction: Vector3
+}
+
+/** A hit on its way in. Modifiers may change it before it lands. */
+export interface PendingHit {
+  target: Entity
+  strike: Strike
+  spec: HitSpec
+  /** Starts as `spec.damage`. */
+  damage: number
+  poise: number
+  critical: boolean
+}
+
+export interface CombatService {
+  /** Do these two want to hurt each other? */
+  hostile(a: Entity, b: Entity): boolean
+  /** Land a blow. This is the only way anything loses health. Returns null if there was nothing to hit. */
+  strike(target: Entity, spec: HitSpec, from: Strike): HitEvent | null
+  /**
+   * Hit every enemy of the attacker within a sphere, each at most once.
+   * `falloff` 1 fades damage to nothing at the rim, 0 hits everyone equally.
+   */
+  strikeArea(at: Vector3, radius: number, spec: HitSpec, o: { attacker: Entity | null; falloff?: number; direction?: Vector3 }): HitEvent[]
+  /** Combatants near a point, nearest first. */
+  near(at: Vector3, radius: number, accept?: (e: Entity) => boolean): Entity[]
+  /** Begin an attack from the character's moveset. Returns false if it can't right now. */
+  attack(e: Entity, move: string, target?: Entity | null): boolean
+  /** Free to start something new: not staggered, dead, or committed to an attack. */
+  canAct(e: Entity): boolean
+  /** Raise or lower a guard. */
+  guard(e: Entity, up: boolean): void
+  heal(e: Entity, amount: number, source?: Entity | null): void
+  addStatus(e: Entity, status: string, amount: number, source?: Entity | null): void
+  /** Called in order for every hit before it lands. `@gf/rpg` adds stats and equipment here. */
+  readonly modifiers: ((hit: PendingHit) => void)[]
+}
+
+declare module '@gf/core' {
+  interface ServiceMap {
+    combat: CombatService
+  }
+}
+
 declare module '@gf/core' {
   interface GameEvents {
     'combat:hit': HitEvent

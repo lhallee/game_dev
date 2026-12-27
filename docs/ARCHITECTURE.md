@@ -75,7 +75,8 @@ These types are the seams between packages. Change one only with everything that
 | Contract | Where | Written by | Read by |
 |---|---|---|---|
 | `Motor` | `movement/motor.ts` | Player control and AI write `intent`; the motor writes the rest | anim, combat, ai, audio, camera |
-| `Combatant`, `HitSpec` | `combat/types.ts` | combat | magic, ai, rpg, ui |
+| `Combatant`, `HitSpec`, `CombatService` | `combat/types.ts` | combat | magic, ai, rpg, ui |
+| `Caster`, `MagicService` | `magic/types.ts` | magic | ai, ui, player control |
 | `Land` | `world/types.ts` | world | physics users, ai, magic, story, ui |
 | `GroundField` | `render/ground-field.ts` | magic, vfx, footsteps | terrain, grass, water, gameplay |
 | `LandSource` | `world/source.ts` | Earth and noise sources | terrain, scatter, water |

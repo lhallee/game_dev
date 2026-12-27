@@ -14,6 +14,7 @@
     "@gf/combat": "workspace:*",
     "@gf/movement": "workspace:*",
     "@gf/physics": "workspace:*",
-    "@gf/world": "workspace:*"
+    "@gf/world": "workspace:*",
+    "@gf/magic": "workspace:*"
   }
 }
