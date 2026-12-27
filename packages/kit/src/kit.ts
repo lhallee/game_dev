@@ -1,4 +1,4 @@
-import { applyTunables, DEG, type Entity, Game, MemoryStorage, Player, Transform, yawOf } from '@gf/core'
+import { applyTunables, DEG, type Entity, Game, MemoryStorage, Order, Player, Transform, yawOf, yawToDir } from '@gf/core'
 import { Motor, OrbitRig } from '@gf/movement'
 import type { LandService, LandSource, LatLon } from '@gf/world'
 import { Vector3 } from 'three'
@@ -14,6 +14,7 @@ import { bindTalk, type Curtain } from './bind/talk.ts'
 import { Bodies } from './bodies.ts'
 import { Cast } from './cast.ts'
 import { checkGame } from './check.ts'
+import { keepClear, lane } from './clearings.ts'
 import type { GameDef, StartOptions } from './define.ts'
 import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
@@ -50,6 +51,8 @@ export class Kit {
   private readonly ahead: Ahead
   /** Counts comings and goings, so whatever was still on its way when the player left does nothing on arrival. */
   private turn = 0
+  private framed = false
+  private opening = { yaw: 0, time: 0 }
 
   /** Build a game and everything in it. It's ready for `toTitle` or `newGame` when this resolves. */
   static async create(def: GameDef, screen: Screen | null = null, o: StartOptions = {}): Promise<Kit> {
@@ -108,6 +111,7 @@ export class Kit {
     bindHero(game, def.hero ?? {}, this.bodies)
     bindFoes(game)
     clearFallen(game)
+    keepClear(game)
     this.ahead = new Ahead(game)
     bindSettings(game, { quality: o.quality })
     bindHud(game)
@@ -169,20 +173,44 @@ export class Kit {
     game.maybe('story')?.clock.set(1, hour ?? def.world.hour ?? 9)
     this.sky.jump()
     await this.land.load(x, z, 24)
-    if (orbit) {
-      // The middle of the circle is a little above the ground, so the horizon sits below the title.
-      orbit.center = new Vector3(x, groundAt(game, x, z) + 3, z)
-      orbit.distance = Math.hypot(distance, height)
-      orbit.pitch = -Math.atan2(height, distance)
-      orbit.yaw = bearingToYaw(facing)
-      orbit.spin = 0.012
-      const camera = game.service('camera')
-      camera.use(orbit, { seconds: 0 })
-      camera.snap()
-    }
+    if (orbit) this.frame(orbit, x, z, distance, height, bearingToYaw(facing))
     if (!(await this.show(mine))) return
     this.state = 'title'
     void game.service('ui').screens.open('title')
+  }
+
+  /**
+   * Compose the picture behind the title: the place stands right of the
+   * middle, away from the menu, under a horizon in the upper half.
+   */
+  private frame(orbit: OrbitRig, x: number, z: number, distance: number, height: number, yaw: number) {
+    const { game, land } = this
+    const ahead = yawToDir(yaw, new Vector3())
+    const eye = { x: x - ahead.x * distance, z: z - ahead.z * distance }
+    const ground = groundAt(game, x, z)
+    // On a slope the camera could end up inside the hill behind it.
+    const lift = Math.max(height, groundAt(game, eye.x, eye.z, ground) - ground + 4)
+    const aside = distance * 0.17
+    orbit.center = new Vector3(x + ahead.z * aside, ground + lift * 0.72, z - ahead.x * aside)
+    orbit.distance = distance
+    orbit.pitch = -Math.atan2(lift * 0.28, distance)
+    orbit.spin = 0
+    this.opening = { yaw, time: 0 }
+    orbit.yaw = yaw
+    if (!this.framed) {
+      this.framed = true
+      // It sways by a few degrees, so the lane has to be a little wider than the view at its start.
+      lane(game, eye.x, eye.z, x, z, 11)
+      land.track(new Vector3(eye.x, ground, eye.z))
+      game.system('update', Order.update.camera - 20, 'kit:opening', (dt) => {
+        if (this.state !== 'title') return
+        this.opening.time += dt
+        orbit.yaw = this.opening.yaw + Math.sin(this.opening.time * 0.05) * 0.12
+      })
+    }
+    const camera = game.service('camera')
+    camera.use(orbit, { seconds: 0 })
+    camera.snap()
   }
 
   /** Begin the story from the start. */
