@@ -18,8 +18,7 @@ export const angleDelta = (a: number, b: number) => {
   return d
 }
 /** Move `x` toward `target` by at most `step`. */
-export const approach = (x: number, target: number, step: number) =>
-  x < target ? Math.min(x + step, target) : Math.max(x - step, target)
+export const approach = (x: number, target: number, step: number) => (x < target ? Math.min(x + step, target) : Math.max(x - step, target))
 /** Turn from angle `a` toward `b` by at most `step` radians along the short way. */
 export const approachAngle = (a: number, b: number, step: number) => {
   const d = angleDelta(a, b)
@@ -29,9 +28,7 @@ export const approachAngle = (a: number, b: number, step: number) => {
  * Frame-rate independent exponential smoothing. `lambda` is the decay rate:
  * roughly 63% of the gap closes every 1/lambda seconds.
  */
-export const damp = (x: number, target: number, lambda: number, dt: number) =>
-  target + (x - target) * Math.exp(-lambda * dt)
-export const dampAngle = (a: number, b: number, lambda: number, dt: number) =>
-  a + angleDelta(a, b) * (1 - Math.exp(-lambda * dt))
+export const damp = (x: number, target: number, lambda: number, dt: number) => target + (x - target) * Math.exp(-lambda * dt)
+export const dampAngle = (a: number, b: number, lambda: number, dt: number) => a + angleDelta(a, b) * (1 - Math.exp(-lambda * dt))
 /** Positive modulo. */
 export const mod = (a: number, n: number) => ((a % n) + n) % n

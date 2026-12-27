@@ -1,7 +1,7 @@
 import { at, Game, MemoryStorage, Transform } from '@gf/core'
 import { Vector3 } from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Body, Layer, physicsModule, type PhysicsService } from '../src/index.ts'
+import { Body, Layer, type PhysicsService, physicsModule } from '../src/index.ts'
 
 let game: Game
 let p: PhysicsService
@@ -21,13 +21,20 @@ function terrain(cx: number, cz: number) {
   const heights = new Float32Array((cells + 1) ** 2)
   for (let j = 0; j <= cells; j++)
     for (let i = 0; i <= cells; i++) heights[j * (cells + 1) + i] = height((i / cells - 0.5) * size, (j / cells - 0.5) * size)
-  return p.addStatic({ kind: 'heightfield', cells, size, heights }, new Vector3(cx, 0, cz), null, { layer: Layer.terrain, surface: 'grass' })
+  return p.addStatic({ kind: 'heightfield', cells, size, heights }, new Vector3(cx, 0, cz), null, {
+    layer: Layer.terrain,
+    surface: 'grass',
+  })
 }
 
 describe('queries', () => {
   it('reads heightfields with the documented axes', () => {
     terrain(0, 0)
-    for (const [x, z] of [[4, 6], [-12, 10], [20, -20]]) {
+    for (const [x, z] of [
+      [4, 6],
+      [-12, 10],
+      [20, -20],
+    ]) {
       const h = p.raycast(new Vector3(x, 50, z), down, 100)
       expect(h?.point.y).toBeCloseTo(height(x, z), 1)
       expect(h?.layer).toBe(Layer.terrain)

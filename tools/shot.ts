@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { launchBrowser, openPage } from './lib/browser.ts'
 import { ensureServer } from './lib/server.ts'
+import { takeSlot } from './lib/slots.ts'
 
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
@@ -35,6 +36,7 @@ const root = resolve(import.meta.dirname, '..')
 const outDir = join(root, '.shots')
 mkdirSync(outDir, { recursive: true })
 
+await takeSlot(root)
 const base = await ensureServer(o.game ? join(root, 'games', o.game) : join(root, 'apps/gallery'))
 const browser = await launchBrowser()
 let failed = 0
@@ -50,7 +52,11 @@ try {
 
   for (const name of names) {
     const t0 = Date.now()
-    const query = new URLSearchParams([...(o.game ? [] : [['demo', name]]), ['shot', '1'], ...o.query.flatMap((q) => [...new URLSearchParams(q)])])
+    const query = new URLSearchParams([
+      ...(o.game ? [] : [['demo', name]]),
+      ['shot', '1'],
+      ...o.query.flatMap((q) => [...new URLSearchParams(q)]),
+    ])
     const page = await openPage(browser, `${base.url}/?${query}`, Number(o.width), Number(o.height), (line) => {
       if (!o.quiet || line.startsWith('error')) console.log(`  ${line}`)
     })

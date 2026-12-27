@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import {
-  angleDelta, applyTunables, at, changedTunables, curve, defineComponent, fbm2, Game, hash01, Input, MemoryStorage,
-  Order, resetTunables, ridged2, Rng, SaveManager, Sequence, simplex2, simplex3, Spring, Time, Transform, tune,
-  tunablesFromQuery, World, worley2, yawOf, yawToDir,
+  angleDelta,
+  applyTunables,
+  at,
+  changedTunables,
+  curve,
+  defineComponent,
+  fbm2,
+  Game,
+  hash01,
+  Input,
+  MemoryStorage,
+  Order,
+  Rng,
+  resetTunables,
+  ridged2,
+  SaveManager,
+  Sequence,
+  Spring,
+  simplex2,
+  simplex3,
+  Time,
+  Transform,
+  tunablesFromQuery,
+  tune,
+  World,
+  worley2,
+  yawOf,
+  yawToDir,
 } from '../src/index.ts'
 
 const A = defineComponent('A', () => ({ n: 0 }))
@@ -282,8 +307,24 @@ describe('math', () => {
     }
   })
   it('evaluates curves', () => {
-    expect(curve([[0, 0], [1, 10]], 0.5)).toBe(5)
-    expect(curve([[0, 1], [1, 2]], 9)).toBe(2)
+    expect(
+      curve(
+        [
+          [0, 0],
+          [1, 10],
+        ],
+        0.5,
+      ),
+    ).toBe(5)
+    expect(
+      curve(
+        [
+          [0, 1],
+          [1, 2],
+        ],
+        9,
+      ),
+    ).toBe(2)
   })
 })
 

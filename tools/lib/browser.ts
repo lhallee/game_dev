@@ -18,11 +18,7 @@ export async function launchBrowser(): Promise<Browser> {
       : ['--enable-features=Vulkan']),
   ]
   const candidates = [process.env.GF_CHROMIUM, '/opt/pw-browsers/chromium'].filter((p): p is string => !!p && existsSync(p))
-  const attempts = [
-    ...candidates.map((executablePath) => ({ executablePath, args })),
-    { channel: 'chrome', args },
-    { args },
-  ]
+  const attempts = [...candidates.map((executablePath) => ({ executablePath, args })), { channel: 'chrome', args }, { args }]
   let last: unknown
   for (const a of attempts) {
     try {
@@ -36,7 +32,13 @@ export async function launchBrowser(): Promise<Browser> {
   )
 }
 
-export async function openPage(browser: Browser, url: string, width: number, height: number, log: (line: string) => void = () => {}): Promise<Page> {
+export async function openPage(
+  browser: Browser,
+  url: string,
+  width: number,
+  height: number,
+  log: (line: string) => void = () => {},
+): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   const seen = new Set<string>()
   const once = (line: string) => {

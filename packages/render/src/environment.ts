@@ -73,9 +73,34 @@ export class Environment {
 
   /** Shader inputs. Any material can use these. */
   readonly u: Record<
-    | 'sunDir' | 'moonDir' | 'keyDir' | 'keyColor' | 'ambient' | 'sunGlow' | 'moonGain' | 'skyTint' | 'nightGlow' | 'starGain'
-    | 'fogDensity' | 'fogHeight' | 'fogBase' | 'fogColor' | 'fogTint' | 'haze' | 'time' | 'wind' | 'windOffset'
-    | 'wetness' | 'snow' | 'originTile' | 'originNoise' | 'cloudCover' | 'cloudDensity' | 'cloudHeight' | 'cloudScale' | 'moonPhase',
+    | 'sunDir'
+    | 'moonDir'
+    | 'keyDir'
+    | 'keyColor'
+    | 'ambient'
+    | 'sunGlow'
+    | 'moonGain'
+    | 'skyTint'
+    | 'nightGlow'
+    | 'starGain'
+    | 'fogDensity'
+    | 'fogHeight'
+    | 'fogBase'
+    | 'fogColor'
+    | 'fogTint'
+    | 'haze'
+    | 'time'
+    | 'wind'
+    | 'windOffset'
+    | 'wetness'
+    | 'snow'
+    | 'originTile'
+    | 'originNoise'
+    | 'cloudCover'
+    | 'cloudDensity'
+    | 'cloudHeight'
+    | 'cloudScale'
+    | 'moonPhase',
     N
   >
   readonly skyTexture: THREE.DataTexture

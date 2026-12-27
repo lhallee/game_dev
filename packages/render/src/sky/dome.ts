@@ -1,8 +1,29 @@
 import * as THREE from 'three/webgpu'
 import type { Environment } from '../environment.ts'
 import {
-  abs, acos, asin, clamp, dot, exp, float, floor, Fn, fract, length, max, mix, mx_noise_float, type N, normalize,
-  positionLocal, pow, sin, smoothstep, sqrt, vec2, vec3,
+  abs,
+  acos,
+  asin,
+  clamp,
+  dot,
+  exp,
+  Fn,
+  float,
+  floor,
+  fract,
+  length,
+  max,
+  mix,
+  mx_noise_float,
+  type N,
+  normalize,
+  positionLocal,
+  pow,
+  sin,
+  smoothstep,
+  sqrt,
+  vec2,
+  vec3,
 } from '../tsl.ts'
 import { SKY_H, SKY_W } from './atmosphere.ts'
 
@@ -16,8 +37,14 @@ function sampleSky(tex: N, dir: N, lightDir: N): N {
   const el = asin(clamp(dir.y, -1, 1))
   const v = sqrt(abs(el).div(HALF_PI)).mul(el.sign()).mul(0.5).add(0.5)
   const uv = vec2(
-    phi.mul(SKY_W - 1).add(0.5).div(SKY_W),
-    v.mul(SKY_H - 1).add(0.5).div(SKY_H),
+    phi
+      .mul(SKY_W - 1)
+      .add(0.5)
+      .div(SKY_W),
+    v
+      .mul(SKY_H - 1)
+      .add(0.5)
+      .div(SKY_H),
   )
   return tex.sample(uv).rgb
 }
@@ -26,16 +53,15 @@ function sampleSky(tex: N, dir: N, lightDir: N): N {
 export const skyLight = (env: Environment, dir: N): N => {
   const u = env.u
   const day = sampleSky(env.skyNode, dir, u.sunDir).mul(u.sunGlow)
-  const moon = sampleSky(env.moonNode, dir, u.moonDir).mul(u.moonGain).mul(vec3(0.8, 1, 1.35))
+  const moon = sampleSky(env.moonNode, dir, u.moonDir)
+    .mul(u.moonGain)
+    .mul(vec3(0.8, 1, 1.35))
   const glow = mix(vec3(0.0055, 0.008, 0.014), vec3(0.0016, 0.0028, 0.0068), smoothstep(-0.05, 0.7, dir.y)).mul(u.nightGlow)
   return day.add(moon).add(glow).mul(u.skyTint)
 }
 
-const hash3 = (p: N): N => fract(sin(vec3(
-  dot(p, vec3(127.1, 311.7, 74.7)),
-  dot(p, vec3(269.5, 183.3, 246.1)),
-  dot(p, vec3(113.5, 271.9, 124.6)),
-)).mul(43758.5453))
+const hash3 = (p: N): N =>
+  fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))).mul(43758.5453))
 
 /** Procedural stars. Games set in a real place and time replace these with the true night sky. */
 const stars = (dir: N): N => {
@@ -50,7 +76,8 @@ const stars = (dir: N): N => {
 
 /** Layered cloud density at a position on the cloud plane, in units of cloud scale. */
 const cloudShape = (p: N, t: N, cover: N): N => {
-  const base = mx_noise_float(vec3(p.mul(0.9), t.mul(0.35))).mul(0.62)
+  const base = mx_noise_float(vec3(p.mul(0.9), t.mul(0.35)))
+    .mul(0.62)
     .add(mx_noise_float(vec3(p.mul(2.1).add(7.3), t.mul(0.6))).mul(0.3))
     .add(mx_noise_float(vec3(p.mul(4.7).add(3.1), t)).mul(0.17))
     .add(mx_noise_float(vec3(p.mul(10.3), t.mul(1.6))).mul(0.085))
@@ -68,8 +95,12 @@ const addClouds = (env: Environment, dir: N, sky: N): N => {
   const p = dir.xz.mul(reach).add(u.windOffset.mul(6)).div(u.cloudScale)
   const t = u.time.mul(0.012)
   const d = cloudShape(p, t, u.cloudCover).toVar()
-  const toSun = normalize(u.keyDir.xz.add(1e-4)).mul(max(float(0.1), u.keyDir.y.oneMinus())).mul(0.13)
-  const shade = cloudShape(p.add(toSun), t, u.cloudCover).mul(0.65).add(cloudShape(p.add(toSun.mul(2.4)), t, u.cloudCover).mul(0.35))
+  const toSun = normalize(u.keyDir.xz.add(1e-4))
+    .mul(max(float(0.1), u.keyDir.y.oneMinus()))
+    .mul(0.13)
+  const shade = cloudShape(p.add(toSun), t, u.cloudCover)
+    .mul(0.65)
+    .add(cloudShape(p.add(toSun.mul(2.4)), t, u.cloudCover).mul(0.35))
   const lit = exp(shade.mul(u.cloudDensity).mul(-2.1))
   const facing = max(dot(dir, u.keyDir), 0)
   const silver = pow(facing, 14).mul(d.oneMinus()).mul(1.8)
@@ -93,18 +124,43 @@ export const skyColor = (env: Environment, dir: N, f: SkyFeatures = {}): N =>
   Fn(() => {
     const u = env.u
     const c = skyLight(env, dir).toVar()
-    if (f.stars) c.addAssign(stars(dir).mul(u.starGain).mul(smoothstep(-0.02, 0.25, dir.y)).mul(0.05))
+    if (f.stars)
+      c.addAssign(
+        stars(dir)
+          .mul(u.starGain)
+          .mul(smoothstep(-0.02, 0.25, dir.y))
+          .mul(0.05),
+      )
     if (f.disks) {
       const s = dot(dir, u.sunDir)
       const above = smoothstep(-0.02, 0.005, dir.y)
-      c.addAssign(u.keyColor.mul(smoothstep(0.99985, 0.99994, s).mul(26).add(pow(max(s, 0), 900).mul(0.7))).mul(above).mul(u.nightGlow.oneMinus()))
+      c.addAssign(
+        u.keyColor
+          .mul(
+            smoothstep(0.99985, 0.99994, s)
+              .mul(26)
+              .add(pow(max(s, 0), 900).mul(0.7)),
+          )
+          .mul(above)
+          .mul(u.nightGlow.oneMinus()),
+      )
       const m = dot(dir, u.moonDir)
       const disk = smoothstep(0.99978, 0.9998, m)
       // Offset a second disk to carve out the phase.
       const side = normalize(vec3(u.moonDir.z, 0, u.moonDir.x.negate()).add(1e-4))
       const offset = dot(dir, side).div(sqrt(float(1).sub(0.99979 * 0.99979)))
       const lit = smoothstep(-0.2, 0.2, offset.add(u.moonPhase.mul(2).sub(1)))
-      c.addAssign(vec3(0.95, 0.97, 1).mul(disk.mul(lit).mul(0.9).add(pow(max(m, 0), 500).mul(0.05))).mul(u.starGain).mul(above))
+      c.addAssign(
+        vec3(0.95, 0.97, 1)
+          .mul(
+            disk
+              .mul(lit)
+              .mul(0.9)
+              .add(pow(max(m, 0), 500).mul(0.05)),
+          )
+          .mul(u.starGain)
+          .mul(above),
+      )
     }
     if (f.clouds) return addClouds(env, dir, c)
     return c
@@ -141,7 +197,10 @@ export const aerialPerspective = (env: Environment, color: N, worldPos: N, camPo
     const a = exp(max(h0.sub(base), scale.mul(-2)).div(scale).negate())
     const b = exp(max(h1.sub(base), scale.mul(-2)).div(scale).negate())
     const dh = h1.sub(h0)
-    const slanted = a.sub(b).mul(scale).div(abs(dh).lessThan(1).select(float(1), dh))
+    const slanted = a
+      .sub(b)
+      .mul(scale)
+      .div(abs(dh).lessThan(1).select(float(1), dh))
     return dist.mul(abs(dh).lessThan(1).select(a, slanted))
   }
   const ray3 = vec3(5.802e-6, 13.558e-6, 33.1e-6).mul(depth(float(8000), float(0)))

@@ -1,14 +1,52 @@
-import * as THREE from 'three/webgpu'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { smaa } from 'three/addons/tsl/display/SMAANode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
+import * as THREE from 'three/webgpu'
 import type { Quality } from '../quality.ts'
 import type { GradeProfile, StyleProfile } from '../style.ts'
 import {
-  abs, acesFilmicToneMapping, agxToneMapping, atan, clamp, convertToTexture, depthToViewZ, dot, emissive, float, Fn, fract, If, length,
-  Loop, luminance, max, min, mix, mrt, type N, normalView, output, packNormalToRGB, pass, pow, sample, saturate, screenSize, screenUV, sin, smoothstep, sRGBTransferOETF, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
+  abs,
+  acesFilmicToneMapping,
+  agxToneMapping,
+  atan,
+  clamp,
+  convertToTexture,
+  depthToViewZ,
+  dot,
+  emissive,
+  Fn,
+  float,
+  fract,
+  If,
+  Loop,
+  length,
+  luminance,
+  max,
+  min,
+  mix,
+  mrt,
+  type N,
+  normalView,
+  output,
+  packNormalToRGB,
+  pass,
+  pow,
+  sample,
+  saturate,
+  screenSize,
+  screenUV,
+  sin,
+  smoothstep,
+  sRGBTransferOETF,
+  step,
+  uniform,
+  unpackRGBToNormal,
+  vec2,
+  vec3,
+  vec4,
+  velocity,
 } from '../tsl.ts'
 
 /** Momentary effects drawn over the finished frame. Drive them through `ScreenFx`. */
@@ -41,8 +79,23 @@ export class FramePipeline {
   readonly pipeline: THREE.RenderPipeline
   readonly screen: ScreenUniforms
   readonly grade: Record<
-    | 'exposure' | 'contrast' | 'saturation' | 'vibrance' | 'temperature' | 'shadows' | 'highlights' | 'splitTone'
-    | 'bloomStrength' | 'bloomRadius' | 'bloomThreshold' | 'vignette' | 'grain' | 'outlineWidth' | 'outlineColor' | 'outlineOpacity' | 'aoStrength',
+    | 'exposure'
+    | 'contrast'
+    | 'saturation'
+    | 'vibrance'
+    | 'temperature'
+    | 'shadows'
+    | 'highlights'
+    | 'splitTone'
+    | 'bloomStrength'
+    | 'bloomRadius'
+    | 'bloomThreshold'
+    | 'vignette'
+    | 'grain'
+    | 'outlineWidth'
+    | 'outlineColor'
+    | 'outlineOpacity'
+    | 'aoStrength',
     N
   >
   /** The scene pass and its outputs, for stages that need depth, normals, or motion. */
@@ -176,7 +229,17 @@ export class FramePipeline {
     const normalAt = sample((uv: N) => unpackRGBToNormal(normalTex.sample(uv)))
     const viewZ = scenePass.getViewZNode('depth')
     const ctx: StageContext = {
-      scenePass, colorTex, depthTex, normalTex, normalAt, emissiveTex, velocityTex, viewZ, camera: this.camera, scene: this.scene, quality: q,
+      scenePass,
+      colorTex,
+      depthTex,
+      normalTex,
+      normalAt,
+      emissiveTex,
+      velocityTex,
+      viewZ,
+      camera: this.camera,
+      scene: this.scene,
+      quality: q,
     }
 
     let hdr: N = colorTex
@@ -201,7 +264,10 @@ export class FramePipeline {
       const c = vec4(beforeInk).toVar()
       If(g.outlineOpacity.greaterThan(0.001), () => {
         const px = g.outlineWidth.mul(screenSize.y.div(1080)).div(screenSize)
-        const zAt = (o: N) => depthToViewZ(depthTex.sample(screenUV.add(o)).r, this.near, this.far, this.camera).negate().div(this.far)
+        const zAt = (o: N) =>
+          depthToViewZ(depthTex.sample(screenUV.add(o)).r, this.near, this.far, this.camera)
+            .negate()
+            .div(this.far)
         const z = zAt(vec2(0, 0)).toVar()
         const o1 = vec2(px.x, px.y)
         const o2 = vec2(px.x.negate(), px.y)
@@ -239,11 +305,8 @@ export class FramePipeline {
       const away = uv.sub(center)
       const r2 = dot(away, away)
       const split = s.chroma.mul(r2.add(0.05)).mul(0.06)
-      const tap = (o: N): N => vec3(
-        hdrTex.sample(uv.add(o).add(away.mul(split))).r,
-        hdrTex.sample(uv.add(o)).g,
-        hdrTex.sample(uv.add(o).sub(away.mul(split))).b,
-      )
+      const tap = (o: N): N =>
+        vec3(hdrTex.sample(uv.add(o).add(away.mul(split))).r, hdrTex.sample(uv.add(o)).g, hdrTex.sample(uv.add(o).sub(away.mul(split))).b)
       const c = tap(vec2(0, 0)).toVar()
       If(s.radialBlur.greaterThan(0.001), () => {
         const sum = c.toVar()
@@ -263,12 +326,18 @@ export class FramePipeline {
       c.assign(mix(c, c.mul(split3), g.splitTone))
       c.assign(pow(max(c, 0).div(0.18), vec3(g.contrast)).mul(0.18))
       const l2 = luminance(c)
-      const chroma = max(c.r, max(c.g, c.b)).sub(min(c.r, min(c.g, c.b))).div(max(max(c.r, max(c.g, c.b)), 1e-4))
+      const chroma = max(c.r, max(c.g, c.b))
+        .sub(min(c.r, min(c.g, c.b)))
+        .div(max(max(c.r, max(c.g, c.b)), 1e-4))
       const sat = g.saturation.add(g.vibrance.mul(chroma.oneMinus())).mul(s.desaturate.oneMinus())
       c.assign(max(mix(vec3(l2), c, sat), 0))
 
       const mapped =
-        this.toneMap === 'aces' ? acesFilmicToneMapping(c, float(1)) : this.toneMap === 'agx' ? agxToneMapping(c, float(1.15)) : softToneMap(c)
+        this.toneMap === 'aces'
+          ? acesFilmicToneMapping(c, float(1))
+          : this.toneMap === 'agx'
+            ? agxToneMapping(c, float(1.15))
+            : softToneMap(c)
       const o = sRGBTransferOETF(clamp(mapped, 0, 1)).toVar()
 
       // Screen effects, in display space.

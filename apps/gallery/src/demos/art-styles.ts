@@ -7,7 +7,10 @@ export default demo({
   about: 'The same scene and materials under each style profile. Add &style=cel or &style=realistic to compare.',
   techniques: ['pbr-textures', 'rim-lighting', 'hdri-sky', 'soft-shadows', 'color-grading'],
   setup({ render, look }) {
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), new SurfaceMaterial({ color: '#7f9a5a', roughness: 0.95, traits: { rim: 0 } }))
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2),
+      new SurfaceMaterial({ color: '#7f9a5a', roughness: 0.95, traits: { rim: 0 } }),
+    )
     ground.receiveShadow = true
     render.add(ground)
     const rows = [

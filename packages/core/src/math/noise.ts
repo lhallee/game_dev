@@ -28,7 +28,7 @@ function corner2(i: number, j: number, x: number, y: number, seed: number): numb
   const h = hashInt(i, j, 0, seed)
   // Eight gradient directions, unit length on the diagonals and axes.
   const g = h & 7
-  const d = 0.7071067811865476
+  const d = Math.SQRT1_2
   const gx = g === 0 ? 1 : g === 1 ? -1 : g === 2 || g === 3 ? 0 : g === 4 || g === 6 ? d : -d
   const gy = g === 2 ? 1 : g === 3 ? -1 : g === 0 || g === 1 ? 0 : g === 4 || g === 5 ? d : -d
   const t2 = t * t

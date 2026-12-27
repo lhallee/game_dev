@@ -1,7 +1,6 @@
 import type { Game } from '@gf/core'
-import type { RenderService } from '@gf/render'
-import type { RenderOptions } from '@gf/render'
-import { Vector3 } from 'three'
+import type { RenderOptions, RenderService } from '@gf/render'
+import type { Vector3 } from 'three'
 
 export interface DemoContext {
   game: Game

@@ -72,10 +72,12 @@ export class ScreenFx {
     const from = s.fade.value
     return new Promise((done) => {
       this.game.realTimeline.play(
-        new Sequence().during(0, seconds, (t) => (s.fade.value = from + (amount - from) * t), 'sineInOut').finally(() => {
-          s.fade.value = amount
-          done()
-        }),
+        new Sequence()
+          .during(0, seconds, (t) => (s.fade.value = from + (amount - from) * t), 'sineInOut')
+          .finally(() => {
+            s.fade.value = amount
+            done()
+          }),
       )
     })
   }
@@ -98,9 +100,11 @@ export class ScreenFx {
   private drive(key: string, seconds: number, fn: (t: number) => number | void) {
     // A repeated effect replaces the one still playing instead of fighting it.
     this.running.get(key)?.cancel()
-    const seq = new Sequence().during(0, seconds, (t) => void fn(t)).finally(() => {
-      if (this.running.get(key) === seq) this.running.delete(key)
-    })
+    const seq = new Sequence()
+      .during(0, seconds, (t) => void fn(t))
+      .finally(() => {
+        if (this.running.get(key) === seq) this.running.delete(key)
+      })
     this.running.set(key, seq)
     this.game.realTimeline.play(seq)
   }

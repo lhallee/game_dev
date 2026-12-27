@@ -20,12 +20,14 @@ window.__gf = { ready: Promise.resolve(), demos: Object.keys(demos).map(nameOf) 
 if (!wanted) {
   const ui = document.getElementById('ui') as HTMLElement
   ui.style.cssText += 'overflow:auto;padding:32px;background:#0d0f16;pointer-events:auto'
-  ui.innerHTML = '<h1 style="font-weight:650;margin:0 0 4px">Technique gallery</h1><p style="opacity:.7;margin:0 0 24px">Each page isolates one technique so it can be judged and tested on its own.</p><div id="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px"></div>'
+  ui.innerHTML =
+    '<h1 style="font-weight:650;margin:0 0 4px">Technique gallery</h1><p style="opacity:.7;margin:0 0 24px">Each page isolates one technique so it can be judged and tested on its own.</p><div id="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px"></div>'
   const grid = ui.querySelector('#grid') as HTMLElement
   for (const [path, load] of Object.entries(demos)) {
     const a = document.createElement('a')
     a.href = `?demo=${nameOf(path)}`
-    a.style.cssText = 'display:block;padding:14px 16px;border-radius:10px;background:#181b27;color:inherit;text-decoration:none;border:1px solid #262b3d'
+    a.style.cssText =
+      'display:block;padding:14px 16px;border-radius:10px;background:#181b27;color:inherit;text-decoration:none;border:1px solid #262b3d'
     a.innerHTML = `<b>${nameOf(path)}</b>`
     grid.append(a)
     load().then(({ default: d }) => {
@@ -93,15 +95,22 @@ function orbit({ render, target, game }: DemoContext, canvas: HTMLCanvasElement)
     yaw -= e.movementX * 0.005
     pitch = Math.max(-1.4, Math.min(1.5, pitch + e.movementY * 0.005))
   })
-  canvas.addEventListener('wheel', (e) => {
-    touched = true
-    dist *= Math.exp(e.deltaY * 0.001)
-  }, { passive: true })
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      touched = true
+      dist *= Math.exp(e.deltaY * 0.001)
+    },
+    { passive: true },
+  )
   const m = new Matrix4()
   const up = new Vector3(0, 1, 0)
   game.system('update', 999, 'gallery:orbit', () => {
     if (!touched) return
-    render.view.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target)
+    render.view.position
+      .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+      .multiplyScalar(dist)
+      .add(target)
     render.view.quaternion.setFromRotationMatrix(m.lookAt(render.view.position, target, up))
   })
 }

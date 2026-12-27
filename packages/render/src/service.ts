@@ -2,6 +2,7 @@ import { defineComponent, type Entity, type Game, type GameModule, Order, Transf
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import * as THREE from 'three/webgpu'
 import { Environment } from './environment.ts'
+import { GroundField } from './ground-field.ts'
 import { applyStyleUniforms, styleUniforms } from './materials/surface.ts'
 import { FramePipeline } from './post/pipeline.ts'
 import { ScreenFx } from './post/screenfx.ts'
@@ -59,6 +60,10 @@ export class RenderService {
   readonly camera: THREE.PerspectiveCamera
   readonly view: ViewPoint = { position: new THREE.Vector3(0, 2, 6), quaternion: new THREE.Quaternion(), fov: 60 }
   readonly environment = new Environment()
+  /** Fire, frost, water, and footprints on the ground near the player. */
+  readonly ground = new GroundField(this.environment)
+  /** What the ground field and other near-field effects follow. Defaults to the camera; games set it to the player. */
+  readonly focus = new THREE.Vector3(NaN, 0, 0)
   readonly pipeline: FramePipeline
   readonly fx: ScreenFx
   readonly sun = new THREE.DirectionalLight('#ffffff', 1)
@@ -94,9 +99,7 @@ export class RenderService {
       this.scene.add(this.dome)
       const envDome = createSkyDome(this.environment, { clouds: true })
       this.envScene.add(envDome)
-      this.scene.fogNode = Fn(() =>
-        vec4(aerialPerspective(this.environment, output.rgb, positionWorld, cameraPosition), output.a),
-      )() as any
+      this.scene.fogNode = Fn(() => vec4(aerialPerspective(this.environment, output.rgb, positionWorld, cameraPosition), output.a))() as any
       this.scene.add(this.sun, this.sun.target)
       this.setupShadows()
     }
@@ -194,6 +197,8 @@ export class RenderService {
     const env = this.environment
     env.altitude = Math.max(0, this.view.position.y)
     env.update(dt, o)
+    const f = Number.isNaN(this.focus.x) ? this.view.position : this.focus
+    this.ground._update(f.x, f.z, o)
     this.pipeline.grade.exposure.value = env.exposure * this.style.grade.exposure
     if (!this.dome) return
     this.dome.position.copy(cam.position)
@@ -209,7 +214,10 @@ export class RenderService {
     if (this.envVersion !== env.skyVersion && (this.envVersion < 0 || this.envAge > 1.5)) {
       this.envVersion = env.skyVersion
       this.envAge = 0
-      this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10, { size: 128, renderTarget: this.envTarget ?? undefined } as any) as any
+      this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10, {
+        size: 128,
+        renderTarget: this.envTarget ?? undefined,
+      } as any) as any
       this.scene.environment = this.envTarget!.texture
     }
     this.scene.environmentIntensity = this.skyLightGain

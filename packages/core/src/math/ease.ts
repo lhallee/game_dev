@@ -24,8 +24,7 @@ export const Ease = {
   backIn: (t: number) => c3 * t * t * t - c1 * t * t,
   /** Overshoots and settles: follow-through. */
   backOut: (t: number) => 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2,
-  elasticOut: (t: number) =>
-    t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin(((t * 10 - 0.75) * Math.PI * 2) / 3) + 1,
+  elasticOut: (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin(((t * 10 - 0.75) * Math.PI * 2) / 3) + 1),
   bounceOut: (t: number) => {
     const n = 7.5625
     const d = 2.75

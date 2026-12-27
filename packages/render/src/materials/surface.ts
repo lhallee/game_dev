@@ -1,8 +1,26 @@
 import * as THREE from 'three/webgpu'
 import type { StyleProfile } from '../style.ts'
 import {
-  BRDF_GGX, clamp, diffuseColor, dot, float, F_Schlick, luminance, max, metalness, mix, type N, normalView,
-  positionViewDirection, pow, roughness, saturate, smoothstep, specularColor, uniform, vec3,
+  BRDF_GGX,
+  clamp,
+  diffuseColor,
+  dot,
+  F_Schlick,
+  float,
+  luminance,
+  max,
+  metalness,
+  mix,
+  type N,
+  normalView,
+  positionViewDirection,
+  pow,
+  roughness,
+  saturate,
+  smoothstep,
+  specularColor,
+  uniform,
+  vec3,
 } from '../tsl.ts'
 
 /** Style dials as shader inputs, shared by every surface so a style can change while the game runs. */
@@ -49,7 +67,9 @@ export interface SurfaceTraits {
 }
 
 // three's types don't cover the lighting model's internals, so describe the parts we build on.
-const PhysicalModel = THREE.PhysicalLightingModel as unknown as new (...flags: boolean[]) => {
+const PhysicalModel = THREE.PhysicalLightingModel as unknown as new (
+  ...flags: boolean[]
+) => {
   start(builder: any): void
   direct(data: DirectLight, builder: any): void
   indirectDiffuse(builder: any): void
@@ -90,12 +110,21 @@ class SurfaceLightingModel extends PhysicalModel {
     this.lit.assign(max(this.lit, amount.mul(saturate(share))))
 
     if (scatter) {
-      const band = smoothstep(-0.35, 0.12, NdL).sub(smoothstep(-0.02, 0.55, NdL)).max(0)
+      const band = smoothstep(-0.35, 0.12, NdL)
+        .sub(smoothstep(-0.02, 0.55, NdL))
+        .max(0)
       reflectedLight.directDiffuse.addAssign(lightColor.mul(scatter).mul(diffuseColor.rgb).mul(band).mul(0.32))
     }
     if (translucency) {
-      const through = saturate(NdL.negate()).mul(0.65).add(pow(saturate(dot(V, L.negate())), 5).mul(0.9))
-      reflectedLight.directDiffuse.addAssign(lightColor.mul(translucency).mul(through).mul(1 / Math.PI))
+      const through = saturate(NdL.negate())
+        .mul(0.65)
+        .add(pow(saturate(dot(V, L.negate())), 5).mul(0.9))
+      reflectedLight.directDiffuse.addAssign(
+        lightColor
+          .mul(translucency)
+          .mul(through)
+          .mul(1 / Math.PI),
+      )
     }
 
     // The base class multiplies by N.L itself, so hand it light scaled to our ramp for diffuse.
@@ -103,7 +132,11 @@ class SurfaceLightingModel extends PhysicalModel {
     const F = F_Schlick({ f0: specularColor, f90: float(1), dotVH: clamp(dot(V, H), 0, 1) })
     const irradiance = lightColor.mul(amount)
     reflectedLight.directDiffuse.addAssign(
-      irradiance.mul(diffuseColor.rgb).mul(metalness.oneMinus()).mul(1 / Math.PI).mul(F.oneMinus()),
+      irradiance
+        .mul(diffuseColor.rgb)
+        .mul(metalness.oneMinus())
+        .mul(1 / Math.PI)
+        .mul(F.oneMinus()),
     )
 
     // Let the physical model produce its highlights, clearcoat, sheen, and anisotropy.
@@ -123,7 +156,13 @@ class SurfaceLightingModel extends PhysicalModel {
       const behind = saturate(dot(V, L).negate().mul(0.6).add(0.55))
       const side = smoothstep(-0.35, 0.45, NdL)
       reflectedLight.directSpecular.addAssign(
-        lightColor.mul(s.rimColor).mul(fres).mul(behind).mul(side).mul(s.rimStrength).mul(rim * 0.42),
+        lightColor
+          .mul(s.rimColor)
+          .mul(fres)
+          .mul(behind)
+          .mul(side)
+          .mul(s.rimStrength)
+          .mul(rim * 0.42),
       )
     }
   }
@@ -153,7 +192,16 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   override setupLightingModel(): any {
     const m = this as any
     return new SurfaceLightingModel(
-      [m.useClearcoat, m.useSheen, m.useIridescence, m.useAnisotropy, m.useTransmission, m.useDispersion, m.useRetroreflection, m.useDiffuseRoughness].map(Boolean),
+      [
+        m.useClearcoat,
+        m.useSheen,
+        m.useIridescence,
+        m.useAnisotropy,
+        m.useTransmission,
+        m.useDispersion,
+        m.useRetroreflection,
+        m.useDiffuseRoughness,
+      ].map(Boolean),
       this.traits,
     )
   }

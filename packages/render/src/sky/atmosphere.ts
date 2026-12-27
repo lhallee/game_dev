@@ -184,11 +184,7 @@ export class Atmosphere {
     const o = this.msTmp
     for (let c = 0; c < 3; c++) {
       const i = (y0 * MS_MU + x0) * 3 + c
-      o[c] = lerp(
-        lerp(this.multi[i], this.multi[i + 3], fx),
-        lerp(this.multi[i + MS_MU * 3], this.multi[i + MS_MU * 3 + 3], fx),
-        fy,
-      )
+      o[c] = lerp(lerp(this.multi[i], this.multi[i + 3], fx), lerp(this.multi[i + MS_MU * 3], this.multi[i + MS_MU * 3 + 3], fx), fy)
     }
     return o
   }
@@ -218,9 +214,7 @@ export class Atmosphere {
           prev = s1
         }
         for (let c = 0; c < 3; c++) {
-          this.trans[(j * T_MU + i) * 3 + c] = Math.exp(
-            -(RAY[c] * ray * rayleigh + (MIE_S + MIE_A) * mie * turbidity + OZONE[c] * oz),
-          )
+          this.trans[(j * T_MU + i) * 3 + c] = Math.exp(-(RAY[c] * ray * rayleigh + (MIE_S + MIE_A) * mie * turbidity + OZONE[c] * oz))
         }
       }
     }

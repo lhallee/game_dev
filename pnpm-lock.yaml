@@ -287,6 +287,9 @@ importers:
       '@gf/core':
         specifier: workspace:*
         version: link:../core
+      '@gf/physics':
+        specifier: workspace:*
+        version: link:../physics
       '@gf/render':
         specifier: workspace:*
         version: link:../render

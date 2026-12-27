@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { defineComponent, type Entity, type Game, type GameModule, Order, Transform, type TransformData, tune } from '@gf/core'
-import { Quaternion, Vector3 } from 'three'
+import { type Quaternion, Vector3 } from 'three'
 import { AnyLayer, groupsFor, Layer, queryGroups, Solid } from './layers.ts'
 
 declare module '@gf/core' {
@@ -127,7 +127,16 @@ export class PhysicsService {
   raycast(from: Vector3, dir: Vector3, maxDistance: number, filter: QueryFilter = {}): Hit | null {
     this.refresh()
     const ray = new RAPIER.Ray(this.local(from), dir)
-    const h = this.world.castRayAndGetNormal(ray, maxDistance, true, undefined, queryGroups(filter.layers ?? Solid), undefined, undefined, this.predicate(filter))
+    const h = this.world.castRayAndGetNormal(
+      ray,
+      maxDistance,
+      true,
+      undefined,
+      queryGroups(filter.layers ?? Solid),
+      undefined,
+      undefined,
+      this.predicate(filter),
+    )
     if (!h) return null
     const d = h.timeOfImpact
     return this.hit(h.collider, d, new Vector3(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d), h.normal)
@@ -141,30 +150,68 @@ export class PhysicsService {
   }
 
   sphereCast(from: Vector3, radius: number, dir: Vector3, maxDistance: number, filter: QueryFilter = {}): Hit | null {
-    return this.shapeCast(this.shape(`s${radius}`, () => new RAPIER.Ball(radius)), from, IDENTITY, dir, maxDistance, filter)
+    return this.shapeCast(
+      this.shape(`s${radius}`, () => new RAPIER.Ball(radius)),
+      from,
+      IDENTITY,
+      dir,
+      maxDistance,
+      filter,
+    )
   }
 
   /** Sweep an upright capsule. `center` is its middle. */
-  capsuleCast(center: Vector3, halfHeight: number, radius: number, dir: Vector3, maxDistance: number, filter: QueryFilter = {}): Hit | null {
+  capsuleCast(
+    center: Vector3,
+    halfHeight: number,
+    radius: number,
+    dir: Vector3,
+    maxDistance: number,
+    filter: QueryFilter = {},
+  ): Hit | null {
     const s = this.shape(`c${halfHeight},${radius}`, () => new RAPIER.Capsule(halfHeight, radius))
     return this.shapeCast(s, center, IDENTITY, dir, maxDistance, filter)
   }
 
   overlapSphere(center: Vector3, radius: number, filter: QueryFilter = {}): Entity[] {
-    return this.overlap(this.shape(`s${radius}`, () => new RAPIER.Ball(radius)), center, IDENTITY, filter)
+    return this.overlap(
+      this.shape(`s${radius}`, () => new RAPIER.Ball(radius)),
+      center,
+      IDENTITY,
+      filter,
+    )
   }
   overlapCapsule(center: Vector3, halfHeight: number, radius: number, rotation: Quaternion | null, filter: QueryFilter = {}): Entity[] {
-    return this.overlap(this.shape(`c${halfHeight},${radius}`, () => new RAPIER.Capsule(halfHeight, radius)), center, rotation ?? IDENTITY, filter)
+    return this.overlap(
+      this.shape(`c${halfHeight},${radius}`, () => new RAPIER.Capsule(halfHeight, radius)),
+      center,
+      rotation ?? IDENTITY,
+      filter,
+    )
   }
   overlapBox(center: Vector3, half: Vec, rotation: Quaternion | null, filter: QueryFilter = {}): Entity[] {
-    return this.overlap(this.shape(`b${half}`, () => new RAPIER.Cuboid(...half)), center, rotation ?? IDENTITY, filter)
+    return this.overlap(
+      this.shape(`b${half}`, () => new RAPIER.Cuboid(...half)),
+      center,
+      rotation ?? IDENTITY,
+      filter,
+    )
   }
 
   /** Would an upright capsule fit here without touching anything solid? */
   capsuleFits(center: Vector3, halfHeight: number, radius: number, filter: QueryFilter = {}): boolean {
     this.refresh()
     const s = this.shape(`c${halfHeight},${radius}`, () => new RAPIER.Capsule(halfHeight, radius))
-    return !this.world.intersectionWithShape(this.local(center), IDENTITY, s, undefined, queryGroups(filter.layers ?? Solid), undefined, undefined, this.predicate(filter))
+    return !this.world.intersectionWithShape(
+      this.local(center),
+      IDENTITY,
+      s,
+      undefined,
+      queryGroups(filter.layers ?? Solid),
+      undefined,
+      undefined,
+      this.predicate(filter),
+    )
   }
 
   // --- static colliders ---
@@ -232,9 +279,11 @@ export class PhysicsService {
   /** @internal */
   _create(e: Entity, body: BodyData, t: TransformData) {
     const desc =
-      body.type === 'dynamic' ? RAPIER.RigidBodyDesc.dynamic()
-      : body.type === 'kinematic' ? RAPIER.RigidBodyDesc.kinematicPositionBased()
-      : RAPIER.RigidBodyDesc.fixed()
+      body.type === 'dynamic'
+        ? RAPIER.RigidBodyDesc.dynamic()
+        : body.type === 'kinematic'
+          ? RAPIER.RigidBodyDesc.kinematicPositionBased()
+          : RAPIER.RigidBodyDesc.fixed()
     const p = this.local(t.position)
     desc.setTranslation(p.x, p.y, p.z).setRotation(t.quaternion)
     desc.setLinearDamping(body.linearDamping).setAngularDamping(body.angularDamping)
@@ -317,7 +366,20 @@ export class PhysicsService {
 
   private shapeCast(shape: RAPIER.Shape, from: Vector3, rot: RAPIER.Rotation, dir: Vector3, max: number, f: QueryFilter): Hit | null {
     this.refresh()
-    const h = this.world.castShape(this.local(from), rot, dir, shape, 0, max, true, undefined, queryGroups(f.layers ?? Solid), undefined, undefined, this.predicate(f))
+    const h = this.world.castShape(
+      this.local(from),
+      rot,
+      dir,
+      shape,
+      0,
+      max,
+      true,
+      undefined,
+      queryGroups(f.layers ?? Solid),
+      undefined,
+      undefined,
+      this.predicate(f),
+    )
     return h ? this.hit(h.collider, h.time_of_impact, this.absolute(h.witness1), h.normal1) : null
   }
 
@@ -325,13 +387,19 @@ export class PhysicsService {
     this.refresh()
     const found = new Set<Entity>()
     this.world.intersectionsWithShape(
-      this.local(at), rot, shape,
+      this.local(at),
+      rot,
+      shape,
       (c) => {
         const e = this.tags.get(c.handle)?.entity
         if (e != null) found.add(e)
         return true
       },
-      undefined, queryGroups(f.layers ?? AnyLayer), undefined, undefined, this.predicate(f),
+      undefined,
+      queryGroups(f.layers ?? AnyLayer),
+      undefined,
+      undefined,
+      this.predicate(f),
     )
     return [...found]
   }
