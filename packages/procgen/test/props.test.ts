@@ -25,7 +25,10 @@ describe('props', () => {
       expect(loosePieces(m), `${label}: pieces that nothing holds`).toBe(0)
       expect(f.triangles[0], `${label}: triangles`).toBeLessThan(60_000)
       for (let i = 1; i < f.triangles.length; i++) expect(f.triangles[i], `${label}: level ${i}`).toBeLessThan(f.triangles[i - 1] * 0.86)
-      expect(m.surfaces.filter((s) => !hasSurface(s)), label).toEqual([])
+      expect(
+        m.surfaces.filter((s) => !hasSurface(s)),
+        label,
+      ).toEqual([])
       // Lights and flames belong on the thing they light.
       for (const a of m.anchors.filter((a) => a.kind === 'light'))
         for (let k = 0; k < 3; k++) {

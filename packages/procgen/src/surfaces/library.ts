@@ -116,6 +116,11 @@ export class SurfaceLibrary {
 
   /** A shared material for one surface. The same name and options return the same material. */
   material(name: string, o: MapOptions = {}): SurfaceMaterial {
+    const node = Object.keys(o).find((k) => k !== 'env' && typeof o[k as keyof MapOptions] === 'object')
+    if (node)
+      throw new Error(
+        `surfaces.material() shares its materials, so "${node}" must be a plain value. To use a shader node, dress your own: surfaces.apply(new SurfaceMaterial(), '${name}', ...).`,
+      )
     const key = `${name}|${JSON.stringify(o)}`
     let m = this.materials.get(key)
     if (!m) {
@@ -206,22 +211,7 @@ export class SurfaceLibrary {
   private recipe(def: SurfaceDef): THREE.NodeMaterial {
     let m = this.recipes.get(def.name)
     if (!m) {
-      m = new THREE.NodeMaterial()
-      m.name = `surface:${def.name}`
-      const result = Fn(() => {
-        const kit = new SurfaceKit(uv(), def.size, surfaceSeed(def))
-        let look: Look = def.recipe(kit)
-        if (def.dirt) look = kit.dirt(look, def.dirt)
-        if (def.moss) look = kit.moss(look, def.moss)
-        if (def.snow) look = kit.snow(look, def.snow)
-        const color = def.tint ? look.color.mul(kit.hex(def.tint)) : look.color
-        return Pair(
-          vec4(max(color, 0), saturate(look.height)),
-          vec4(saturate(look.roughness), saturate(look.metal ?? float(0)), saturate(look.opacity ?? float(1)), 1),
-        )
-      })().toVar()
-      m.fragmentNode = outputStruct(result.get('a'), result.get('b'))
-      m.depthTest = m.depthWrite = false
+      m = recipeMaterial(def)
       this.recipes.set(def.name, m)
     }
     return m
@@ -257,6 +247,27 @@ export class SurfaceLibrary {
     this.single.clear()
     this.stacks.clear()
   }
+}
+
+/** @internal Paints one repeat of a surface: color and height in the first target, then roughness, metal, and opacity. */
+export function recipeMaterial(def: SurfaceDef): THREE.NodeMaterial {
+  const m = new THREE.NodeMaterial()
+  m.name = `surface:${def.name}`
+  const result = Fn(() => {
+    const kit = new SurfaceKit(uv(), def.size, surfaceSeed(def))
+    let look: Look = def.recipe(kit)
+    if (def.dirt) look = kit.dirt(look, def.dirt)
+    if (def.moss) look = kit.moss(look, def.moss)
+    if (def.snow) look = kit.snow(look, def.snow)
+    const color = def.tint ? look.color.mul(kit.hex(def.tint)) : look.color
+    return Pair(
+      vec4(max(color, 0), saturate(look.height)),
+      vec4(saturate(look.roughness), saturate(look.metal ?? float(0)), saturate(look.opacity ?? float(1)), 1),
+    )
+  })().toVar()
+  m.fragmentNode = outputStruct(result.get('a'), result.get('b'))
+  m.depthTest = m.depthWrite = m.fog = false
+  return m
 }
 
 /** The growing stack behind `SurfaceLibrary.palette`. */

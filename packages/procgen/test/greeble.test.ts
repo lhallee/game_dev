@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three'
+import { type Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { makeModel } from '../src/geo/model.ts'
 import { greeble, greebleStyles } from '../src/greeble/index.ts'
@@ -33,7 +33,9 @@ describe('greeble', () => {
 
   it('repeats for the same seed and thickens with density', () => {
     const print = (o: { seed: number; density?: number }) =>
-      greeble(wall, { style: 'pipes', ...o }).parts.map((p) => [p.name, ...p.matrices.flatMap((m) => m.elements.map((v) => v.toFixed(4)))].join())
+      greeble(wall, { style: 'pipes', ...o }).parts.map((p) =>
+        [p.name, ...p.matrices.flatMap((m) => m.elements.map((v) => v.toFixed(4)))].join(),
+      )
     expect(print({ seed: 2 })).toEqual(print({ seed: 2 }))
     expect(print({ seed: 2 })).not.toEqual(print({ seed: 3 }))
     const count = (density: number) => greeble(wall, { style: 'panels', seed: 2, density }).count
