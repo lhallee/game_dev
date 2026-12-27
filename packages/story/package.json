@@ -9,6 +9,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@gf/combat": "workspace:*",
     "@gf/core": "workspace:*",
     "three": "catalog:"
   }

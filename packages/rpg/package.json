@@ -9,8 +9,14 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@gf/combat": "workspace:*",
     "@gf/core": "workspace:*",
-    "three": "catalog:",
-    "@gf/combat": "workspace:*"
+    "@gf/story": "workspace:*",
+    "three": "catalog:"
+  },
+  "devDependencies": {
+    "@gf/magic": "workspace:*",
+    "@gf/movement": "workspace:*",
+    "@gf/physics": "workspace:*"
   }
 }
