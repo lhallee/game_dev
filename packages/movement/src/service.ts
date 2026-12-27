@@ -407,7 +407,7 @@ export class MovementService {
     if (grid.size > 4096) grid.clear()
     let count = 0
     world.each([Motor, Transform], (e, m, t) => {
-      if (m.mode === 'locked' || m.mode === 'mantle' || m.mode === 'dash') return
+      if (!m.bumps || m.mode === 'locked' || m.mode === 'mantle' || m.mode === 'dash') return
       let k = crowd[count]
       if (!k) crowd.push((k = { e: 0, m, t, mass: 1, x: 0, z: 0 }))
       Object.assign(k, { e, m, t, mass: movementProfile(m.profile).body.mass, x: 0, z: 0 })

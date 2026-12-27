@@ -51,6 +51,16 @@ const make = (content = {}) => {
 }
 
 describe('statuses', () => {
+  test('take no share of a body that has no limit to its health, such as a boss’s armor', () => {
+    const { statuses, body, log } = make()
+    Object.defineProperty(body, 'maxHp', { value: Number.POSITIVE_INFINITY })
+    body.hp = Number.POSITIVE_INFINITY
+    statuses.apply('burn')
+    statuses.tick(0.5)
+    expect(log).toEqual(['+burn', 'burn 2 fire'])
+    expect(body.hp).toBe(Number.POSITIVE_INFINITY)
+  })
+
   test('build up, take hold at 100, and run out', () => {
     const { statuses, log } = make()
     expect(statuses.add('slow', 60)).toBe(false)

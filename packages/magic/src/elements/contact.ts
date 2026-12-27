@@ -8,6 +8,8 @@ import { type Cell, type CellChannel, type Contact, contacts } from './table.ts'
 const feel = tune('magic.contact', {
   /** How far above the ground still counts as standing in it, in meters. */
   reach: 0.55,
+  /** Ground set alight or charged by someone's own side does this share of its harm to them, so swords and spells mix. */
+  friendly: 0.3,
 })
 
 interface Standing {
@@ -90,9 +92,10 @@ export class GroundContact {
         s.wait.set(r.id, every)
         const owner = this.ownerAt(p.x, p.z)
         const by = owner !== null && owner !== e && combat.hostile(owner, e) ? owner : null
-        for (const st of r.status ?? []) combat.addStatus(e, st.name, st.amount * every * k, by)
+        const share = owner !== null && by === null && r.hit ? feel.friendly : 1
+        for (const st of r.status ?? []) combat.addStatus(e, st.name, st.amount * every * k * share, by)
         if (r.hit) {
-          const spec = hitSpec({ ...r.hit, damage: (r.hit.damage ?? 5) * k })
+          const spec = hitSpec({ ...r.hit, damage: (r.hit.damage ?? 5) * k * share })
           combat.strike(e, spec, { attacker: by, at: this.at.copy(p).clone(), direction: this.up.clone() })
         }
       }

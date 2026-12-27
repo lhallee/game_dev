@@ -111,6 +111,22 @@ describe('blows', () => {
     expect(strike(null, w)?.damage).toBeCloseTo(5)
   })
 
+  test('count whoever swung only once when one part of a boss passes a blow on to the rest', async () => {
+    const { hero, rpg, you, foe, strike } = await play()
+    const w = foe('wolf', 2, { hp: 9000, maxHp: 9000 })
+    hero.give('blade')
+    hero.wearBest()
+    hero.sheet.apply('test', [stats.set('critChance', 1), stats.set('critDamage', 3), stats.set('lifesteal', 0.5)])
+    rpg.difficulty.set('story')
+    hero.body.hurt(50, 'physical', '', 0, null)
+    const before = hero.body.hp
+    // The arm has worked out what the blow is worth. The body only weighs it against its own defenses.
+    expect(strike(you, w, { damage: 40, tags: ['melee', 'through'] })?.damage).toBeCloseTo(40)
+    expect(hero.body.hp).toBeCloseTo(before)
+    rpg.sheetOf(w).apply('test', [stats.add('defense', 50)])
+    expect(strike(you, w, { damage: 40, tags: ['melee', 'through'] })?.damage).toBeCloseTo(20)
+  })
+
   test('crit with the hero’s own critical damage, by luck or from behind', async () => {
     const { hero, you, foe, strike, world } = await play()
     const w = foe('wolf', 2, { hp: 9000, maxHp: 9000 })

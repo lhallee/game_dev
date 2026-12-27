@@ -58,6 +58,8 @@ export interface MotorData {
   height: number
   /** Current height: lower while sliding or crouching. */
   bodyHeight: number
+  /** Whether other characters make room for it and stop when they walk into it. Turn it off for a giant whose limbs are solid on their own. */
+  bumps: boolean
   mode: MoveMode
   /** Seconds in the current mode. */
   modeTime: number
@@ -101,6 +103,7 @@ export const Motor = defineComponent<MotorData>('Motor', () => ({
   radius: 0.32,
   height: 1.75,
   bodyHeight: 1.75,
+  bumps: true,
   mode: 'air',
   modeTime: 0,
   velocity: new Vector3(),

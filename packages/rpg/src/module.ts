@@ -307,15 +307,19 @@ function connectDamage(game: Game, rpg: RpgService, combat: CombatService, other
     // What a spell costs its caster is exactly what it says.
     if (hit.spec.tags.includes('cost')) return
     const { attacker } = hit.strike
-    const by = attacker === null ? {} : fighter(attacker)
-    const on = fighter(hit.target)
     const { element, tags } = hit.spec
-    const powered = attacker !== null && tags.includes('spell') && casterOf(game, attacker) !== undefined
+    // A blow to one part of a boss, passed on to the rest of it. Whoever swung has been counted already.
+    const passed = tags.includes('through')
+    const by = attacker === null ? {} : passed ? { level: fighter(attacker).level } : fighter(attacker)
+    const on = fighter(hit.target)
+    const powered = passed || (attacker !== null && tags.includes('spell') && casterOf(game, attacker) !== undefined)
     const blow: Blow = { damage: hit.damage, element, tags, critical: hit.critical, powered }
-    const r = workOutDamage(blow, by, on, rpg.story.dice.float())
+    const r = workOutDamage(blow, by, on, passed ? 1 : rpg.story.dice.float())
     let { damage } = r
     const d = rpg.difficulty.now
-    if (attacker !== null && rpg.characterOf(attacker)) damage *= d.damageDealt
+    if (passed) {
+      // Difficulty has been counted too.
+    } else if (attacker !== null && rpg.characterOf(attacker)) damage *= d.damageDealt
     else {
       if (attacker !== null) damage *= others.get(attacker)?.dealt ?? 1
       if (rpg.characterOf(hit.target)) damage *= d.damageTaken
@@ -330,7 +334,7 @@ function connectDamage(game: Game, rpg: RpgService, combat: CombatService, other
     if ((result !== 'hit' && result !== 'killed') || spec.tags.includes('cost')) return
     if (!spec.tags.includes('status')) rpg.statusesOf(target).struck(damage)
     const c = attacker === null || attacker === target ? null : rpg.characterOf(attacker)
-    if (!c || spec.tags.includes('status')) return
+    if (!c || spec.tags.includes('status') || spec.tags.includes('through')) return
     const back = lifestealOf(c.sheet, damage)
     if (back > 0) c.body.heal(back)
     c.masteries.practice([...spec.tags, spec.element, ...c.equipment.tagsOf('main')], Math.min(damage, 60) * 0.5)

@@ -306,6 +306,19 @@ describe('body', () => {
     expect(nearest[nearest.length >> 1]).toBeGreaterThan(0.5)
   })
 
+  it('walks into someone, but straight through the middle of a giant with legs of its own', async () => {
+    const reach: number[] = []
+    for (const bumps of [true, false]) {
+      const lab = await ready()
+      lab.game.world.spawn(at(0, 0.03, -3), Motor({ profile: 'heavy', radius: 0.6, height: 1.5, bumps }))
+      lab.push(0)
+      lab.run(1.5)
+      reach.push(-lab.feet.z)
+    }
+    expect(reach[0]).toBeLessThan(6)
+    expect(reach[1]).toBeGreaterThan(8)
+  })
+
   it('goes exactly as far as a lunge says, and stops', async () => {
     const lab = await ready()
     const { z } = lab.feet

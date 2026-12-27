@@ -8,7 +8,7 @@ import { Vector3 } from 'three'
 import { areaDistance } from '../attacks/area.ts'
 import type { Strike } from '../attacks/strikes.ts'
 import { Fixture } from '../bosses/fight.ts'
-import { heightOf, radiusOf } from '../crowd.ts'
+import { type Being, heightOf, radiusOf } from '../crowd.ts'
 import type { Ai } from '../service.ts'
 import type { Answer } from '../types.ts'
 
@@ -84,6 +84,8 @@ export class Bot {
   private pressed = 0
   private pick = 0
   private strafe = 1
+  /** How close it has come to its target on foot, for how long it hasn't come closer, and how much longer it goes around. */
+  private walk = { to: -1 as Entity, closest: Number.POSITIVE_INFINITY, stalled: 0, detour: 0 }
   /** Shots someone is about to loose at it. */
   private volley: { by: Entity; from: number; until: number } | null = null
   /** It has seen someone wind up, and holds its own swings from then until then. */
@@ -453,20 +455,51 @@ export class Bot {
       if (!c || c.dead || c.protected || !this.combat.hostile(this.entity, b.entity)) continue
       const p = b.t.position
       let d = Math.hypot(p.x - at.x, p.z - at.z) - radiusOf(b)
-      // Too high to reach from the ground, or too far below.
-      if (p.y - at.y > 2.4 || at.y - p.y > heightOf(b) + 0.3) d += 30
+      if (p.y - at.y > 2.4 || this.below(b, at)) d += 30
       if (b.entity === this.target) d -= 1.5
       // Anyone who plays for a minute learns to go for whoever keeps sending more.
       if (b.mind?.role === 'support') d -= 6
       if (c.staggered > 0) d -= 6
       const owner = this.ai.ownerOf(b.entity)
-      if (owner !== b.entity && (this.ai.crowd.get(owner)?.body?.staggered ?? 0) > 0 && c.poise > 0) d -= 8
+      if (owner !== b.entity) {
+        if ((this.ai.crowd.get(owner)?.body?.staggered ?? 0) > 0) d -= 8
+        // Weak points glow. Nobody has to be told to hit them.
+        if (this.hurts(b.entity)) d -= 4
+      }
       if (d < score) {
         score = d
         best = b.entity
       }
     }
     this.target = best
+  }
+  /** Too far below its feet for a blade to reach, as when it stands on a giant's back and wants a leg. */
+  private below(b: Being, at: Vector3) {
+    return at.y - b.t.position.y > heightOf(b) + 0.3
+  }
+  /** Whether this is a part that hurts the boss more than the rest of it. */
+  private hurts(part: Entity) {
+    for (const f of this.ai.fights)
+      for (const b of f.bosses) for (const p of b.parts) if (p.entity === part) return (p.def.share ?? 0.6) > 1
+    return false
+  }
+  /** Walk toward something, and around whatever turns out to be in the way. */
+  private approach(to: Entity, gap: number, x: number, z: number, dt: number) {
+    const { walk } = this
+    if (walk.to !== to) Object.assign(walk, { to, closest: Number.POSITIVE_INFINITY, stalled: 0, detour: 0 })
+    if (gap < walk.closest - 0.25) {
+      walk.closest = gap
+      walk.stalled = 0
+    } else walk.stalled += dt
+    if (walk.stalled > 0.6) {
+      walk.detour = 0.7
+      walk.stalled = 0
+      walk.closest = gap
+      this.strafe *= -1
+    }
+    walk.detour -= dt
+    const s = walk.detour > 0 ? this.strafe : 0
+    this.go(w.set(x * (s ? 0.25 : 1) - z * s, 0, z * (s ? 0.25 : 1) + x * s), gap > 4)
   }
 
   private fight(now: number, dt: number, at: Vector3) {
@@ -489,10 +522,20 @@ export class Bot {
     const m = world.need(this.entity, Motor)
     const f = world.get(this.entity, Fighter)
     const r = world.get(this.entity, Reaction)
+    if (this.below(b, at)) {
+      // Get down: off the side of whoever it's standing on, or over the edge toward them.
+      this.doing = 'getting down'
+      const perch = this.ai.ownerOf(e)
+      const q = perch === e ? null : world.get(perch, Transform)?.position
+      if (f?.attack) return
+      if (q) this.go(Math.hypot(at.x - q.x, at.z - q.z) > 0.2 ? w.set(at.x - q.x, 0, at.z - q.z) : w.set(1, 0, 0), false)
+      else this.go(w.set(x, 0, z), false)
+      return
+    }
     if (gap > this.reach) {
       const wait = this.skill.defends && this.marked(now, at, x, z)
       this.doing = wait ? 'waiting at the edge' : 'closing in'
-      if (!f?.attack && !wait) this.go(w.set(x, 0, z), gap > 4)
+      if (!f?.attack && !wait) this.approach(e, gap, x, z, dt)
       return
     }
     this.doing = 'attacking'

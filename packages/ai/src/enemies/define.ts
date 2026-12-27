@@ -40,7 +40,11 @@ export interface EnemyDef {
   radius: number
   height: number
   weight?: number
-  /** Size of the capsule that does the walking, when it isn't the size of the body. A giant walks on a small one between its legs. */
+  /**
+   * Size of the capsule that does the walking, when it isn't the size of the
+   * body. A giant walks on a small one between its legs. Nobody can see that
+   * one, so nobody bumps into it: give the limbs `solid` shapes instead.
+   */
   walks?: { radius: number; height: number }
   /** Movement profile: 'human', 'heavy', 'beast', 'flyer', or one of the game's own. */
   moves: string
@@ -165,6 +169,7 @@ export function spawnEnemy(ai: Ai, def: EnemyDef, at: Vector3, o: SpawnOptions):
       radius: def.walks?.radius ?? def.radius,
       height: def.walks?.height ?? def.height,
       bodyHeight: def.walks?.height ?? def.height,
+      bumps: !def.walks,
       yaw: o.yaw ?? 0,
       speedScale: def.speed ?? 1,
     }),

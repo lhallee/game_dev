@@ -2,6 +2,8 @@ import { MemoryStorage, SaveManager, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { stillwater } from '../src/book/rime.ts'
+import { stormNeedle } from '../src/book/storm.ts'
 import { ElementGrid, GroundMemory } from '../src/index.ts'
 import { testWorld } from './world.ts'
 
@@ -120,6 +122,19 @@ describe('standing in it', () => {
     expect(w.data(dry).hp).toBe(200)
   })
 
+  it('ground your own side set alight hurts you much less than it hurts them', async () => {
+    const w = await testWorld()
+    const magic = w.game.service('magic')
+    const foe = w.foe(5, 0)
+    const friend = w.mage(5, 1, 'heroes')
+    w.game.advance(0.05)
+    magic.paint(5, 0, 4, { heat: 1 }, w.hero)
+    w.game.advance(1.2)
+    const lost = (e: number) => w.data(e).maxHp - w.data(e).hp
+    expect(lost(friend)).toBeGreaterThan(0)
+    expect(lost(friend)).toBeLessThan(lost(foe) * 0.45)
+  })
+
   it('ice keeps you sliding, and roots slow you down', async () => {
     const w = await testWorld()
     const magic = w.game.service('magic')
@@ -136,5 +151,27 @@ describe('standing in it', () => {
     expect(magic.contact.footing(e).slow).toBeLessThan(0.7)
     void m
     w.game.world.need(e, Transform)
+  })
+})
+
+describe('water', () => {
+  it('stops spells at its surface when the game describes its own ground', async () => {
+    // A lake two meters deep east of x = 5, in a game without the land service.
+    const lake = (x: number) => ({ height: x > 5 ? -2 : 0.5, fuel: 0.6, water: x > 5, waterLevel: 0.2 })
+    const { magic, hero, game } = await testWorld([stillwater, stormNeedle], { ground: lake })
+    expect(magic.surfaceAt(0, 0, 10)).toBeCloseTo(0.5)
+    expect(magic.surfaceAt(12, 0, 10)).toBeCloseTo(0.2)
+    expect(magic.waterAt(0, 0)).toBeNull()
+
+    const frozen: number[] = []
+    game.events.on('world:impact', (i) => void (i.element === 'frost' && frozen.push(i.at.y)))
+    expect(magic.cast(hero, 'stillwater', { point: new Vector3(14, -2, 0) })).toBe(true)
+    game.advance(2.5)
+    expect(magic.elements.get(14, 0, 'frost')).toBeGreaterThan(0.3)
+    for (const y of frozen) expect(y).toBeCloseTo(0.2)
+
+    const hit = magic.wallAcross(new Vector3(10, 3, 0), new Vector3(0, -1, 0), 8, 0)
+    expect(hit?.surface).toBe('water')
+    expect(hit?.at.y).toBeCloseTo(0.2)
   })
 })

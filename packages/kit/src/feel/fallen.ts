@@ -36,6 +36,8 @@ export function clearFallen(game: Game): void {
   }
   events.on('combat:death', ({ entity }) => {
     if (world.has(entity, Player) || fallenTuning.lie <= 0) return
+    // A broken limb belongs to its boss, which may grow it back.
+    if (game.service('ai').ownerOf(entity) !== entity) return
     if (bosses.has(world.get(entity, Enemy)?.kind ?? '')) bossesDown.add(entity)
     else lay(entity)
   })

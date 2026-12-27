@@ -445,7 +445,12 @@ export class Statuses {
     if (def.burst) host.hurt(def.burst.damage ?? 0, def.element ?? 'physical', def.id, def.burst.poise ?? 0, source)
   }
   private shieldOf(def: StatusDef): number {
-    return def.shield ? (def.shield.amount ?? 0) + (def.shield.share ?? 0) * this.host.maxHp : 0
+    return def.shield ? (def.shield.amount ?? 0) + (def.shield.share ?? 0) * this.full : 0
+  }
+  /** What shares are taken of. Parts of a boss that can't break have no limit to their health, and a share of that means nothing. */
+  private get full(): number {
+    const { maxHp } = this.host
+    return Number.isFinite(maxHp) ? maxHp : 0
   }
   private give(def: StatusDef, stacks: number) {
     this.host.sheet.apply(`status:${def.id}`, def.gives ?? [], { label: def.name, scale: stacks })
@@ -504,7 +509,7 @@ export class Statuses {
       // The allowance keeps the last beat from being lost to rounding.
       while (x.next <= 1e-6 && this.extra.get(id) === x) {
         x.next += every.seconds
-        const full = this.host.maxHp
+        const { full } = this
         const damage = ((every.damage ?? 0) + (every.damageShare ?? 0) * full) * x.stacks
         const heal = ((every.heal ?? 0) + (every.healShare ?? 0) * full) * x.stacks
         if (damage > 0) this.host.hurt(damage, def.element ?? 'physical', id, 0, x.source)

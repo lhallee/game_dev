@@ -3,11 +3,11 @@ import '@gf/ai/enemies/samples/beasts'
 import { defineEnemy, enemies, presets, step } from '@gf/ai'
 import { Voice } from '@gf/audio'
 import { Combatant, Fighter, hitSpec } from '@gf/combat'
-import { Transform } from '@gf/core'
+import { Transform, teleport } from '@gf/core'
 import { Motor, movementProfile } from '@gf/movement'
 import { village } from '@gf/rpg/samples/village/index'
 import { collectContent, defineCampaign, defineEncounter, defineNpc, definePlace } from '@gf/story'
-import { noiseSource } from '@gf/world'
+import { noiseSource, routeFrame } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineGame, type GameDef, headless, type Kit } from '../src/index.ts'
@@ -146,6 +146,52 @@ describe('the fallen', () => {
   })
 })
 
+describe('a giant', () => {
+  const blow = { damage: 9999, blockable: false, dodgeable: false }
+
+  it('keeps its broken legs, and stands on them again', async () => {
+    kit = await headless(def())
+    const { game } = kit
+    const { world } = game
+    const at = world.need(kit.player!, Transform).position
+    const fight = game.service('ai').fight('the-warden', new Vector3(at.x + 9, at.y, at.z), { start: true, intro: false, retry: false })
+    await settle(kit, 0.5)
+    const [boss] = fight.bosses
+    const legs = [boss.part('left-foreleg'), boss.part('left-hindleg')]
+    for (const l of legs) game.service('combat').strike(l.entity, hitSpec(blow), { attacker: null, at, direction: new Vector3(1, 0, 0) })
+    expect(legs.map((l) => l.broken)).toEqual([true, true])
+    // Longer than a fallen enemy lies there. They aren't enemies, so nobody clears them away.
+    await settle(kit, 6)
+    expect(legs.map((l) => world.exists(l.entity))).toEqual([true, true])
+    await settle(kit, 3)
+    expect(legs.map((l) => l.broken)).toEqual([false, false])
+    expect(legs.map((l) => world.need(l.entity, Combatant).dead)).toEqual([false, false])
+  })
+
+  it('leaves nothing behind when the player falls and tries again', async () => {
+    kit = await headless(def({ content: story(fight('the-warden')) }))
+    const { game } = kit
+    const { ai, encounters } = { ai: game.service('ai'), encounters: game.service('story').encounters }
+    const bodies = () => [...game.world.query(Combatant)].length
+    await settle(kit, 0.5)
+    const before = bodies()
+    const p = game.world.need(kit.player!, Transform)
+    for (let round = 0; round < 2; round++) {
+      teleport(p, 90, kit.land.heightAt(90, 40), 40)
+      await settle(kit, 1)
+      expect(encounters.active).toEqual(['ford-fight'])
+      expect(ai.fights).toHaveLength(1)
+      expect(bodies()).toBeGreaterThan(before + 4)
+      game.service('combat').strike(kit.player!, hitSpec(blow), { attacker: null, at: p.position.clone(), direction: new Vector3(1, 0, 0) })
+      await settle(kit, 6)
+      game.service('ui').menus.death.actions.choose('retry')
+      await settle(kit, 1)
+      expect(ai.fights).toHaveLength(0)
+      expect(bodies()).toBe(before)
+    }
+  })
+})
+
 describe('autosaves', () => {
   const autos = (k: Kit) => k.game.saves.list().filter((s) => s.slot.startsWith('auto'))
   it('happen every few minutes, or never if the player says so', async () => {
@@ -185,5 +231,40 @@ describe('people of the story', () => {
     expect(e).toBeDefined()
     expect(kit.game.world.need(e!, Voice).name).toBe('miller')
     expect(kit.game.world.get(e!, Fighter)?.weapons ?? ['unarmed']).toEqual(['unarmed'])
+  })
+
+  it('takes the weather from where the player is, not from where they set out', async () => {
+    // Real coordinates with made-up ground, so nothing has to be downloaded.
+    const frame = routeFrame([
+      { lat: 60, lon: 11 },
+      { lat: 42, lon: 12.5 },
+    ])
+    const land = { ...noiseSource({ seed: 3 }), frame }
+    const date = { year: 1700, month: 1, day: 20, hour: 12 } as const
+    const [north, south] = [frame.toWorld(59.9, 11), frame.toWorld(42, 12.4)]
+    kit = await headless(def({ world: { land, date, weather: 'climate', start: [north.x, north.z] } }))
+    const { game, sky } = kit
+    game.advance(1)
+    const cold = sky.now.temperature
+    teleport(game.world.need(kit.player as number, Transform), south.x, 100, south.z)
+    sky.jump()
+    game.advance(1)
+    expect(cold).toBeLessThan(4)
+    expect(sky.now.temperature - cold).toBeGreaterThan(5)
+
+    // The story knows what it's like outside, can decide otherwise, and can hand it back.
+    const { clock } = game.service('story')
+    expect(clock.weather).toBe(sky.now.kind)
+    clock.setWeather('blizzard')
+    game.advance(12)
+    expect([sky.now.kind, clock.weather]).toEqual(['blizzard', 'blizzard'])
+    game.saves.save('one')
+    clock.setWeather('climate')
+    game.advance(12)
+    expect(sky.now.kind).not.toBe('blizzard')
+    game.saves.load('one')
+    game.events.emit('game:load', { slot: 'one' })
+    game.advance(1)
+    expect([sky.now.kind, clock.weather]).toEqual(['blizzard', 'blizzard'])
   })
 })
