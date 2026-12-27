@@ -60,9 +60,21 @@ export interface PlacedLabel extends MapLabel {
   baseline: number
 }
 
-/** Find room for each name beside its mark. Names that would cover another are left out. `measure` gives a name's width in pixels. */
-export function placeLabels(labels: readonly MapLabel[], width: number, height: number, measure: (l: MapLabel) => number): PlacedLabel[] {
-  const taken: [left: number, top: number, right: number, bottom: number][] = []
+export type MapBox = [left: number, top: number, right: number, bottom: number]
+
+/**
+ * Find room for each name beside its mark. Names that would cover another are
+ * left out. `measure` gives a name's width in pixels. `keepClear` lists what
+ * else is drawn on the map, such as a title or a scale bar.
+ */
+export function placeLabels(
+  labels: readonly MapLabel[],
+  width: number,
+  height: number,
+  measure: (l: MapLabel) => number,
+  keepClear: readonly MapBox[] = [],
+): PlacedLabel[] {
+  const taken = [...keepClear]
   const out: PlacedLabel[] = []
   for (const l of labels) {
     if (l.x < 0 || l.y < 0 || l.x > width || l.y > height) continue

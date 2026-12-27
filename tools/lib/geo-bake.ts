@@ -16,7 +16,7 @@ export interface BakePlan {
   name: string
   /** One point for a region, several for a journey. */
   path: LatLon[]
-  /** Meters across. */
+  /** Meters across: the side of a region's square, or the breadth of the strip along a journey. */
   width: number
   /** Finest zoom of ground. 13 has about 12 m per pixel, 12 about 25 m. */
   zoom: number
@@ -26,12 +26,34 @@ export interface BakePlan {
   far: boolean
 }
 
-/** Map tiles whose area comes within `reach` meters of a path. */
-export function tilesNear(path: LatLon[], reach: number, z: number): { x: number; y: number }[] {
+/**
+ * Coarser land around the baked area, out to the horizon: how many meters past
+ * it each zoom reaches. From a high place that is a hundred kilometers off, and
+ * a game loads the whole of any square that begins before it. `round` is how
+ * finely heights are kept there, in meters. Nobody gets close enough to tell.
+ */
+const RINGS = [
+  { zoom: 11, past: 25_000, round: 0.5 },
+  { zoom: 9, past: 110_000, round: 1 },
+  { zoom: 7, past: 145_000, round: 2 },
+]
+
+/** Whether a map square of `side` meters around a point lies near enough. A region is a square itself, so its corners count. The horizon is round. */
+function near(path: LatLon[], reach: number, at: LatLon, side: number, round: boolean): boolean {
+  if (path.length > 1) return distanceToPath(path, at) < reach + side * 0.71
+  const [home] = path
+  const across = Math.abs(at.lon - home.lon) * 111_320 * Math.cos((at.lat * Math.PI) / 180)
+  const along = Math.abs(at.lat - home.lat) * 110_900
+  if (!round) return Math.max(across, along) < reach * 1.005 + side / 2
+  return Math.hypot(Math.max(0, across - side / 2), Math.max(0, along - side / 2)) < reach * 1.005
+}
+
+/** Map tiles that belong to a region or a journey. `reach` is half its width in meters. */
+export function tilesNear(path: LatLon[], reach: number, z: number, round = false): { x: number; y: number }[] {
   const n = 2 ** z
   const south = Math.min(...path.map((p) => p.lat))
   const north = Math.max(...path.map((p) => p.lat))
-  const margin = reach / 110_000
+  const margin = (reach * 1.01) / 110_000
   const wide = margin / Math.cos((Math.min(80, Math.max(Math.abs(south), Math.abs(north))) * Math.PI) / 180)
   const x0 = Math.floor(mercU(Math.min(...path.map((p) => p.lon)) - wide) * n)
   const x1 = Math.floor(mercU(Math.max(...path.map((p) => p.lon)) + wide) * n)
@@ -39,8 +61,7 @@ export function tilesNear(path: LatLon[], reach: number, z: number): { x: number
   for (let y = Math.max(0, Math.floor(mercV(north + margin) * n)); y <= Math.min(n - 1, Math.floor(mercV(south - margin) * n)); y++)
     for (let x = x0; x <= x1; x++) {
       const at = mercToGeo((x + 0.5) / n, (y + 0.5) / n)
-      const side = pixelSize(z, at.lat) * TILE
-      if (distanceToPath(path, at) < reach + side * 0.71) out.push({ x, y })
+      if (near(path, reach, at, pixelSize(z, at.lat) * TILE, round)) out.push({ x, y })
     }
   return out
 }
@@ -52,11 +73,9 @@ export function planPack(earth: EarthCore, p: BakePlan): BakeJob[] {
   const middle = p.path[Math.floor(p.path.length / 2)]
   const zoom = Math.min(p.zoom, finestZoom(middle.lat, middle.lon))
   for (const { x, y } of tilesNear(p.path, reach, zoom)) jobs.push({ type: 'ground', z: zoom, x, y })
-  if (p.far) {
-    // From a high place the horizon is a hundred kilometers off, and hardly anyone can tell what grows there.
-    if (zoom > 11) for (const { x, y } of tilesNear(p.path, reach + 25_000, 11)) jobs.push({ type: 'ground', z: 11, x, y })
-    if (zoom > 9) for (const { x, y } of tilesNear(p.path, reach + 110_000, 9)) jobs.push({ type: 'ground', z: 9, x, y })
-  }
+  const rings = p.far ? RINGS.filter((r) => r.zoom < zoom) : []
+  for (const r of rings)
+    for (const { x, y } of tilesNear(p.path, reach + r.past, r.zoom, true)) jobs.push({ type: 'ground', z: r.zoom, x, y })
   // Streams only show up close, and nobody gets close to a map this coarse.
   if (zoom >= 12) {
     const seen = new Set<string>()
@@ -74,7 +93,7 @@ export function planPack(earth: EarthCore, p: BakePlan): BakeJob[] {
         const key = `${k.z}/${k.x}/${k.y}`
         const n = (TILE * 2 ** k.z) / 512
         const at = mercToGeo((k.x + 0.5) / n, (k.y + 0.5) / n)
-        if (seen.has(key) || distanceToPath(p.path, at) > reach + (p.far ? 6000 : 0) + pixelSize(k.z, at.lat) * 512 * 0.71) continue
+        if (seen.has(key) || !near(p.path, reach + (p.far ? 6000 : 0), at, pixelSize(k.z, at.lat) * 512, false)) continue
         seen.add(key)
         jobs.push({ type: 'streams', z: k.z, x: k.x, y: k.y })
       }
@@ -83,10 +102,8 @@ export function planPack(earth: EarthCore, p: BakePlan): BakeJob[] {
   if (p.heights) {
     // Reading heights smoothly needs a few pixels past the edge.
     for (const { x, y } of tilesNear(p.path, reach + 400, zoom)) jobs.push({ type: 'heights', z: zoom, x, y })
-    if (p.far) {
-      for (const { x, y } of tilesNear(p.path, reach + 26_000, 11)) jobs.push({ type: 'heights', z: 11, x, y })
-      for (const { x, y } of tilesNear(p.path, reach + 112_000, 9)) jobs.push({ type: 'heights', z: 9, x, y })
-    }
+    for (const r of rings)
+      for (const { x, y } of tilesNear(p.path, reach + r.past * 1.03, r.zoom, true)) jobs.push({ type: 'heights', z: r.zoom, x, y })
   }
   return jobs
 }
@@ -104,6 +121,11 @@ export async function bakePack(
   const crew = Math.max(1, Math.min(cpus().length - 1, Math.ceil(jobs.length / 6), 4))
   log(`${jobs.length} pieces on ${crew} thread${crew > 1 ? 's' : ''}`)
   const entries = await share(earth.spec, jobs, crew, log)
+  const finest = Math.max(...jobs.filter((j) => j.type === 'heights').map((j) => j.z))
+  for (const e of entries) {
+    const round = e.type === 'heights' && e.z < finest && RINGS.find((r) => r.zoom === e.z)?.round
+    if (round) e.heights = e.heights.map((v) => Math.round(v / round) * round)
+  }
 
   const roads: PackInfo['roads'] = []
   for (const { road, index, key } of earth.legs()) {

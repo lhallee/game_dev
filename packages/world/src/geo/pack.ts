@@ -127,6 +127,10 @@ export class LandPack {
     return e && unpackHeights(inflateSync(e.body))
   }
 
+  async hasHeights(z: number, x: number, y: number): Promise<boolean> {
+    return (await this.entry('h', z, x, y, 1)) !== null
+  }
+
   private async entry(t: Header['t'], z: number, x: number, y: number, span: number) {
     const name = fileOf(z, x * span, y * span)
     if (!this.known.has(name)) return null

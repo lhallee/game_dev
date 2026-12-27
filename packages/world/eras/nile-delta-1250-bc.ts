@@ -48,7 +48,7 @@ export const nileDelta1250bc = defineEra({
       ],
       confidence: 'low',
       sources: ['piramesse', 'sinai'],
-      note: 'The Pelusiac branch, which has since silted up. It ran past Pi-Ramesses and out near the eastern frontier. Its line between those places is a guess.',
+      note: 'The Pelusiac branch, which has since silted up. It ran past Pi-Ramesses and out near the eastern frontier. Its line between those places is a guess, bends included.',
     },
   ],
 

@@ -2,11 +2,17 @@ import { hash01, Rng } from '@gf/core'
 import { zlibSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { CleanElevation } from '../src/geo/clean.ts'
+import { winding } from '../src/geo/edits.ts'
 import { ElevationTiles } from '../src/geo/elevation.ts'
+import type { Position } from '../src/geo/era.ts'
 import { createFetcher } from '../src/geo/fetcher.ts'
+import { geoDistance } from '../src/geo/geodesy.ts'
 import { mercToGeo, mercU, mercV, pixelSize, zoomFor } from '../src/geo/mercator.ts'
+import { LandPack, type PackEntry, type PackInfo, writePack } from '../src/geo/pack.ts'
+import { PackedElevation } from '../src/geo/packed.ts'
 import { decodePng, encodePng } from '../src/geo/png.ts'
 import { bicubic, blur, components, distanceTo, fillPits, maskOf, nearest } from '../src/geo/raster.ts'
+import { surveyZoom } from '../src/geo/sampler.ts'
 import { drainage, gather, riverWidth, runoff } from '../src/geo/streams.ts'
 import { surveyOf } from './geo-island.ts'
 
@@ -206,5 +212,137 @@ describe('downloads', () => {
     stop.abort()
     await expect(a).rejects.toThrow()
     expect(await b).toHaveLength(1)
+  })
+})
+
+describe('old rivers', () => {
+  const known: Position[] = [
+    [30.35, 31.35],
+    [30.56, 31.49],
+    [30.8, 31.82],
+    [30.87, 32.17],
+  ]
+  const length = (p: Position[]) =>
+    p.slice(1).reduce((sum, b, i) => sum + geoDistance({ lat: p[i][0], lon: p[i][1] }, { lat: b[0], lon: b[1] }), 0)
+
+  it('pass through every known point and wind in between', () => {
+    const { points, at } = winding(known, 260)
+    for (const [k, p] of known.entries()) expect(points[at.indexOf(k)]).toEqual(p)
+    expect(length(points) / length(known)).toBeGreaterThan(1.05)
+    expect(length(points) / length(known)).toBeLessThan(1.5)
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThan(at[i - 1])
+    // No step turns so hard that the banks would fold over.
+    for (let i = 2; i < points.length; i++) {
+      const [a, b, c] = [points[i - 2], points[i - 1], points[i]]
+      const [u, v] = [
+        [(b[1] - a[1]) * 0.86, b[0] - a[0]],
+        [(c[1] - b[1]) * 0.86, c[0] - b[0]],
+      ]
+      expect((u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v)).toBeGreaterThan(Math.cos(0.65))
+    }
+    expect(winding(known, 260)).toEqual({ points, at })
+  })
+  it('stay straight where the known points are close together', () => {
+    const close: Position[] = [
+      [30, 31],
+      [30.01, 31.005],
+      [30.02, 31.02],
+    ]
+    expect(winding(close, 260).points).toEqual(close)
+  })
+})
+
+describe('heights from a pack', () => {
+  // Hills that the finest zoom measures 12 m higher than the coarser ones do, as real peaks are.
+  const hills = (z: number, x: number, y: number) => {
+    const k = 2 ** (12 - z)
+    const [u, v] = [(x + 0.5) * k, (y + 0.5) * k]
+    return 600 + 250 * Math.sin(u / 170) * Math.cos(v / 140) + (z === 12 ? 12 : 0)
+  }
+  const [X, Y] = [2100, 1300]
+  const entries: PackEntry[] = []
+  const bake = (z: number, x: number, y: number) =>
+    entries.push({
+      type: 'heights',
+      z,
+      x,
+      y,
+      heights: Float32Array.from({ length: 65536 }, (_, i) => hills(z, x * 256 + (i % 256), y * 256 + (i >> 8))),
+    })
+  for (const [dx, dy] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ])
+    bake(12, X + dx, Y + dy)
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) bake(10, X / 4 + dx, Y / 4 + dy)
+  bake(8, X >> 4, Y >> 4)
+
+  const files = writePack(entries)
+  const info: PackInfo = {
+    format: 1,
+    name: 'hills',
+    year: 2021,
+    eras: [],
+    zooms: [],
+    heights: [12, 10, 8],
+    files: [...files.keys()],
+    roads: [],
+    credits: [],
+  }
+  const asked: string[] = []
+  const open = async () => {
+    const pack = await LandPack.open('pack', async (url) =>
+      url.endsWith('index.json') ? new TextEncoder().encode(JSON.stringify(info)) : (files.get(url.slice(5, -4)) ?? null),
+    )
+    const online = surveyOf(() => 5)
+    const tiles = new ElevationTiles({
+      fetch: (url) => {
+        asked.push(url)
+        return online(url)
+      },
+    })
+    return new PackedElevation(tiles, [pack], 64)
+  }
+
+  it('go on past its finest squares without the network', async () => {
+    const h = await open()
+    asked.length = 0
+    // Nothing sharp is near this one, so it follows the coarse heights.
+    const far = await h.get(12, X + 6, Y + 5)
+    for (let i = 0; i < 65536; i += 97)
+      expect(Math.abs(far[i] - hills(10, ((X + 6) * 256 + (i % 256) - 1.5) / 4, ((Y + 5) * 256 + (i >> 8) - 1.5) / 4))).toBeLessThan(0.4)
+    // Outside the middle ring as well, two steps coarser.
+    const farther = await h.get(12, X + 11, Y + 11)
+    expect(farther.every((v) => v > 340 && v < 860)).toBe(true)
+    expect(asked).toEqual([])
+    // Past the last ring there is only the network left.
+    expect((await h.get(12, X + 40, Y))[300]).toBeCloseTo(5, 1)
+    expect(asked.length).toBeGreaterThan(0)
+  })
+  it('are read at the zoom that suits the distance', () => {
+    const full = [13, 11, 9, 7]
+    expect([14, 13, 12, 11, 10, 8, 7, 5].map((z) => surveyZoom(z, full))).toEqual([13, 13, 13, 11, 11, 9, 7, 7])
+    // Without a horizon, wide squares stream coarse tiles instead of hundreds of fine ones.
+    expect([13, 11, 10, 7].map((z) => surveyZoom(z, [13]))).toEqual([13, 13, 10, 7])
+    expect(surveyZoom(9, null)).toBe(9)
+  })
+  it('meet where sharp and coarse squares touch', async () => {
+    const h = await open()
+    // A strip through sharp ground, across its eastern edge, and well into the coarse part.
+    const w = 420
+    const strip = await h.window(12, (X + 1) * 256 + 100, Y * 256 + 128, w, 1)
+    // And one that crosses the inner corner, where two sharp squares touch the same coarse one.
+    const corner = Float32Array.from({ length: 200 }, () => 0)
+    const block = await h.window(12, (X + 1) * 256 - 100, (Y + 1) * 256 - 100, 200, 200)
+    for (let i = 0; i < 200; i++) corner[i] = block[i * 200 + i]
+    const steepest = (a: Float32Array) => a.reduce((most, v, i) => (i === 0 ? 0 : Math.max(most, Math.abs(v - a[i - 1]))), 0)
+    // These hills climb at most 1.5 m per pixel, and 2.4 along the diagonal.
+    expect(steepest(strip)).toBeLessThan(2)
+    expect(steepest(corner)).toBeLessThan(3)
+    for (let j = 0; j < 200; j++) expect(steepest(block.slice(j * 200, j * 200 + 200))).toBeLessThan(2.4)
+    // The sharp side is untouched, and far from it the coarse heights are what they were.
+    expect(strip[100]).toBeCloseTo(hills(12, (X + 1) * 256 + 200, Y * 256 + 128), 0)
+    expect(Math.abs(strip[w - 1] - hills(12, (X + 1) * 256 + 100 + w - 1, Y * 256 + 128) + 12)).toBeLessThan(1)
   })
 })

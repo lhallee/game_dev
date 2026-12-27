@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { EarthCore } from '../../packages/world/src/geo/earth-core.ts'
@@ -5,6 +6,7 @@ import {
   type EarthFrame,
   type Era,
   eraFor,
+  eraPacks,
   formatYear,
   type GameDate,
   Gazetteer,
@@ -40,6 +42,16 @@ export interface SetupOptions {
   seed?: string
 }
 
+/** Read the eras that a game's own file defines or imports. */
+async function loadEras(file: string) {
+  const path = resolve(file)
+  if (!existsSync(path)) throw new UserError(`There is no file ${file}. --pack takes a TypeScript file that calls defineEra.`)
+  const before = eraPacks().length
+  await import(pathToFileURL(path).href)
+  if (eraPacks().length === before)
+    throw new UserError(`${file} doesn't define an era. Call defineEra({ ... }) in it, or import a file that does.`)
+}
+
 /** Turn command line words into places, a frame, and an era. */
 export async function setUp(names: string[], o: SetupOptions): Promise<Setup> {
   if (names.length === 0) throw new UserError('Name a place, such as "Kyoto", "35.36, 138.73", or "12 km north of Kyoto".')
@@ -51,8 +63,8 @@ export async function setUp(names: string[], o: SetupOptions): Promise<Setup> {
       throw new UserError((err as Error).message)
     }
   })
-  await import('../../packages/world/eras/index.ts')
-  for (const p of o.pack ?? []) await import(pathToFileURL(resolve(p)).href)
+  if (o.pack?.length) for (const p of o.pack) await loadEras(p)
+  else await import('../../packages/world/eras/index.ts')
   const year = parseYear(o.year ?? '2021')
   const title = places.map((p) => p.name).join(' to ')
   return {

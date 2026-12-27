@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { type EarthOptions, type EarthSource, earthSource } from '../src/geo/earth.ts'
 import { EarthCore, type EarthSpec } from '../src/geo/earth-core.ts'
+import { winding } from '../src/geo/edits.ts'
 import { defineEra, type EraDef, PRESENT } from '../src/geo/era.ts'
 import { placeFrame } from '../src/geo/geodesy.ts'
 import { groundShares, paintMap } from '../src/geo/map.ts'
@@ -30,6 +31,13 @@ const trueHeight = (x: number, z: number) => {
 const kind = (t: LandTile, i: number) => GROUND_KINDS[t.kinds[i]]
 const middle = (t: LandTile) => ((t.cells + 1) ** 2 - 1) / 2
 const wet = (t: LandTile, i: number) => t.water[i] !== DRY
+
+/** Points on an old river, in kilometers. */
+const RIVER = [
+  [-1.5, -3.4],
+  [-3, -5],
+  [-4.6, -7.4],
+]
 
 /** An era for the island, with a little of everything that a pack can say. */
 const era: EraDef = {
@@ -64,7 +72,7 @@ const era: EraDef = {
   ],
   roads: [{ name: 'Hill road', through: [pair(1.2, 2.9), pair(-5.6, 1.4)], surface: 'dirt', width: 4, confidence: 'invented' }],
   edits: [
-    { change: 'channel', path: [pair(-1.5, -3.4), pair(-3, -5), pair(-4.6, -7.4)], width: 60, confidence: 'invented' },
+    { change: 'channel', path: RIVER.map(([e, n]) => pair(e, n)), width: 60, confidence: 'invented' },
     { change: 'land', ring: [pair(-0.4, 9), pair(0.4, 9), pair(0.4, 9.8), pair(-0.4, 9.8)], height: 3, confidence: 'invented' },
     { change: 'smooth', ring: [pair(-1.4, -0.4), pair(1.4, -0.4), pair(1.4, 1.6), pair(-1.4, 1.6)], confidence: 'invented' },
   ],
@@ -253,16 +261,15 @@ describe('an era pack', () => {
   })
 
   it('digs, fills, and smooths', async () => {
-    // The river it describes runs downhill to the sea.
+    // The river it describes winds from point to point, and runs downhill to the sea.
+    const river = RIVER.map(([e, n]) => pair(e, n))
+    const { points } = winding(river, 60)
     const levels: number[] = []
-    for (const [e, n] of [
-      [-1.5, -3.4],
-      [-2.25, -4.2],
-      [-3, -5],
-      [-3.8, -6.2],
-    ]) {
-      const t = await around(live, e, n, 128, 16)
-      expect(wet(t, middle(t)), `water at ${e}, ${n}`).toBe(true)
+    for (const share of [0, 0.22, 0.45, 0.8]) {
+      const [lat, lon] = points[Math.round(share * (points.length - 1))]
+      const w = frame.toWorld(lat, lon)
+      const t = await live.tile(Math.round(w.x) - 64, Math.round(w.z) - 64, 128, 16)
+      expect(wet(t, middle(t)), `water at ${lat}, ${lon}`).toBe(true)
       levels.push(t.water[middle(t)])
     }
     for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 0.05)

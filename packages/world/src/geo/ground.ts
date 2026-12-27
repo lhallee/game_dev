@@ -4,7 +4,7 @@ import type { GroundKind } from '../types.ts'
 import { type GameDate, yearFraction } from './calendar.ts'
 import type { CleanElevation } from './clean.ts'
 import type { Climate } from './climate.ts'
-import { healed, riverLevels } from './edits.ts'
+import { healed, riverLevels, winding } from './edits.ts'
 import { anomalyAt, type Era, farmlandAt, landfillDone, type Position, packAt, seaLevelAt, settlementRadius } from './era.ts'
 import type { Gazetteer } from './gazetteer.ts'
 import { mercToGeo, mercU, mercV, pixelSize, TILE } from './mercator.ts'
@@ -227,8 +227,11 @@ export async function makeGround(s: GroundSources, z: number, tx: number, ty: nu
   for (const e of edits) {
     if (e.change === 'channel') {
       const levels = e.level === undefined ? await once(s, e.path, riverLevels) : null
-      stamp(e.path.map(toPixel), Math.max(0.6, e.width / 2 / px), (i, k, t) => {
-        const l = levels ? lerp(levels[k], levels[k + 1], t) : (e.level as number)
+      const course = e.straight ? { points: e.path, at: e.path.map((_, k) => k) } : winding(e.path, e.width)
+      stamp(course.points.map(toPixel), Math.max(0.6, e.width / 2 / px), (i, k, t) => {
+        const along = lerp(course.at[k], course.at[k + 1], t)
+        const from = Math.min(e.path.length - 2, Math.floor(along))
+        const l = levels ? lerp(levels[from], levels[from + 1], along - from) : (e.level as number)
         setWater(i, l < 0.6 ? 0 : l)
       })
     } else if (e.change === 'water') fill(e.ring.map(toPixel), (i) => setWater(i, e.level ?? 0))
@@ -450,8 +453,9 @@ export async function makeGround(s: GroundSources, z: number, tx: number, ty: nu
         else if (today === COVER.tree && trees > 0.3) trees = Math.max(trees, 0.85 * here.trees)
       }
 
-      // Glaciers and the season's snow.
-      const lasting = site('lasting', e + 90) > 0.5 ? site('lasting', e + wavy(i, 700, 61) * 90) : 0
+      // Glaciers and the season's snow. Wind sweeps peaks and ridges and fills hollows, so that is where old snow lasts.
+      const swept = 3 * Math.max(0, 1 - 2 * hollow)
+      const lasting = site('lasting', e + 90) > 0.5 ? site('lasting', e + wavy(i, 700, 61) * 90) - swept : 0
       if (lasting > 0.5 && slope < 0.9 && !(cover && modern)) {
         kind = lasting > 2 && slope < 0.45 ? K.ice : K.snow
         trees = 0

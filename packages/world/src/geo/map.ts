@@ -23,7 +23,8 @@ export const MAP_COLORS: Record<GroundKind, Rgb> = {
   reed: [165, 172, 112],
   crops: [220, 203, 130],
   road: [116, 90, 74],
-  cobble: [168, 158, 158],
+  // Towns. Warmer than any stone, so that a city never looks like bare rock.
+  cobble: [196, 146, 132],
   tundra: [164, 162, 128],
   desert: [222, 199, 158],
   ash: [98, 95, 97],

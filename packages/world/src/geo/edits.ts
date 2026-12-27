@@ -1,6 +1,7 @@
-import { clamp } from '@gf/core'
+import { clamp, simplex2, smoothstep } from '@gf/core'
 import type { CleanElevation } from './clean.ts'
 import type { Position } from './era.ts'
+import { geoDistance } from './geodesy.ts'
 import { mercU, mercV, pixelSize, TILE } from './mercator.ts'
 import { bilinear } from './raster.ts'
 
@@ -95,4 +96,58 @@ export async function riverLevels(elevation: CleanElevation, path: Position[]): 
   // Nothing falls off a step: spread each drop over the stretch before it, at most 1 m per kilometer.
   for (let i = levels.length - 2; i >= 0; i--) levels[i] = Math.min(levels[i], levels[i + 1] + Math.max(0.5, lengths[i] * 0.001))
   return down ? levels : levels.reverse()
+}
+
+/** Meanders repeat about every eleven widths, on small creeks and great rivers alike. */
+const MEANDER = 11
+const METERS_PER_DEGREE = 111_200
+
+/**
+ * The course of a river of which only some points are known. It passes through
+ * each of them and winds from one to the next. Stretches too short to wind stay
+ * straight. `at` tells how far along the known points each new one lies: 2.5 is
+ * halfway between the third and the fourth.
+ */
+export function winding(path: Position[], width: number): { points: Position[]; at: number[] } {
+  const wave = MEANDER * width
+  const bend = Math.cos((path[0][0] * Math.PI) / 180)
+  const flat = path.map(([lat, lon]) => ({ x: lon * bend * METERS_PER_DEGREE, y: lat * METERS_PER_DEGREE }))
+  const lengths = path.slice(1).map((p, k) => geoDistance({ lat: path[k][0], lon: path[k][1] }, { lat: p[0], lon: p[1] }))
+  const ways = lengths.map((l, k) => ({ x: (flat[k + 1].x - flat[k].x) / l, y: (flat[k + 1].y - flat[k].y) / l }))
+  /** Where the river heads as it passes a known point. */
+  const heading = (k: number) => {
+    const [a, b] = [ways[Math.max(0, k - 1)], ways[Math.min(ways.length - 1, k)]]
+    const l = Math.hypot(a.x + b.x, a.y + b.y) || 1
+    return { x: (a.x + b.x) / l, y: (a.y + b.y) / l }
+  }
+  const points: Position[] = []
+  const at: number[] = []
+  let passed = 0
+  lengths.forEach((length, k) => {
+    const [a, b] = [flat[k], flat[k + 1]]
+    const [p, q] = [heading(k), heading(k + 1)]
+    const steps = length < 1.5 * wave ? 1 : Math.ceil((length / wave) * 18)
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps
+      const d = t * length
+      // A smooth curve through the known points, with bends of two sizes laid over it.
+      const [t2, t3] = [t * t, t * t * t]
+      const curve = (from: number, to: number, out: number, into: number) =>
+        from * (2 * t3 - 3 * t2 + 1) + to * (3 * t2 - 2 * t3) + (out * (t3 - 2 * t2 + t) + into * (t3 - t2)) * length
+      const free = (reach: number) => smoothstep(0, reach, d) * smoothstep(0, reach, length - d)
+      const run = (passed + d) / wave
+      const small =
+        Math.sin(2 * Math.PI * (run + 0.25 * simplex2(run / 3, path[0][0], 71))) * (0.8 + 0.5 * simplex2(run / 4, path[0][1], 72))
+      const large = simplex2(run / 4, path[0][0] + path[0][1], 73) * 4.5
+      const off = steps === 1 ? 0 : width * (small * free(wave * 0.6) + large * free(wave * 1.4))
+      const x = curve(a.x, b.x, p.x, q.x) - ways[k].y * off
+      const y = curve(a.y, b.y, p.y, q.y) + ways[k].x * off
+      points.push(j === 0 ? path[k] : [y / METERS_PER_DEGREE, x / bend / METERS_PER_DEGREE])
+      at.push(k + t)
+    }
+    passed += length
+  })
+  points.push(path[path.length - 1])
+  at.push(path.length - 1)
+  return { points, at }
 }

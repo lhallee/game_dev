@@ -1,7 +1,7 @@
 import { clamp, lerp, simplex2 } from '@gf/core'
 import { GROUND_KINDS, type LandFeature, type LandTile } from '../source.ts'
 import { formatYear, type GameDate } from './calendar.ts'
-import { CleanElevation } from './clean.ts'
+import type { CleanElevation } from './clean.ts'
 import { Climate } from './climate.ts'
 import { ElevationTiles } from './elevation.ts'
 import { type Era, type EraRoad, seaLevelAt, settlementRadius } from './era.ts'
@@ -12,6 +12,7 @@ import { type GroundSources, type GroundTile, makeGround, type ReadCover } from 
 import { Lines } from './lines.ts'
 import { mercToGeo, mercU, mercV, pixelSize, TILE } from './mercator.ts'
 import { LandPack } from './pack.ts'
+import { PackedElevation } from './packed.ts'
 import { bicubic, bilinear } from './raster.ts'
 import { basinAt, finestZoom } from './regions.ts'
 import { findWay } from './roads.ts'
@@ -495,22 +496,6 @@ const curve = (a: number, b: number, c: number, d: number, t: number) =>
 const pairs = (a: ArrayLike<number>) => Array.from({ length: a.length / 2 }, (_, i) => [a[i * 2], a[i * 2 + 1]] as const)
 const circle = (at: { x: number; z: number }, r: number) =>
   Array.from({ length: 24 }, (_, i) => ({ x: at.x + r * Math.cos((i / 24) * 2 * Math.PI), z: at.z + r * Math.sin((i / 24) * 2 * Math.PI) }))
-
-/** Heights from packs where they have them, streamed otherwise. */
-class PackedElevation extends CleanElevation {
-  private readonly packs: LandPack[]
-  constructor(tiles: ElevationTiles, packs: LandPack[], keep: number) {
-    super(tiles, keep)
-    this.packs = packs.filter((p) => p.info.heights.length > 0)
-  }
-  protected override async clean(z: number, x: number, y: number): Promise<Float32Array> {
-    for (const p of this.packs) {
-      const t = await p.heights(z, x, y)
-      if (t) return t
-    }
-    return super.clean(z, x, y)
-  }
-}
 
 /** Cut a tile of a finer zoom out of a coarser one. */
 export function enlarge(t: GroundTile, z: number, x: number, y: number): GroundTile {

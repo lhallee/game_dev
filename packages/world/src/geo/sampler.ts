@@ -57,6 +57,17 @@ const ROUGH: Record<GroundKind, number> = {
 }
 const roughOf = Float32Array.from(GROUND_KINDS, (k) => ROUGH[k])
 const isSoft = Uint8Array.from(GROUND_KINDS, (k) => (k === 'mud' || k === 'marsh' || k === 'grass' ? 1 : 0))
+/**
+ * The zoom to read heights at: the baked one closest to what is wanted. Where
+ * only far finer heights are baked, a wide square would need hundreds of tiles
+ * of them, so it reads the wanted zoom instead. This may depend on nothing but
+ * the spacing, or neighboring squares wouldn't meet.
+ */
+export function surveyZoom(wanted: number, baked: number[] | null): number {
+  const zoom = baked?.findLast((z) => z >= wanted) ?? baked?.[0] ?? wanted
+  return zoom - wanted > 2 ? wanted : zoom
+}
+
 /** Ground that steepness turns into scree and bare rock. */
 const breaks = Uint8Array.from(GROUND_KINDS, (k) => (['crops', 'road', 'cobble', 'ice', 'rock', 'scree', 'ash'].includes(k) ? 0 : 1))
 
@@ -86,7 +97,7 @@ export async function sampleLand(
   const middle = p.frame.toGeo(x + size / 2, z + size / 2)
 
   const wanted = clamp(zoomFor(step * 1.15, home), 5, finestZoom(middle.lat, middle.lon))
-  const ez = p.heights ? (p.heights.findLast((q) => q >= wanted) ?? p.heights[0]) : wanted
+  const ez = surveyZoom(wanted, p.heights)
   const gz = p.zooms.find((q) => pixelSize(q, home) >= step * p.sharp) ?? p.zooms[p.zooms.length - 1]
   const [survey, ground, streams, roads] = await Promise.all([
     surveyWindow(p.elevation, ez, map),

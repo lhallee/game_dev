@@ -65,8 +65,11 @@ export type EraEdit = Claim &
     | { change: 'land'; ring: Position[] /** Meters above the sea. */; height: number }
     /** Stretch the ground across a pit or a heap that wasn't there yet, from rim to rim: craters, quarries, dams, embankments. */
     | { change: 'smooth'; ring: Position[] }
-    /** A river or creek. Without a level, its water runs a little below the land beside it. */
-    | { change: 'channel'; path: Position[]; width: number; level?: number }
+    /**
+     * A river or creek. It winds between the points you give, unless it is `straight` like a canal.
+     * Without a level, its water runs a little below the land beside it.
+     */
+    | { change: 'channel'; path: Position[]; width: number; level?: number; straight?: boolean }
     | { change: 'close-channel'; path: Position[]; width: number }
     | { change: 'cover'; ring: Position[]; ground: GroundKind /** 0..1 */; trees: number }
   )
@@ -125,12 +128,20 @@ const registry = new Map<string, EraDef>()
 /** Every pack loaded so far. */
 export const eraPacks = () => [...registry.values()]
 
+const NEEDED = ['id', 'name', 'years', 'year', 'area', 'summary', 'calendar', 'sources'] as const
+
 /** Describe a real place in a past time. Mistakes and unsupported claims are errors, so packs stay honest. */
 export function defineEra(d: EraDef): EraDef {
+  const missing = NEEDED.filter((k) => d[k] === undefined)
+  if (missing.length)
+    throw new Error(
+      `Era pack "${d.id}" has no ${missing.join(', ')}. Complete examples are in packages/world/eras. If there is nothing to cite yet, write "sources: []".`,
+    )
   const problems: string[] = []
   const known = new Set(d.sources.map((s) => s.id))
   const cultures = new Set((d.cultures ?? []).map((c) => c.id))
   const check = (what: string, c: Claim) => {
+    if (!c.confidence) problems.push(`${what} doesn't say how sure it is. Add a confidence: high, medium, low, or invented.`)
     for (const s of c.sources ?? []) if (!known.has(s)) problems.push(`${what} cites "${s}", which isn't in sources. Add it or fix the id.`)
     if ((c.confidence === 'high' || c.confidence === 'medium') && !c.sources?.length)
       problems.push(`${what} claims ${c.confidence} confidence without a source. Cite one, or lower it to "low" or "invented".`)

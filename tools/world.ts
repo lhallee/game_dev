@@ -33,7 +33,6 @@ import {
   seaLevelAt,
   sunTimes,
   toCalendar,
-  Weather,
 } from '../packages/world/src/geo/index.ts'
 import { finestZoom, surveyMeters } from '../packages/world/src/geo/regions.ts'
 import { DRY, GROUND_KINDS } from '../packages/world/src/source.ts'
@@ -142,10 +141,9 @@ main(async () => {
     row('', MONTHS.map((m) => m.padStart(5)).join(''))
     row('  °C', y.temperature.map((v) => v.toFixed(0).padStart(5)).join(''))
     row('  mm', y.rain.map((v) => v.toFixed(0).padStart(5)).join(''))
-    const w = new Weather({ climate, lat, lon, elevation: here, anomaly, seed: s.seed })
     row(
       '  snow cm',
-      MONTHS.map((_, i) => (w.at({ year: s.era.year, month: i + 1, day: 15, hour: 12 }).snowDepth * 100).toFixed(0).padStart(5)).join(''),
+      MONTHS.map((_, i) => (climate.snow(lat, lon, (i + 0.5) / 12, anomaly).depth(here) * 100).toFixed(0).padStart(5)).join(''),
     )
     for (const [month, name] of [
       [6, 'June'],
@@ -329,7 +327,7 @@ pnpm world bake <place> [more places] --year 950 --width 30km [--game <slug>] [-
 pnpm world verify [folder]
 
 Years: 950, "1250 BC". Quote names with spaces. Several places make a journey.
---pack file.ts   also load an era pack, such as one that belongs to a game
+--pack file.ts   use the eras this file defines or imports, as a game does, instead of the factory's samples
 --heights        bake heights too, so the game needs no network for them
 --near           leave out the coarse surroundings
 --streamed       preview what players see without a baked pack`)
