@@ -59,7 +59,7 @@ export function DevLayer() {
     if (on === !!drop.current) return
     if (on) {
       drop.current = ui.game.input.pushContext('none')
-      ui.pointer.unlock()
+      ui.pointer.unlockPointer()
     } else {
       drop.current?.()
       drop.current = null

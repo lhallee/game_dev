@@ -13,6 +13,7 @@ const SIZE = 248
 sheet(
   'hud-minimap',
   `
+  .hud { --minimap: ${SIZE}u; }
   .minimap { position: relative; justify-self: end; width: ${SIZE}u; height: ${SIZE}u; border-radius: 50%; isolation: isolate; }
   .minimap-land { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; background: var(--map-paper, var(--surface)); }
   .minimap-land canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; will-change: transform; }

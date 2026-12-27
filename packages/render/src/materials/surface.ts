@@ -307,6 +307,10 @@ const strandKey = (f?: Strands) => (f ? [f.along?.id, f.shift?.id, f.tint?.id, f
 /**
  * The factory's standard material. PBR inputs, stylized response.
  * Set nodes on it as on any MeshPhysicalNodeMaterial, plus `traits`.
+ *
+ * Leaves and grass that borrow the normals of a crown or the ground need
+ * `material.normalNode = normalViewGeometry`. Otherwise three turns the normal
+ * around on the back of every double-sided face, and half of them go dark.
  */
 export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   traits: SurfaceTraits

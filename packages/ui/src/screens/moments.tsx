@@ -244,7 +244,7 @@ export function ChapterCard({ number, title, detail }: { number?: number | strin
       <div class="card-shade" />
       <div class="card-body">
         {number !== undefined && <span class="card-number label">{t('chapter.label', { n: number })}</span>}
-        <Display level={2} text={t(title)} />
+        <Display level={2} text={t(title)} clear={0.05} />
         <div class="card-line" />
         {detail && <p class="card-detail">{t(detail)}</p>}
       </div>
@@ -259,7 +259,7 @@ export function BossCard({ name, title }: { name: string; title?: string }) {
       <div class="card-shade" />
       <div class="card-body">
         {title && <span class="card-number label">{t(title)}</span>}
-        <Display level={2} text={t(name)} />
+        <Display level={2} text={t(name)} clear={0.05} />
         <div class="card-line" />
       </div>
     </div>

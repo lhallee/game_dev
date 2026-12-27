@@ -75,6 +75,13 @@ export class ScreenStack {
   define(...defs: ScreenDef[]) {
     for (const d of defs) this.defs.set(d.id, { ...this.defs.get(d.id), ...d })
   }
+  /** Take out screens the game has no use for. The tabs, menu entries, and shortcuts that lead to them go too. */
+  remove(...ids: string[]) {
+    for (const id of ids) {
+      this.close(id)
+      this.defs.delete(id)
+    }
+  }
   definition(id: string) {
     return this.defs.get(id)
   }

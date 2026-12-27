@@ -12,6 +12,7 @@
     "@gf/core": "workspace:*",
     "three": "catalog:",
     "@gf/render": "workspace:*",
+    "@gf/movement": "workspace:*",
     "@gf/physics": "workspace:*",
     "@gf/procgen": "workspace:*"
   }

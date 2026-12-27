@@ -69,7 +69,8 @@ export function sizeClass(width: number, height: number, unit: number): { size: 
   const w = width / unit
   const h = height / unit
   const portrait = h > w * 1.05
-  const size = w < 1000 || h < 700 ? 'compact' : w < 1560 ? 'medium' : 'wide'
+  // Two pages side by side need more width than an upright tablet has, so it stacks them like a phone.
+  const size = w < (portrait ? 1300 : 1000) || h < 700 ? 'compact' : w < 1560 ? 'medium' : 'wide'
   return { size, portrait }
 }
 

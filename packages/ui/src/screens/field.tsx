@@ -74,14 +74,16 @@ sheet(
   `
   .inventory-foot { display: flex; align-items: center; gap: 10u 34u; flex-wrap: wrap; }
   .inventory-burden { display: grid; grid-template-columns: auto minmax(120u, 1fr) auto; gap: 14u; align-items: center; flex: 1; }
-  .inventory-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 34u; flex: 1; min-height: 0; }
+  .inventory-side { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 34u; flex: 1; min-height: 0; }
   .inventory-side > .scroll { margin-inline: -20u; padding-inline: 20u; }
   .equip { display: flex; flex-direction: column; justify-content: space-between; gap: 6u; }
   .equip .slot { width: 78u; }
+  /* What the player wears stays in view all at once, so in a low window the slots shrink. */
+  &:not([data-size="compact"]) .equip { width: 78u; container-type: size; align-items: center; }
+  &:not([data-size="compact"]) .equip .slot { width: min(78u, calc((100cqh - (var(--slots) - 1) * 6u) / var(--slots))); }
   .inventory-totals { padding-block-start: 6u; }
   &[data-size="compact"] .equip .slot { width: 56u; }
   &[data-size="compact"] .inventory-side { gap: 14u; }
-  &[data-size="compact"][data-orient="landscape"] .inventory-side { grid-template-rows: minmax(0, 1fr); }
   &[data-size="compact"][data-orient="landscape"] .equip { min-height: 0; overflow-y: auto; scrollbar-width: none; justify-content: flex-start; padding: 4u; margin: -4u; }
   &[data-size="compact"][data-orient="landscape"] .equip .slot { flex: none; }
   &[data-size="compact"][data-orient="portrait"] .inventory-side { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -238,7 +240,7 @@ export function InventoryScreen() {
                 worn && <Empty icon={worn.icon}>{t(worn.label)}</Empty>
               )}
             </div>
-            <Group class="equip" label={t('inventory.equipment')} data-nav-group>
+            <Group class="equip" label={t('inventory.equipment')} style={`--slots:${m.equipment.value.length}`} data-nav-group>
               {m.equipment.value.map((s) => {
                 const it = m.items.value.find((i) => i.id === s.item)
                 return (

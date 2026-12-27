@@ -257,43 +257,49 @@ export class RenderService {
 
   /**
    * Compile every shader now, so nothing stutters the first time it appears.
-   * Call it behind a loading screen, and pass one of each thing that will be
-   * spawned later. Give effects a fixed set of lights to share: adding a light
-   * during play makes every material compile again.
+   * Call it behind a loading screen, with the scene already filled: it covers
+   * everything in it, even what is hidden or out of view. Pass one of each thing
+   * that isn't in the scene yet. Give effects a fixed set of lights to share:
+   * switching a light on or off during play makes every material compile again.
    */
   async warm(objects: THREE.Object3D[] = []): Promise<{ materials: number; ms: number }> {
     const t0 = performance.now()
     const guests = new THREE.Group()
-    const homes = objects.map((o) => ({ o, parent: o.parent, visible: o.visible }))
-    const culled: THREE.Object3D[] = []
-    const materials = new Set<THREE.Material>()
-    for (const h of homes) {
-      if (h.parent) continue
-      h.o.visible = true
-      guests.add(h.o)
-    }
     guests.position.copy(this.view.position)
+    const homeless = objects.filter((o) => !o.parent)
+    if (homeless.length > 0) guests.add(...homeless)
     this.root.add(guests)
-    // Anything outside the view would be skipped, so for now nothing is.
-    this.scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material
-      if (!m) return
-      for (const one of Array.isArray(m) ? m : [m]) materials.add(one)
+    this._prepare(0)
+    const materials = new Set<THREE.Material>()
+    const culled: THREE.Object3D[] = []
+    const flipped: THREE.Object3D[] = []
+    // Whatever is hidden or out of view now will show up for the first time during play, so draw it once.
+    // Lights are the exception. Shaders are built for the exact set that is on, so those that are off stay off.
+    const reveal = (o: THREE.Object3D, off: boolean) => {
+      const mesh = o as THREE.Mesh
+      const flip = (o as THREE.Light).isLight ? off && o.visible : !o.visible && (!mesh.isMesh || !!mesh.geometry.attributes.position)
+      for (const c of o.children) reveal(c, off || !o.visible || o === guests)
+      if (flip) {
+        o.visible = !o.visible
+        flipped.push(o)
+      }
+      if (!mesh.material) return
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m)
       if (o.frustumCulled) {
         o.frustumCulled = false
         culled.push(o)
       }
-    })
-    this._prepare(0)
-    await this.pipeline.compile()
-    // Shadows and the stages after the scene compile on their first draw.
-    this._draw()
-    for (const o of culled) o.frustumCulled = true
-    guests.removeFromParent()
-    for (const h of homes) {
-      if (h.parent) continue
-      h.o.removeFromParent()
-      h.o.visible = h.visible
+    }
+    reveal(this.scene, false)
+    try {
+      await this.pipeline.compile()
+      // Shadows and the stages after the scene compile on their first draw.
+      this._draw()
+    } finally {
+      for (const o of culled) o.frustumCulled = true
+      for (const o of flipped) o.visible = !o.visible
+      guests.removeFromParent()
+      for (const o of homeless) o.removeFromParent()
     }
     return { materials: materials.size, ms: performance.now() - t0 }
   }

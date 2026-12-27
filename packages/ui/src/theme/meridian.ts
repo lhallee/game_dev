@@ -104,15 +104,7 @@ export const meridian = defineTheme({
   type: { title: 108, h1: 40, h2: 29, h3: 21.5, body: 21.5, label: 18, small: 18.5, leading: 1.46 },
   icon: { weight: 1.25, join: 'miter', fill: 0 },
   motion: { enter: 0.36, exit: 0.16, quick: 0.12, ease: 'cubic-bezier(0.65, 0, 0.15, 1)' },
-  sounds: {
-    focus: 'ui-blip-soft',
-    select: 'ui-blip',
-    open: 'ui-sweep',
-    close: 'ui-sweep-back',
-    tab: 'ui-tick',
-    confirm: 'ui-chord',
-    area: 'ui-chord',
-  },
+  sounds: {},
   map: {
     hand: 'survey',
     land: '#f8fafb',
@@ -128,7 +120,6 @@ export const meridian = defineTheme({
   },
   art: (c) => ({
     crosses: crosses(c.ink),
-    crossesLight: crosses('#ffffff'),
     brackets: brackets('#ffffff'),
     bracketsOn: brackets(c.accent, 4),
     bracketsInk: brackets(c.ink),
@@ -324,7 +315,7 @@ export const meridian = defineTheme({
   &[dir="rtl"] .toast::before { background-position: 100% 0; }
   &[data-motion="full"] .toast { animation: gf-wipe 0.34s var(--ease) both; }
   .prompt { background: none; isolation: isolate; }
-  .prompt::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art-brackets) 0 0 / 100% 100% no-repeat, rgb(11 16 20 / 0.72); background: rgb(11 16 20 / 0.76); }
+  .prompt::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgb(11 16 20 / 0.76); }
   .hint::before { background: var(--surface); box-shadow: 0 0 0 var(--hair) var(--ink); }
   .hint { padding: 34u 38u 32u; }
   .objective h3 { font-size: calc(20 * var(--t)); }
@@ -335,6 +326,8 @@ export const meridian = defineTheme({
   .boss-pips i { rotate: none; width: 26u; height: 5u; }
   .area .display { font-size: calc(56 * var(--t)); letter-spacing: 0.3em; margin-inline-end: -0.3em; }
   .area-line { width: 460u; height: 23u; background: var(--art-rule-light) center / contain no-repeat; }
+  /* The display face is wide, and this sits in a small disc. */
+  .minimap-n { font-size: calc(13 * var(--t)); }
   .minimap::after { inset: -13u; border: 0; box-shadow: none; background: var(--art-dial-light) center / contain no-repeat; scale: 1.13; }
   .minimap { --map-paper: #e6eaec; }
 
@@ -352,9 +345,12 @@ export const meridian = defineTheme({
   /* --- title and big moments --- */
   .title-shade { background: linear-gradient(90deg, rgb(238 242 244 / 0.95) 0 calc(54% - 1px), rgb(18 23 28 / 0.5) 0 54%, transparent 0); }
   .title-name { line-height: 1.04; }
+  /* The name stays on the panel. */
+  &[data-orient="landscape"] .title-mark { max-width: calc(54% - 50u); }
   .title-seal { width: 210u; height: 210u; inset-block: auto calc(100% + 54u); inset-inline-start: 0; stroke-width: 0.9; }
   .title-tagline { font-size: calc(26 * var(--t)); font-weight: 340; margin-block-start: 26u; }
   .title .side-menu { margin-inline-start: -30u; }
+  .title-mark[data-high] .title-seal { display: none; }
   .pause-shade { background: linear-gradient(90deg, rgb(238 242 244 / 0.95) 0 calc(38% - 1px), rgb(18 23 28 / 0.5) 0 38%, rgb(238 242 244 / 0.44) 0); }
   .pause-shade::after { display: none; }
   .pause-side .side-menu { margin-inline-start: -30u; }

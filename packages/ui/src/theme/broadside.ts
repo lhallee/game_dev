@@ -209,15 +209,7 @@ export const broadside = defineTheme({
   type: { title: 218, h1: 92, h2: 50, h3: 33, body: 25, label: 23.5, small: 21.5, leading: 1.36 },
   icon: { weight: 2.1, join: 'miter', fill: 0.5 },
   motion: { enter: 0.3, exit: 0.14, quick: 0.12, ease: 'steps(4, end)' },
-  sounds: {
-    focus: 'ui-wood-tick',
-    select: 'ui-wood-knock',
-    open: 'ui-press',
-    close: 'ui-press-back',
-    tab: 'ui-wood-slide',
-    page: 'ui-press',
-    area: 'ui-drum',
-  },
+  sounds: {},
   map: {
     hand: 'carved',
     land: '#eee4cc',
@@ -278,7 +270,7 @@ export const broadside = defineTheme({
   .page-body { margin-block: 4u 10u; }
   .leaf { padding-block: 26u; padding-inline: 14u 46u; }
   .leaf-b { padding-block: 26u; padding-inline: 56u 14u; }
-  .leaf-b::before { content: ''; position: absolute; inset-block: 14u; inset-inline-start: 6u; width: 11u; background: var(--line); mask: var(--art-tear) center / 100% 100%; mask: linear-gradient(#000, #000); clip-path: polygon(0 0, 62% 1%, 100% 6%, 80% 31%, 100% 58%, 70% 80%, 92% 98%, 40% 100%, 22% 82%, 0 61%, 26% 40%, 6% 18%); }
+  .leaf-b::before { content: ''; position: absolute; inset-block: 14u; inset-inline-start: 6u; width: 11u; background: var(--line); clip-path: polygon(0 0, 62% 1%, 100% 6%, 80% 31%, 100% 58%, 70% 80%, 92% 98%, 40% 100%, 22% 82%, 0 61%, 26% 40%, 6% 18%); }
   .screen:not([data-switched]) .page { animation: gf-press-in 0.26s steps(4, end) both; }
   .screen[data-switched] .leaf > * { animation: gf-enter 0.16s steps(3, end) both; }
   @keyframes gf-press-in { from { opacity: 0; transform: translateY(10u) scale(1.012); } }
@@ -436,7 +428,7 @@ export const broadside = defineTheme({
   .toast[data-tone="quest"] .icon, .toast[data-tone="level"] .icon { color: #a52a18; }
   .prompt { background: none; isolation: isolate; }
   .prompt::before { content: ''; position: absolute; inset: -4u 0; z-index: -1; background: var(--art-slip-dark) center / 100% 100% no-repeat; opacity: 0.86; }
-  .hint { padding: 56u 58u 50u; width: min(560u, 46%); }
+  .hint { padding: 56u 58u 50u; --hint: 560u; }
   .hint::before { background: var(--sheet); box-shadow: 0 0 0 4u var(--backdrop); }
   .hint::after { content: ''; position: absolute; inset: 7u; z-index: -1; border: 62u solid transparent; border-image: var(--art-frame) 130 / 62u stretch; pointer-events: none; }
   .objective h3 { font-size: calc(33 * var(--t)); }
@@ -456,6 +448,8 @@ export const broadside = defineTheme({
   .title-name { line-height: 0.82; text-shadow: 0.024em 0.026em 0 #b5301f, 0 4u 34u rgb(18 13 8 / 0.6); }
   .title-seal { width: 660u; height: 660u; inset-block-end: -190u; inset-inline-start: -210u; color: var(--ornament); opacity: 0.34; stroke-width: 1.7; }
   .title-tagline { font-size: calc(33 * var(--t)); font-style: italic; text-shadow: 0 1u 12u rgb(18 13 8 / 0.9); }
+  /* Text stops shrinking before the layout does, so in a low window the menu would crowd out the name above it. */
+  @media (max-height: 640px) { &:not([data-size="compact"]) .title .side-item { font-size: calc(48 * var(--t)); padding-block: 8u; } }
   .loading { background: var(--art-wood), var(--backdrop); }
   .loading-seal { stroke-width: 1.3; color: var(--ornament); opacity: 0.5; }
   .loading .display, .fall .display, .card .display, .victory .display { text-shadow: 0.024em 0.026em 0 #b5301f; line-height: 0.88; }

@@ -57,9 +57,20 @@ sheet(
   &[data-touch] .hud :is(.abilities, .prompt) { display: none; }
   &[data-touch] .vitals { inset-block: var(--top) auto; }
   &[data-touch] .statuses { order: 2; }
-  &[data-touch] .aside { inset-block-start: calc(var(--top) + 92u); }
   &[data-touch] .vitals .bar-health { max-width: 280u; }
   &[data-touch] .compass { width: 440u; margin-inline-start: -220u; }
+  &[data-touch] .aside { inset-block-start: calc(var(--top) + 92u); }
+  /* A phone held sideways has buttons all down its right side. The little map takes the compass's place, and tasks share the left with the notes. */
+  &[data-touch][data-size="compact"][data-orient="landscape"] .aside { display: contents; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .minimap { position: absolute; inset-block-start: max(18u, env(safe-area-inset-top)); left: 50%; margin-left: calc(var(--minimap) / -2); transform-origin: 50% 0; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .objectives { position: absolute; inset-block-start: 31%; inset-inline-start: var(--left); width: 330u; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.toast) .objectives, &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.area) .combo { opacity: 0; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .touch-stick { bottom: max(158u, calc(env(safe-area-inset-bottom) + 128u)); }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .combo { scale: 0.8; transform-origin: 100% 0; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.boss[data-on]) .combo { inset-block-start: 31%; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hint { inset-block-start: 20u; inset-inline-start: 34%; width: 35.5%; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.hint) .toasts { inset-block-start: 31%; }
+  &[data-touch][data-size="compact"][data-orient="landscape"] .hud:has(.minimap) .compass, &[data-touch] .hud:has(.boss[data-on]) .minimap { display: none; }
   &[data-touch] .combo { inset-inline-end: 34%; inset-block-start: 13%; }
   &[data-touch] .combo-total { display: none; }
   &[data-touch] .subtitles { inset-block-end: 6%; inset-inline: 22% 41%; }
@@ -71,6 +82,7 @@ sheet(
   &[data-touch][data-orient="portrait"] .bar-num { display: none; }
   &[data-touch][data-orient="portrait"] .vitals .bar-health { max-width: 262u; }
   &[data-touch][data-orient="portrait"] .aside { inset-block-start: 250u; }
+  &[data-touch][data-orient="portrait"] .aside:has(.minimap) { inset-block-start: 116u; }
   &[data-touch][data-orient="portrait"] .combo { inset-inline-end: var(--right); inset-block-start: 27%; }
 `,
 )
@@ -342,7 +354,7 @@ function TouchControls() {
     )
   }
   return (
-    <div class="touch hud-scale">
+    <div class="touch">
       <Look />
       <Stick held={held} />
       <div class="touch-pad">

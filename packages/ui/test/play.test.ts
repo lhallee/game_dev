@@ -66,6 +66,78 @@ describe('focus', () => {
   })
 })
 
+describe('a game that needs fewer screens', () => {
+  it('takes them out along with everything that leads to them', async () => {
+    const s = await stage()
+    s.ui.screens.remove('photo', 'spellbook', 'new-game', 'credits')
+    s.game.input.setCode('KeyP', 1)
+    await s.run(1 / 30)
+    expect(s.ui.screens.list.value).toEqual([])
+    const ids = () => [...s.el.querySelectorAll<HTMLElement>('[data-nav-id]')].map((e) => e.dataset.navId)
+    await s.show('pause')
+    expect(ids()).toContain('settings')
+    expect(ids()).not.toContain('photo')
+    await s.show('inventory')
+    expect($(s, '[role="tab"][aria-label="Skills"]')).toBeTruthy()
+    expect($(s, '[role="tab"][aria-label="Spellbook"]')).toBeNull()
+    let started = 0
+    s.ui.menus.newGame.actions.start = () => started++
+    await s.show('title')
+    expect(ids()).not.toContain('credits')
+    await s.do(() => $(s, at('new'))?.click())
+    expect(started).toBe(1)
+    s.end()
+  })
+})
+
+describe('the mouse', () => {
+  it('belongs to menus while one is open, and to the game again after', async () => {
+    let locked = false
+    let asked = 0
+    const pointer = {
+      lockPointer: () => {
+        asked++
+        locked = true
+      },
+      unlockPointer: () => {
+        locked = false
+      },
+    }
+    const s = await stage({ pointer })
+    expect(asked).toBe(0)
+    await s.show('pause')
+    expect(locked).toBe(false)
+    await s.do(() => s.ui.screens.closeAll())
+    expect(asked).toBe(1)
+    const click = (on: Element) => on.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }))
+    click(document.body)
+    expect(asked).toBe(2)
+    click(s.el)
+    await s.show('pause')
+    click(document.body)
+    expect(asked).toBe(2)
+    s.end()
+  })
+})
+
+describe('spending attribute points', () => {
+  it('moves by one for each press, however often the page was redrawn', async () => {
+    const s = await stage()
+    await s.show('character')
+    const box = $(s, '[role="spinbutton"]') as HTMLElement
+    const now = () => Number(box.getAttribute('aria-valuenow'))
+    const start = now()
+    await s.do(() => s.ui.nav?.focus(box))
+    await press(s, 'Pad:Right')
+    expect(now()).toBe(start + 1)
+    await press(s, 'Pad:Right')
+    expect(now()).toBe(start + 2)
+    await press(s, 'Pad:Left')
+    expect(now()).toBe(start + 1)
+    s.end()
+  })
+})
+
 describe('holding to confirm', () => {
   const made = (s: Stage) => {
     let n = 0
@@ -221,6 +293,30 @@ describe('the HUD', () => {
     await s.run(9)
     await s.do()
     expect(shown()).toBe('')
+    s.end()
+  })
+})
+
+describe('scenes', () => {
+  it('show what is said while the HUD is away, with title cards over them', async () => {
+    const s = await stage()
+    await s.do(() => {
+      s.ui.hud.subtitle.value = null
+      s.ui.screens.open('cutscene')
+    })
+    expect($(s, '.hud')?.hasAttribute('data-hidden')).toBe(true)
+    await s.do(() => {
+      s.ui.hud.subtitle.value = { speaker: 'Ana', text: 'The tide turned at noon.' }
+    })
+    const said = () => $(s, '.subtitles')?.textContent ?? ''
+    expect(said()).toContain('The tide turned at noon.')
+    await s.do(() => void s.ui.screens.open('chapter', { title: 'Landfall' }))
+    expect(said()).toContain('The tide turned at noon.')
+    // A choice inside a scene shows the line itself.
+    await s.do(() => void s.ui.screens.open('dialogue'))
+    expect(said()).toBe('')
+    await s.do(() => s.ui.screens.close('dialogue'))
+    expect(said()).toContain('The tide turned at noon.')
     s.end()
   })
 })

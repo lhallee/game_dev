@@ -20,7 +20,12 @@ import {
 } from '../components/index.tsx'
 import { Seal } from '../components/sigil.tsx'
 import type { SaveSlotView } from '../models/index.ts'
+import type { UiService } from '../service.ts'
 import { fade, sheet } from '../sheet.ts'
+
+/** A menu entry that opens a screen, or nothing if the game has taken that screen out. */
+const leadsTo = (ui: UiService, screen: string, item: Omit<SideItem, 'onPress'>): SideItem[] =>
+  ui.screens.definition(screen) ? [{ ...item, onPress: () => void ui.screens.open(screen) }] : []
 
 sheet(
   'title',
@@ -67,10 +72,13 @@ export function TitleScreen() {
           },
         ]
       : []),
-    { id: 'new', label: t('title.new'), onPress: () => ui.screens.open('new-game') },
-    { id: 'load', label: t('title.load'), disabled: ui.menus.saves.slots.value.length === 0, onPress: () => ui.screens.open('load') },
-    { id: 'settings', label: t('title.settings'), onPress: () => ui.screens.open('settings') },
-    { id: 'credits', label: t('title.credits'), onPress: () => ui.screens.open('credits') },
+    ...(ui.screens.definition('new-game')
+      ? leadsTo(ui, 'new-game', { id: 'new', label: t('title.new') })
+      : // A game with nothing to choose starts at once.
+        [{ id: 'new', label: t('title.new'), onPress: () => ui.menus.newGame.actions.start() }]),
+    ...leadsTo(ui, 'load', { id: 'load', label: t('title.load'), disabled: ui.menus.saves.slots.value.length === 0 }),
+    ...leadsTo(ui, 'settings', { id: 'settings', label: t('title.settings') }),
+    ...leadsTo(ui, 'credits', { id: 'credits', label: t('title.credits') }),
     ...(m.actions.quit ? [{ id: 'quit', label: t('title.quit'), onPress: m.actions.quit }] : []),
   ]
   return (
@@ -78,7 +86,7 @@ export function TitleScreen() {
       <div class="title-shade" />
       <div class="title-mark">
         <Seal seed={m.seal.value} draw class="title-seal" />
-        <Display text={t(m.title.value)} class="title-name" />
+        <Display text={t(m.title.value)} class="title-name" clear={0.05} />
         {m.tagline.value && <p class="title-tagline">{t(m.tagline.value)}</p>}
       </div>
       <SideMenu items={items} label={t('title.menu')} />
@@ -346,10 +354,10 @@ export function PauseScreen() {
   const m = ui.menus.pause
   const items: SideItem[] = [
     { id: 'resume', label: t('pause.resume'), onPress: () => ui.screens.close('pause') },
-    ...(m.canSave.value ? [{ id: 'save', label: t('pause.save'), onPress: () => ui.screens.open('save') }] : []),
-    { id: 'load', label: t('pause.load'), onPress: () => ui.screens.open('load') },
-    { id: 'settings', label: t('pause.settings'), onPress: () => ui.screens.open('settings') },
-    { id: 'photo', label: t('pause.photo'), onPress: () => ui.screens.open('photo') },
+    ...(m.canSave.value ? leadsTo(ui, 'save', { id: 'save', label: t('pause.save') }) : []),
+    ...leadsTo(ui, 'load', { id: 'load', label: t('pause.load') }),
+    ...leadsTo(ui, 'settings', { id: 'settings', label: t('pause.settings') }),
+    ...leadsTo(ui, 'photo', { id: 'photo', label: t('pause.photo') }),
     {
       id: 'quit',
       label: t('pause.quit'),

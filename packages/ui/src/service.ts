@@ -26,6 +26,12 @@ declare module '@gf/core' {
   }
 }
 
+/** What `game.attachInput(canvas)` returns fits here. */
+export interface PointerControl {
+  lockPointer(): void
+  unlockPointer(): void
+}
+
 export interface UiOptions {
   theme: Theme
   /** Where to draw. Without one, or outside a browser, the interface keeps its state but draws nothing. */
@@ -34,7 +40,7 @@ export interface UiOptions {
   /** Which actions open which screens during play. Set one to null to turn it off. */
   hotkeys?: Record<string, string | null>
   /** Capture and release the mouse as menus close and open. */
-  pointer?: { lock(): void; unlock(): void }
+  pointer?: PointerControl
   /** Finish every animation at once, for screenshots and tests. */
   instant?: boolean
   /** Tuning panel, console, and entity inspector. */
@@ -76,6 +82,8 @@ export class UiService {
   readonly device = signal<GlyphDevice>('keyboard')
   readonly pad = signal<PadFamily>('xbox')
   readonly size = signal<{ size: SizeClass; portrait: boolean; unit: number }>({ size: 'wide', portrait: false, unit: 1 })
+  /** The interface's box, in CSS pixels. It changes with every step of a resize, so prefer `size`. */
+  readonly page = signal({ width: 1920, height: 1080 })
   readonly touch: Signal<TouchLayout>
   /** How much larger text is than the layout around it, from 1. Small screens and large text both raise it. */
   readonly crowding = computed(() =>
@@ -88,7 +96,7 @@ export class UiService {
   /** Set in the browser. */
   nav: Navigator | null = null
   hotkeys: Record<string, string | null>
-  pointer: { lock(): void; unlock(): void }
+  pointer: PointerControl
   /**
    * World position to pixels, or null when it's behind the camera. Uses the
    * render service when there is one.
@@ -109,7 +117,7 @@ export class UiService {
     this.instant = o.instant ?? false
     this.devTools = o.devTools ?? false
     this.hotkeys = { ...hotkeys, ...o.hotkeys }
-    this.pointer = o.pointer ?? { lock: () => {}, unlock: () => globalThis.document?.exitPointerLock?.() }
+    this.pointer = o.pointer ?? { lockPointer: () => {}, unlockPointer: () => globalThis.document?.exitPointerLock?.() }
     this.screens.define(...builtInScreens)
     this.screens.exitTime = this.instant ? 0 : o.theme.motion.exit
     this.screens.onSound = (s) => this.sound(s)
@@ -145,7 +153,7 @@ export class UiService {
 
   /** Make an interface sound. Themes choose which. */
   sound(name: UiSound) {
-    this.game.events.emit('sound', { name: this.theme.peek().sounds[name] ?? `ui-${name}` })
+    this.game.events.emit('sound', { name: this.theme.peek().sounds[name] ?? `ui/${name}` })
   }
 
   /** Ask before doing something that matters. */
@@ -196,7 +204,7 @@ export class UiService {
     }
     if (input.context !== 'gameplay' || this.screens.top.peek()) return
     for (const [action, screen] of Object.entries(this.hotkeys)) {
-      if (screen && input.consume(action, 0.1)) {
+      if (screen && this.screens.definition(screen) && input.consume(action, 0.1)) {
         this.screens.open(screen)
         return
       }

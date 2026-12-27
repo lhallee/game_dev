@@ -119,7 +119,7 @@ export const strike = defineTheme({
   type: { title: 270, h1: 112, h2: 58, h3: 35, body: 24.5, label: 21, small: 20, leading: 1.34 },
   icon: { weight: 2, join: 'miter', fill: 0.24 },
   motion: { enter: 0.2, exit: 0.1, quick: 0.09, ease: 'cubic-bezier(0.16, 1, 0.3, 1)' },
-  sounds: { focus: 'ui-tick-sharp', select: 'ui-slam', open: 'ui-whoosh', close: 'ui-whoosh-back', tab: 'ui-slash', area: 'ui-impact' },
+  sounds: {},
   map: {
     hand: 'flat',
     land: '#2b3038',
@@ -136,13 +136,11 @@ export const strike = defineTheme({
   art: (c) => ({
     rule: rule(c),
     slash: slashes(c.accent),
-    slashInk: slashes(c.onAccent),
     hatch: hatch(c.line),
     hatchFaint: hatch('#ffffff', 22, 4),
   }),
   css: `
   --lean: skewX(-12deg);
-  --slab: #24282f;
   --map-halo: #0c0d0f;
 
   /* --- pages: a big word, a slab, and the edge between them --- */
@@ -331,8 +329,8 @@ export const strike = defineTheme({
   .boss .bar-health { --tone: var(--accent) !important; height: 22u; }
   .boss .bar-lag { background: #fff; }
   .boss-pips i { rotate: none; transform: skewX(-24deg); width: 44u; height: 9u; }
-  .area { inset-block-start: 58%; justify-items: start; text-align: start; padding-inline-start: 7%; background: linear-gradient(90deg, rgb(5 6 7 / 0.72), transparent 60%); }
-  .area .display { font-size: calc(var(--n-title) * 0.6 * var(--u)); }
+  &:not([data-size="compact"]) .area { inset-block: auto 63%; justify-items: start; text-align: start; padding-inline-start: 7%; background: linear-gradient(90deg, rgb(5 6 7 / 0.72), transparent 60%); }
+  &:not([data-size="compact"]) .area .display { font-size: calc(var(--n-title) * 0.6 * var(--u)); }
   .area-line { width: 210u; height: 13u; background: var(--accent); transform: skewX(-24deg); }
 
   .talk-shade { inset: 56% 0 0; background: rgb(12 13 15 / 0.9); clip-path: polygon(0 26%, 100% 0, 100% 100%, 0 100%); }
@@ -349,6 +347,8 @@ export const strike = defineTheme({
   .title-name::before { content: attr(data-text); content: attr(data-text) / ''; position: absolute; inset: 0; z-index: -1; translate: -0.05em 0.06em; color: var(--accent); }
   .title-seal, .loading-seal, .victory-seal { display: none; }
   .title-tagline { font-weight: 550; font-size: calc(33 * var(--t)); margin-block-start: 34u; }
+  /* Text stops shrinking before the layout does, so in a low window the menu would crowd out the name above it. */
+  @media (max-height: 640px) { &:not([data-size="compact"]) .title .side-item { font-size: calc(52 * var(--t)); } }
   .loading { background: linear-gradient(102deg, var(--backdrop) 66%, var(--accent) 66% 66.8%, #16181c 66.8%); }
   .loading-bar { height: 16u; transform: skewX(-24deg); }
   .loading-bar i { background: var(--accent); }

@@ -81,6 +81,7 @@ export const english: Record<string, string> = {
   'saves.played': 'Time played',
   'saves.savedAt': 'Saved',
   'saves.saved': 'Game saved',
+  'save.failed': 'Couldn’t save. Your browser’s storage may be full.',
   'saves.delete': 'Delete',
   'saves.deleteTitle': 'Delete this save?',
   'saves.deleteText': '*{name}*, saved {date}. This can’t be undone.',
@@ -282,6 +283,8 @@ export const english: Record<string, string> = {
   'dialogue.log': 'History',
   'dialogue.choices': 'Your answer',
   'dialogue.seen': 'Already asked',
+  // Shown on a choice that is locked when the game gives no reason.
+  'dialogue.locked': 'Not available yet',
   'dialogue.pass': 'You can do this',
   'dialogue.fail': 'You can’t do this yet',
   'cutscene.skip': 'Hold to skip',

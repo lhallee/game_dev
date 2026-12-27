@@ -145,6 +145,8 @@ export async function mount(ui: UiService, host: HTMLElement): Promise<() => voi
     const old = ui.size.peek()
     const now = { ...sizeClass(w, h, unit), unit }
     if (old.unit !== now.unit || old.size !== now.size || old.portrait !== now.portrait) ui.size.value = now
+    const page = ui.page.peek()
+    if (page.width !== w || page.height !== h) ui.page.value = { width: w, height: h }
   }
   measure()
   if (win.ResizeObserver) {
@@ -209,16 +211,22 @@ export async function mount(ui: UiService, host: HTMLElement): Promise<() => voi
   let locked = false
   on(doc, 'pointerlockchange', () => {
     const now = !!doc.pointerLockElement
-    if (locked && !now && input.context === 'gameplay' && !ui.screens.top.peek() && ui.hotkeys.pause && doc.hasFocus())
-      ui.screens.open(ui.hotkeys.pause)
+    const pause = ui.hotkeys.pause
+    if (locked && !now && pause && ui.screens.definition(pause) && input.context === 'gameplay' && !ui.screens.top.peek() && doc.hasFocus())
+      ui.screens.open(pause)
     locked = now
+  })
+  // Browsers refuse to lock right after Escape, so the next click on the game asks again.
+  on(doc, 'pointerdown', (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || el.contains(e.target as Node) || doc.pointerLockElement) return
+    if (input.context === 'gameplay' && !ui.screens.top.peek()) ui.pointer.lockPointer()
   })
   let inMenu = false
   stop.push(
     effect(() => {
       const top = ui.screens.top.value
       const now = !!top && (top.def.input ?? 'ui') === 'ui'
-      if (now !== inMenu) ui.pointer[now ? 'unlock' : 'lock']()
+      if (now !== inMenu) ui.pointer[now ? 'unlockPointer' : 'lockPointer']()
       inMenu = now
     }),
   )

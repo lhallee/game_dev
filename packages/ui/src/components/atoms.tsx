@@ -234,13 +234,26 @@ export function Rich({ text }: { text: string }) {
  * The largest type on a screen. Game names and translations vary in length, so
  * it shrinks until its longest line leaves the same margin after it as before it.
  */
-export function Display({ text, level = 1, class: cls = '', style }: { text: string; level?: 1 | 2 | 0; class?: string; style?: string }) {
+export function Display({
+  text,
+  level = 1,
+  class: cls = '',
+  style,
+  clear,
+}: {
+  text: string
+  level?: 1 | 2 | 0
+  class?: string
+  style?: string
+  /** For a block that grows upward: how much of the page to keep clear above it, 0 to 1. Long names shrink to fit. */
+  clear?: number
+}) {
   const ui = useUi()
   const ref = useRef<HTMLHeadingElement>(null)
-  const { unit } = ui.size.value
+  const { width, height } = ui.page.value
   const crowding = ui.crowding.value
   const theme = ui.theme.value
-  // Each of these changes how wide the text is
+  // Each of these changes how much room the text needs or has
   useLayoutEffect(() => {
     let live = true
     const fit = () => {
@@ -255,14 +268,33 @@ export function Display({ text, level = 1, class: cls = '', style }: { text: str
       const before = ui.locale.rtl ? page.right - box.right : box.left - page.left
       const margin = Math.max(16, Math.min(before, page.width * 0.1))
       const room = Math.min(page.width - margin - Math.max(before, margin), el.parentElement?.clientWidth || page.width)
-      if (box.width > room + 1 && room > 40) el.style.setProperty('zoom', (room / box.width).toFixed(3))
+      let most = box.width > room + 1 && room > 40 ? room / box.width : 1
+      const block = el.parentElement
+      const above = (zoom: number) => {
+        el.style.setProperty('zoom', zoom.toFixed(3))
+        return block ? (block.getBoundingClientRect().top - page.top) / page.height : 1
+      }
+      let space = above(most)
+      if (clear === undefined) return
+      if (space < clear) {
+        // Smaller text also breaks into lines differently, so try sizes instead of working one out.
+        let least = most * 0.3
+        for (let i = 0; i < 6; i++) {
+          const middle = (least + most) / 2
+          if (above(middle) >= clear) least = middle
+          else most = middle
+        }
+        space = above(least)
+      }
+      // Lets a theme drop what it draws above the block when there's no room for it.
+      block?.toggleAttribute('data-high', space < 0.28)
     }
     fit()
     document.fonts?.ready.then(fit)
     return () => {
       live = false
     }
-  }, [text, unit, crowding, theme])
+  }, [text, width, height, crowding, theme, clear])
   const Tag = (level ? `h${level}` : 'span') as 'h1'
   return (
     <Tag class={`display ${cls}`} data-text={text} style={style} ref={ref}>

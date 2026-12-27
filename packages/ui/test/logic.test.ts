@@ -281,6 +281,9 @@ describe('layout', () => {
     expect(at(3840, 2160)).toEqual({ size: 'wide', portrait: false })
     expect(at(844, 390).size).toBe('compact')
     expect(at(390, 844)).toEqual({ size: 'compact', portrait: true })
+    // An upright tablet stacks its pages, and one on its side has room for both.
+    expect(at(1024, 1366)).toEqual({ size: 'compact', portrait: true })
+    expect(at(1366, 1024).size).not.toBe('compact')
   })
   it('fades from one strength to the other without a step', () => {
     const strengths = [...fade(80, 0, 0, 60).matchAll(/ ([\d.]+)%, transparent/g)].map((m) => Number(m[1]))

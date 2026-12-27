@@ -250,14 +250,8 @@ export const folio = defineTheme({
   type: { title: 196, h1: 68, h2: 42, h3: 29, body: 24, label: 22, small: 20.5, leading: 1.4 },
   icon: { weight: 1.45, join: 'round', fill: 0.2 },
   motion: { enter: 0.42, exit: 0.2, quick: 0.14, ease: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
-  sounds: {
-    open: 'ui-book-open',
-    close: 'ui-book-close',
-    page: 'ui-page-turn',
-    tab: 'ui-page-turn',
-    focus: 'ui-paper-tick',
-    select: 'ui-quill',
-  },
+  // Moving between tabs turns the page.
+  sounds: { tab: 'ui/page' },
   map: {
     hand: 'engraved',
     land: '#fffaf0',
@@ -437,13 +431,14 @@ export const folio = defineTheme({
   .wheel .radial-item[data-on]::before { background: var(--art-medal-on) center / contain no-repeat, radial-gradient(circle, var(--accent), #5c1c10 66%, transparent 67%); }
 
   .toast { color: var(--ink); text-shadow: none; padding-block: 9u; padding-inline: 18u 62u; }
+  &[data-size="compact"][data-orient="portrait"] .toast { padding-inline-end: 46u; }
   .toast::before { background: var(--sheet); clip-path: polygon(0 0, 100% 0, calc(100% - 22u) 50%, 100% 100%, 0 100%); box-shadow: none; }
   &[dir="rtl"] .toast::before { background: var(--sheet); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 22u 50%); }
   .toast { filter: drop-shadow(0 4u 9u rgb(20 12 4 / 0.45)); }
   .toast .icon { color: var(--tone, var(--ink)); filter: none; }
   .toast[data-tone="quest"] .icon, .toast[data-tone="level"] .icon { color: var(--accent-ink); }
   .toast small { color: var(--ink-soft); }
-  .hint { padding: 40u 46u 38u; width: min(540u, 46%); }
+  .hint { padding: 40u 46u 38u; --hint: 540u; }
   .hint::before { background: var(--sheet); }
   .hint::after { content: ''; position: absolute; inset: 9u; z-index: -1; border: 50u solid transparent; border-image: var(--art-frame) 118 / 50u; opacity: 0.85; pointer-events: none; }
   .minimap { --map-paper: #efe4cb; }

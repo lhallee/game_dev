@@ -9,7 +9,7 @@ sheet(
   'hud-notes',
   `
   .toasts { position: absolute; inset-block-start: 38%; inset-inline-start: var(--left); display: grid; gap: 8u; justify-items: start; }
-  .toast { position: relative; isolation: isolate; display: flex; align-items: center; gap: 16u; min-width: 330u; max-width: 560u; padding-block: 10u; padding-inline: 14u 70u; line-height: 1.25; animation: gf-toast 0.32s var(--ease) both; }
+  .toast { position: relative; isolation: isolate; display: flex; align-items: center; gap: 16u; min-width: 330u; max-width: 560u; padding-block: 10u; padding-inline: 14u 70u; line-height: 1.25; text-wrap: pretty; animation: gf-toast 0.32s var(--ease) both; }
   .toast[data-leaving] { animation: gf-leave 0.35s both; }
   .toast::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--world-shade) 80%, transparent) 30%, transparent); }
   &[dir="rtl"] .toast::before { background: linear-gradient(270deg, color-mix(in srgb, var(--world-shade) 80%, transparent) 30%, transparent); }
@@ -26,10 +26,17 @@ sheet(
   &[data-size="compact"] .toast { max-width: 460u; }
   &[data-size="compact"][data-orient="portrait"] .toast { min-width: 280u; max-width: 400u; padding-inline-end: 24u; }
 
-  .hint { position: absolute; inset-inline-start: var(--left); inset-block-end: 31%; width: min(500u, 44%); padding: 22u 28u 24u; isolation: isolate; color: var(--ink); animation: gf-rise var(--enter) var(--ease) both; }
+  .hint { position: absolute; inset-inline-start: var(--left); inset-block-end: 31%; width: min(var(--hint, 500u), 46%); padding: 22u 28u 24u; isolation: isolate; color: var(--ink); animation: gf-rise var(--enter) var(--ease) both; }
   .hint::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface); box-shadow: 0 12u 40u rgb(0 0 0 / 0.4); }
   .hint .h3 { margin-block-end: 6u; }
-  &[data-size="compact"] .hint { inset-block-end: auto; inset-block-start: 26%; width: min(440u, 62%); }
+  .hud:has(.hint) .toasts { inset-block-start: 12%; }
+  /* Large text in a small window: stay left of the prompt in the middle. */
+  &[data-tight] .hint { width: min(var(--hint, 500u), 30%); }
+  /* A phone has one place for words, near the top. A hint takes it, and the rest waits. */
+  &[data-size="compact"] .hint { inset-block: 15% auto; width: min(560u, 88%); }
+  &[data-size="compact"] .hud:has(.hint) .toasts { inset-block-start: 36%; }
+  &[data-size="compact"] .hud:has(.hint) :is(.minimap, .objectives, .compass, .combo) { opacity: 0; }
+  &[data-size="compact"] .hud:has(.hint) .area { display: none; }
 
   .subtitles { position: absolute; inset-inline: 14%; inset-block-end: 21.5%; display: grid; justify-items: center; pointer-events: none; }
   .subtitles[data-cutscene] { inset-block-end: 13.5%; }
