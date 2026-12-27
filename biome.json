@@ -35,7 +35,8 @@
         "noAssignInExpressions": "off",
         "noEmptyInterface": "off",
         "noShadowRestrictedNames": "error",
-        "noConfusingVoidType": "off"
+        "noConfusingVoidType": "off",
+        "noThenProperty": "off"
       },
       "complexity": {
         "noForEach": "off",
