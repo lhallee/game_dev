@@ -3,7 +3,7 @@
  *
  *   pnpm shot rim-lighting                      one demo
  *   pnpm shot rim-lighting --query style=cel    extra URL parameters
- *   pnpm shot rune-circles --at 0.3,0.8,1.4     the same scene at several moments
+ *   pnpm shot rune-circles --at 0.3,0.8,1.4     the same scene at several moments, and a sheet of all of them
  *   pnpm shot --game starter --at 3             a game, three seconds in
  *   pnpm shot --all --thumbs                    every demo, and refresh the gallery's pictures
  *
@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util'
 import type { Page } from 'playwright-core'
 import { launchBrowser, openPage } from './lib/browser.ts'
 import { ensureServer } from './lib/server.ts'
+import { contactSheet } from './lib/sheet.ts'
 import { takeSlot } from './lib/slots.ts'
 
 const { values: o, positionals } = parseArgs({
@@ -74,6 +75,7 @@ async function render(name: string): Promise<boolean> {
   try {
     page.setDefaultTimeout(Number(o.timeout) * 1000)
     let previous = 0
+    const taken: { path: string; label: string }[] = []
     for (const at of moments) {
       await within(
         page.evaluate(capture, {
@@ -87,7 +89,13 @@ async function render(name: string): Promise<boolean> {
       const path = o.out ? resolve(o.out.replace(/(\.\w+)?$/, (ext) => `${suffix}${ext || '.png'}`)) : join(outDir, `${name}${suffix}.png`)
       const png = await page.screenshot({ path, timeout: 60_000 })
       if (o.thumbs && !o.game) await saveThumb(page, name, png)
+      taken.push({ path, label: `${at ?? ''} s` })
       console.log(`${name}${suffix}: ${path} (${((Date.now() - t0) / 1000).toFixed(1)}s)`)
+    }
+    if (taken.length > 1) {
+      const sheet = o.out ? resolve(o.out.replace(/(\.\w+)?$/, '-sheet.png')) : join(outDir, `${name}-sheet.png`)
+      await contactSheet(browser, taken, sheet)
+      console.log(`${name} sheet: ${sheet}`)
     }
     if (errors) console.log(`${name}: ${errors} errors in the console`)
     return errors === 0
