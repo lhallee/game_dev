@@ -366,6 +366,8 @@ export class Projectiles {
     const turn = host === null ? 0 : facingOf(this.game, host)
     const offset = t ? at.clone().sub(t.position).applyAxisAngle(UP, -turn) : at.clone()
     p.stuck = { in: t ? host : null, offset, turn, left: p.def.stick }
+    // However it was tumbling, it goes in point first.
+    if (p.def.spin) world.get(e, Transform)?.quaternion.setFromUnitVectors(FORWARD, dir.copy(p.velocity).normalize())
   }
 
   /** Ride along with whatever it's stuck in. */

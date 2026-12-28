@@ -16,6 +16,8 @@ export interface TransformData {
   /** Where to draw this frame: smoothed between fixed steps. Read-only for game code. */
   viewPosition: Vector3
   viewQuaternion: Quaternion
+  /** Goes up whenever it's moved or turned at once. Cloth and anything else that trails behind can tell a cut from a very fast move. */
+  cuts: number
   /** @internal State at the start of the current fixed step. */
   prevPosition: Vector3
   /** @internal */
@@ -28,6 +30,7 @@ export const Transform = defineComponent<TransformData>('Transform', () => ({
   scale: new Vector3(1, 1, 1),
   viewPosition: new Vector3(),
   viewQuaternion: new Quaternion(),
+  cuts: 0,
   prevPosition: new Vector3(NaN, 0, 0),
   prevQuaternion: new Quaternion(),
 }))
@@ -44,6 +47,9 @@ const UP = new Vector3(0, 1, 0)
 
 /** Move without smoothing. Use for spawning, respawning, and fast travel. */
 export function teleport(t: TransformData, x: number, y: number, z: number) {
+  const { position: p } = t
+  // Held in place step after step is not a cut. Over a centimeter or two degrees is.
+  if ((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 > 1e-4 || Math.abs(t.quaternion.dot(t.prevQuaternion)) < 0.9998) t.cuts++
   t.position.set(x, y, z)
   t.prevPosition.copy(t.position)
   t.viewPosition.copy(t.position)

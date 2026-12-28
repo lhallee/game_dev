@@ -1,5 +1,5 @@
 import { hypot, smoothstep } from '@gf/core'
-import { type Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES } from '../bones.ts'
 import type { Body } from '../model/body.ts'
 import { strongest } from '../model/mesh.ts'
@@ -185,8 +185,11 @@ export class Cloth {
   private readonly caps: Float64Array
   /** How cloth near each leg is turned, in world space. */
   private readonly swung: Float64Array
-  private readonly at = new Float64Array(3)
+  /** Where the body was in the last step, and which way it faced. */
+  private readonly at = new Vector3()
+  private readonly turned = new Quaternion()
   private fresh = true
+  private brought = false
   private h = STEP
   private time = 0
 
@@ -282,6 +285,10 @@ export class Cloth {
   reset() {
     this.fresh = true
   }
+  /** The body was put somewhere else at once. Everything comes along in the shape it has, instead of being dragged there. */
+  bring() {
+    this.brought = true
+  }
 
   /**
    * Move forward `dt` seconds and write the bones. `at` and `turn` place the
@@ -291,10 +298,9 @@ export class Cloth {
     if (this.n === 0) return
     turn.toArray(world as unknown as number[])
     this.aim(rig, at)
-    const jump = hypot(at.x - this.at[0], at.y - this.at[1], at.z - this.at[2])
-    this.at[0] = at.x
-    this.at[1] = at.y
-    this.at[2] = at.z
+    const jump = hypot(at.x - this.at.x, at.y - this.at.y, at.z - this.at.z)
+    this.at.copy(at)
+    this.turned.copy(turn)
     if (this.fresh) {
       this.pos.set(this.goal)
       this.prev.set(this.goal)
@@ -302,8 +308,7 @@ export class Cloth {
       this.anchorWas.set(this.anchorRot)
       this.capsulesWas.set(this.capsules)
       this.fresh = false
-    } else if (jump > 3 + dt * 60) {
-      // Teleported: bring everything along in its current shape, at rest.
+    } else if (this.brought || jump > 3 + dt * 60) {
       for (let i = 0; i < this.pos.length; i++) {
         this.pos[i] += this.goal[i] - this.goalWas[i]
         this.prev[i] = this.pos[i]
@@ -312,6 +317,7 @@ export class Cloth {
       this.capsulesWas.set(this.capsules)
       this.anchorWas.set(this.anchorRot)
     }
+    this.brought = false
     wind.x = 0
     wind.z = 0
     windAt?.(at.x, at.z, wind)
@@ -327,6 +333,18 @@ export class Cloth {
     this.capsulesWas.set(this.capsules)
     this.turnSegments()
     this.write(rig, at)
+  }
+
+  /**
+   * Write the bones as the last step left them, for frames in which the body
+   * holds still. They can't be left alone, because `Rig.deform` bends whatever
+   * it finds, and would bend them further each time.
+   */
+  hold(rig: Rig, at: Vector3, turn: Quaternion) {
+    if (this.n === 0) return
+    if (this.fresh) return this.rest(rig, at, turn)
+    this.turned.toArray(world as unknown as number[])
+    this.write(rig, this.at)
   }
 
   /** Place everything rigidly, with no simulation. For distant characters. */

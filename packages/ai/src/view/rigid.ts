@@ -2,6 +2,7 @@ import type { Model } from '@gf/procgen'
 import type { SurfaceLibrary } from '@gf/procgen/surfaces/library'
 import { createModelMaterial } from '@gf/procgen/surfaces/model'
 import { type Environment, type SurfaceTraits, seeThrough } from '@gf/render'
+import { type Pin, pinOn } from '@gf/render/pin'
 import { type N, uniform, vec3 } from '@gf/render/tsl'
 import { Color, type ColorRepresentation, Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
@@ -74,6 +75,17 @@ export class RigidBody extends THREE.Group {
       new THREE.Matrix4(),
     )
     this.add(this.mesh)
+  }
+
+  /**
+   * Where something flying along `direction` through `from` enters it, as a
+   * spot that moves with that part. World coordinates. `whole` is the object
+   * that was added to the world, if this is only a part of it.
+   */
+  pin(from: Vector3, direction: Vector3, whole: THREE.Object3D = this): Pin {
+    const { bones } = this.mesh.skeleton
+    const matrix = (b: number, out: THREE.Matrix4) => out.copy(whole.matrixWorld).invert().multiply(bones[b].matrixWorld)
+    return pinOn({ meshes: [this.mesh], bones: bones.length, matrix, frame: whole }, from, direction)
   }
 
   /** `strength` is how bright it looks on screen, day or night. At 1 nothing else of the body shows. */

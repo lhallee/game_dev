@@ -265,9 +265,14 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
           }
         }
         // The browser only makes code fast that it has seen often, and until then every fraction leaves garbage.
-        for (let i = 0; i < 600; i++) {
+        // The land around the player must have arrived too. Its helpers work in real time, and frames here don't.
+        let ready = false
+        void Promise.all(['land', 'towns', 'plants'].map((what) => game.maybe(what)?.settled())).then(() => {
+          ready = true
+        })
+        for (let i = 0; i < 600 || (!ready && i < 6000); i++) {
           game.tick(1 / 60)
-          if (i % 10 === 0) await new Promise((next) => setTimeout(next))
+          if (!ready || i % 10 === 0) await new Promise((next) => setTimeout(next))
         }
       },
       { after: Number(o.after), code: o.eval },

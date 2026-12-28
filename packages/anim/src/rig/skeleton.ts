@@ -335,6 +335,11 @@ export class Rig {
       }
   }
 
+  /** Its bones, for `pinOn`. The strips of cloth and hair after them are left out. */
+  skinned() {
+    return { bones: this.shape.names.length, matrix: (b: number, out: Matrix4) => out.fromArray(this.matrices, b * 16) }
+  }
+
   /** Where a socket is, in character space. */
   socketAt(name: SocketName, position: Vector3, rotation?: Quaternion) {
     const s = this.shape.sockets.find((x) => x.name === name)

@@ -183,13 +183,14 @@ export const warning: ShapeKind<WarningOptions> = {
       // Uneven light, so it looks like something burning rather than something printed.
       const grain = noiseAt(vec2(ahead, left).mul(0.16).add(f.seed.mul(7)).add(now.mul(0.03)))
       const alive = grain.x.mul(0.9).add(0.55)
-      const heat = clamp(float(0.36).sub(hot.mul(0.24)), 0.02, 1)
+      // Bright enough to catch the eye, and no brighter: its bloom would fog the pose that everyone has to read right then.
+      const heat = clamp(float(0.36).sub(hot.mul(0.17)), 0.02, 1)
       const glow = shade
         .glow(f.row, heat)
-        .mul(line.mul(alive.mul(0.5).add(0.5)).mul(hot.mul(0.9).add(1)))
+        .mul(line.mul(alive.mul(0.5).add(0.5)).mul(hot.mul(0.25).add(1)))
         .add(shade.glow(f.row, 0.42).mul(rim.mul(alive).mul(0.34).add(spill).add(front.mul(0.75))))
         .add(shade.glow(f.row, 0.6).mul(swept.mul(alive).mul(0.3).add(within.mul(0.07)).add(pattern.mul(within).mul(0.3))))
-        .add(shade.glow(f.row, 0.2).mul(within.mul(hot).mul(0.22)))
+        .add(shade.glow(f.row, 0.2).mul(within.mul(hot).mul(0.08)))
       // Paint only what is about as level as the ground is here. Someone leaning into a run is no steeper than a hillside.
       const spot = local.mul(size)
       const face = normalize(cross(dFdx(spot), dFdy(spot)))

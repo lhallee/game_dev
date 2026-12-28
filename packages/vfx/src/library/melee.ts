@@ -151,8 +151,7 @@ export const meleeEffects = [
                 stay: true,
                 heat: [
                   [0, 1],
-                  [0.4, 0.4],
-                  [0.8, 0],
+                  [0.08, 0],
                   [1, 0],
                 ],
                 alpha: [
@@ -513,8 +512,8 @@ export const movementEffects = [
       debris(fx, 34, { spread: 1.8, speed: 1.15 })
       scar(fx, 'cracks', 2.2, 6, {
         heat: [
-          [0, 0.8],
-          [0.12, 0],
+          [0, 0.7],
+          [0.035, 0],
           [1, 0],
         ],
       })

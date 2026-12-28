@@ -57,6 +57,7 @@ Every move needs a readable windup pose, a clear line of travel, and a finish th
 
 - **Model:** a style of an existing type, or `defineWeapon`. The grip is at the origin, the blade runs up +Y, and `base` and `tip` mark the part that hurts. Preview with `node packages/procgen/test/preview.ts weapons --only sword --grip`. The hilt is what players look at all game.
 - **Put away:** players see it at the hip or on the back more often than in the hand. A new sword needs a scabbard that fits it (`sheath` in `defineWeapon`), and `carry` in its `Hold` says where it goes. Look at both, and at drawing it: `node packages/anim/tools/arms.ts .shots/arms.png traveler <moveset> draw`.
+- **Shot or thrown:** `defineProjectile` from `@gf/combat` says how it flies and hits, and `shot('<id>')` in a move lets it loose. `defineThrown` from `@gf/kit` gives it a model. With `stick` it stays point first in whatever it strikes, and moves with it. `defineShotLook` from `@gf/ai/view` draws its trail, or a ball of light that has no model.
 - **Sound:** swing, hit, and block come from the material. Change them only if this weapon has a voice of its own.
 - **Item:** `defineItem({ kind: 'weapon', slot: 'main', moveset, model: 'type/style', gives: [...] })`.
 

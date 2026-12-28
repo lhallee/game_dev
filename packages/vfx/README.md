@@ -115,6 +115,9 @@ A shape is drawn as heat, and the palette turns heat into color: 0 is the near-w
 definition can then burn, freeze, or crackle. Each element has a palette of its own name, and there are others such as
 `gold`, `arcane`, `crimson`, `smoke`, and `snow`. Add yours with `vfx.palettes.define('moss', { core, hot, main, deep, edge })`.
 
+Broken stone is dark inside. Give `cracks` heat only when fire or magic made them, or for the first fifth of a second. Pale light that stays in
+the ground looks like spilled milk.
+
 ### Rune circles
 
 ```ts

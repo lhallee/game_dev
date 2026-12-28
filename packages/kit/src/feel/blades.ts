@@ -189,7 +189,7 @@ export const splat = defineEffect({
     scar(fx, 'cracks', 1.05, 9, {
       heat: [
         [0, 0.4],
-        [0.1, 0],
+        [0.022, 0],
         [1, 0],
       ],
     })
@@ -210,8 +210,8 @@ export const slam = defineEffect({
     debris(fx, 22, { spread: 1, speed: 1 })
     scar(fx, 'cracks', 1.5, 7, {
       heat: [
-        [0, 0.7],
-        [0.12, 0],
+        [0, 0.6],
+        [0.03, 0],
         [1, 0],
       ],
     })

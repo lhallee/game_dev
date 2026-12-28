@@ -126,6 +126,9 @@ tools.set('spear-fish', { thing: 'spear/leaf', length: 2.2 })
 tools.set('water-flowers', { thing: 'bucket', in: 'hangR', grip: [0, 0.3, 0] })
 ```
 
+`pin(from, direction)` of a `Performer` finds where something flying that way enters the body as it is drawn, and
+follows that spot from then on. The kit keeps arrows in people with it. It works for harpoons, thorns, and claws, too.
+
 Feel is in the tunables `anim.stretch`, `anim.detail`, and `anim.nerves`.
 
 Bodies that come nearer to the camera than `anim.clearLens(meters)` dissolve, so nobody ever stands in front of the picture.

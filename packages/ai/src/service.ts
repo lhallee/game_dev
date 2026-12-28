@@ -53,6 +53,8 @@ interface Opening {
 
 /** Loudness of footsteps in meters for each meter per second of speed. */
 const FOOTFALL = 1.75
+/** Looks of shots that stay in what they hit. */
+const POINTED = new Set(['arrow', 'heavy-arrow', 'knife', 'javelin'])
 
 /**
  * Everyone who isn't the player: what they perceive, what they decide, and how
@@ -445,7 +447,7 @@ export class Ai {
         homing: s.homing ?? 0,
         life: s.seconds ?? 5,
         look: s.look ?? 'bolt',
-        stick: s.look === 'arrow' || s.look === 'knife' ? 8 : 0,
+        stick: s.stick ?? (POINTED.has(s.look ?? '') ? 8 : 0),
       })
     }
     return id

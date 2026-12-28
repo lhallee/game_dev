@@ -68,6 +68,8 @@ export interface ShotDef {
   homing?: number
   seconds?: number
   look?: string
+  /** Seconds it stays stuck in whatever it hits. Default 8 for arrows, knives, and javelins, and 0 for the rest. */
+  stick?: number
   /** Played as each one is let go. */
   sound?: string
   /** Radius of a burst where it lands. */

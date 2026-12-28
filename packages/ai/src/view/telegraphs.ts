@@ -7,7 +7,7 @@ import { reachOf } from '../attacks/area.ts'
 import { Fixture } from '../bosses/fight.ts'
 import type { Ai } from '../service.ts'
 import type { Answer, Telegraph } from '../types.ts'
-import { plainStrike, shotLooks, strikeLooks } from './looks.ts'
+import { plainStrike, type StrikeLook, shotLooks, strikeLooks } from './looks.ts'
 import { type Shelter, type WarningOptions, warning } from './warning.ts'
 
 const FOREVER = Number.POSITIVE_INFINITY
@@ -61,6 +61,8 @@ export class Telegraphs {
   private readonly game: Game
   private readonly vfx: VfxService
   private readonly shelters: Shelter[] = []
+  /** Looks that were asked for and that nobody defined. */
+  private readonly missing = new Set<string>()
 
   constructor(game: Game, vfx: VfxService) {
     this.game = game
@@ -101,8 +103,29 @@ export class Telegraphs {
     game.system('update', Order.update.vfx - 10, 'ai:marks', () => this.update())
   }
 
-  private begin(t: Telegraph) {
+  /**
+   * How to draw a strike, or undefined for what its shape suggests. That is
+   * what `slam` means, and what a name nobody defined gets, which says so once.
+   */
+  private lookOf(t: Telegraph): StrikeLook | undefined {
     const look = strikeLooks.get(t.look)
+    if (!look && t.look !== 'slam')
+      this.warn(
+        t.look,
+        `Attack "${t.attack}" is drawn as a plain blow, because no strike look is named "${t.look}".`,
+        'defineStrikeLook',
+        strikeLooks,
+      )
+    return look
+  }
+  private warn(look: string, trouble: string, how: string, known: ReadonlyMap<string, unknown>) {
+    if (this.missing.has(how + look)) return
+    this.missing.add(how + look)
+    console.warn(`${trouble} Draw it with ${how}('${look}', {...}), or use one of: ${[...known.keys()].join(', ')}.`)
+  }
+
+  private begin(t: Telegraph) {
+    const look = this.lookOf(t)
     const mark = this.vfx.spawn({ at: t.at, dir: yawToDir(t.yaw, dir), palette: warningPalette(t.answer), seconds: FOREVER, quiet: true })
     const shape = mark.add(warning, {
       area: t.area,
@@ -127,7 +150,7 @@ export class Telegraphs {
     if (!s) return
     s.extra?.stop(0.12)
     s.extra = null
-    const look = strikeLooks.get(t.look)
+    const look = this.lookOf(t)
     const fx = this.vfx.spawn({
       at: t.at,
       dir: yawToDir(t.yaw, dir),
@@ -151,8 +174,15 @@ export class Telegraphs {
 
   private shoot(e: Entity, at: Vector3, velocity: Vector3) {
     const def = this.game.world.get(e, Projectile)?.def
-    const look = def && shotLooks.get(def.look)
-    if (!look) return
+    if (!def) return
+    const look = shotLooks.get(def.look)
+    if (!look)
+      return this.warn(
+        def.look,
+        `The shot "${def.id}" is invisible, because no shot look is named "${def.look}".`,
+        'defineShotLook',
+        shotLooks,
+      )
     const fx = this.vfx.spawn({ at, dir: velocity, frame: 'flight', palette: look.palette, seconds: FOREVER, attach: e })
     look.fly(fx)
     fx.tick(() => {

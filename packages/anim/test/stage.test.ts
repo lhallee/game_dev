@@ -79,6 +79,98 @@ describe('animModule with a renderer', () => {
     expect(root.children).toHaveLength(0)
   })
 
+  it('keeps a cape on the back of someone who is put a step away or turned around at once', async () => {
+    const { game, anim, at } = await stage(true)
+    const e = at(0, 0, 'swordsman')
+    game.advance(1)
+    const p = anim.of(e) as unknown as Actor
+    /** Every point of the clothes, as someone standing where they stand would see it. */
+    const clothes = () =>
+      p.asset.model.sheets.flatMap((s, k) =>
+        Array.from({ length: s.cols * s.rows }, (_, i) =>
+          new Vector3(...p.cloth.pointAt(k, i % s.cols, Math.floor(i / s.cols)))
+            .sub(p.position)
+            .applyAxisAngle(new Vector3(0, 1, 0), -p.yaw),
+        ),
+      )
+    const calm = clothes()
+    for (const [x, z, yaw] of [
+      [0, 1.6, 0],
+      [0.8, 1.6, 0],
+      [0.8, 1.6, 2.6],
+    ]) {
+      game.service('movement').place(e, x, 0, z, yaw)
+      let most = 0
+      for (let i = 0; i < 20; i++) {
+        game.advance(1 / 60)
+        clothes().forEach((v, n) => {
+          most = Math.max(most, v.distanceTo(calm[n]))
+        })
+      }
+      // Dragged along, they would fly 60 to 80 centimeters.
+      expect(most).toBeLessThan(0.25)
+      game.advance(1)
+    }
+  })
+
+  it('holds clothes and hair still along with a body that was just hit when time stops', async () => {
+    const { game, anim, emit, at } = await stage(true)
+    for (const look of ['swordsman', 'wolf']) {
+      const e = at(0, 0, look)
+      game.advance(0.5)
+      emit('combat:reaction', { entity: e, kind: 'stagger', direction: new Vector3(0.6, 0, 0.8), seconds: 0.5 })
+      game.time.pause('test')
+      game.advance(1 / 60)
+      const { matrices } = (anim.of(e) as Actor | Beast).rig
+      const before = matrices.slice()
+      game.advance(1)
+      expect(Math.max(...matrices.map((v, i) => Math.abs(v - before[i])))).toBeLessThan(0.01)
+      game.time.resume('test')
+      game.world.destroy(e)
+    }
+  })
+
+  it('says where an arrow goes in, and keeps the spot on the body from then on', async () => {
+    const { game, anim, at } = await stage(true)
+    for (const look of ['traveler', 'wolf']) {
+      const e = at(0, 0, look)
+      game.advance(0.5)
+      const p = anim.of(e) as Actor | Beast
+      const { rig } = p
+      /** Meters from a point in the world to the nearest bone. */
+      const deep = (v: Vector3) => {
+        const local = v
+          .clone()
+          .sub(p.position)
+          .applyAxisAngle(new Vector3(0, 1, 0), -p.yaw)
+        let least = 9
+        for (let b = 0; b < rig.shape.names.length; b++) least = Math.min(least, local.distanceTo(new Vector3().fromArray(rig.p, b * 3)))
+        return least
+      }
+      const high = p.height * (look === 'wolf' ? 0.6 : 0.72)
+      const from = new Vector3(3, high, 0)
+      const spot = p.pin(from, new Vector3(-40, 0, 0))
+      const [where, way] = [new Vector3(), new Vector3()]
+      spot.follow(where, way)
+      // On its line of flight, on the near side, and in the body instead of in front of it.
+      expect(where.y).toBeCloseTo(high, 2)
+      expect(where.x).toBeGreaterThan(0)
+      expect(deep(where)).toBeLessThan(0.2)
+      expect(way.x).toBeCloseTo(-1, 3)
+
+      game.service('movement').place(e, 4, 0, -7, 1.3)
+      game.advance(0.4)
+      const before = where.clone()
+      spot.follow(where, way)
+      expect(where.distanceTo(before)).toBeGreaterThan(5)
+      expect(deep(where)).toBeLessThan(0.2)
+      // What would fly past goes in at the nearest place.
+      p.pin(new Vector3(4, p.height + 0.15, -4), new Vector3(0, 0, -1)).follow(where, way)
+      expect(deep(where)).toBeLessThan(0.3)
+      game.world.destroy(e)
+    }
+  })
+
   it('takes a body along with a clip that goes somewhere, as far as nothing is in the way', async () => {
     const { game, anim } = await stage(true)
     const walk = clip('walk')

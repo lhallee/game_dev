@@ -1,3 +1,4 @@
+import type { Pin } from '@gf/render/pin'
 import type { Object3D, Quaternion, Vector3 } from 'three'
 import type { Side } from '../bones.ts'
 import type { Clip } from '../clip/clip.ts'
@@ -145,6 +146,9 @@ export interface Performer {
   /** World position of a socket, and which way it is turned. */
   socket(name: string, out: Vector3, turn?: Quaternion): Vector3
 
+  /** The spot where something flying along `direction` through `from` enters the body as it stands now. It moves with the body from then on. World coordinates. */
+  pin(from: Vector3, direction: Vector3): Pin
+
   /** Hold still and tremble, for the moment a blow lands. */
   freeze(seconds: number, strength?: number): void
   /** Tint the whole body for a moment. */
@@ -156,8 +160,12 @@ export interface Performer {
   /** The camera is pressed right up against it. Its body opens up for the lens on its own, and what it holds goes out of sight. */
   crowded: boolean
 
-  /** Where it was no longer matters: feet, cloth, and leaning start over. */
-  teleported(): void
+  /**
+   * It was put somewhere else at once, so where it was no longer matters:
+   * feet, cloth, and leaning start over. When that's only a step or two away
+   * (`near`), feet find their place by themselves and cloth keeps its shape.
+   */
+  teleported(near?: boolean): void
   /** 0 is close up. Higher levels are simpler and cheaper. */
   setLevel(level: number): void
   update(dt: number, around?: Surroundings): void

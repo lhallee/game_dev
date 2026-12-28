@@ -1,10 +1,12 @@
 import { type Entity, type Game, type GameModule, Order, Transform } from '@gf/core'
 import type { RenderService } from '@gf/render'
-import type { Object3D } from 'three'
+import type { Pin } from '@gf/render/pin'
+import type { Object3D, Vector3 } from 'three'
 import type { Boss } from '../bosses/fight.ts'
 import { Fixture } from '../bosses/fight.ts'
 import { type BodyContext, type BossBody, bossBodies, fixtureLooks } from './bodies.ts'
 import { AiDebug } from './debug.ts'
+import { RigidBody } from './rigid.ts'
 import { Telegraphs } from './telegraphs.ts'
 import { ArenaWalls } from './walls.ts'
 
@@ -66,6 +68,25 @@ export class AiView {
       shown.object.removeFromParent()
     })
     game.system('update', Order.update.secondary, 'ai:bodies', (dt) => this.update(dt))
+  }
+
+  /**
+   * Where something flying along `direction` through `from` enters the model of
+   * a boss, as a spot that moves with it. `e` is the boss or one of its parts.
+   * Undefined when its model isn't a `RigidBody` drawn here.
+   */
+  pin(e: Entity, from: Vector3, direction: Vector3): Pin | undefined {
+    const owner = this.game.service('ai').ownerOf(e)
+    for (const [boss, own] of this.entities) {
+      if (own !== owner) continue
+      let pin: Pin | undefined
+      const whole = this.bodies.get(boss)?.object
+      whole?.traverse((o) => {
+        if (!pin && o instanceof RigidBody) pin = o.pin(from, direction, whole)
+      })
+      return pin
+    }
+    return undefined
   }
 
   /** The model of a boss, made the first time anyone asks for it. */

@@ -1,10 +1,10 @@
-import { type ArcVolume, type AttackRun, Fighter, type HitEvent, Projectile, type ThrustVolume, type Volume } from '@gf/combat'
+import { type ArcVolume, type AttackRun, Fighter, type HitEvent, type ThrustVolume, type Volume } from '@gf/combat'
 import { clamp, DEG, type Element, type Entity, type Game, Order, Player, Transform, tune, yawToDir } from '@gf/core'
 import { Motor } from '@gf/movement'
-import { makeModel } from '@gf/procgen'
 import type { Effect } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
 import { blow, lunge, slam, splat, swing } from './blades.ts'
+import { thrownThings } from './thrown.ts'
 
 export const combatFeelTuning = tune('kit.combat', {
   /** Afterimages left by a dash or dodge. 0 leaves none. */
@@ -217,53 +217,5 @@ export function combatFeel(game: Game, o: CombatFeel = {}): void {
     images(m.entity, combatFeelTuning.images, 0.045, { palette: paletteOf(m.entity, 'physical'), seconds: 0.22, glow: 0.4 })
   })
 
-  // --- arrows and thrown things ---
-  const arrow = makeModel(
-    (b) => {
-      b.cylinder(0.006, 0.74, { at: [0, -0.4, 0], surface: 'wood', segments: 6 }).lathe(
-        [
-          [0.013, 0.33],
-          [0.009, 0.36],
-          [0, 0.42],
-        ],
-        { surface: 'steel', segments: 5 },
-      )
-      for (let i = 0; i < 3; i++)
-        b.group(
-          { turn: (i * Math.PI * 2) / 3 },
-          () => void b.box([0.002, 0.15, 0.032], { at: [0, -0.32, 0.02], surface: 'linen', tint: '#c9503a' }),
-        )
-    },
-    { seed: 1, collide: 'none', lods: false, ground: false },
-  )
-  const shots = new Map<Entity, { mesh: THREE.Object3D; trail: Effect | null }>()
-  // The AI's view gives every shot it knows a trail of its own.
-  const trailed = game.maybe('ai:view') !== undefined
-  events.on('combat:shot', (s) => {
-    if (!/arrow/.test(world.get(s.entity, Projectile)?.def.look ?? '')) return
-    const mesh = game.service('surfaces').mesh(arrow)
-    mesh.scale.setScalar(1.25)
-    render.add(mesh)
-    const trail = trailed ? null : vfx.play('wind-trail', { at: s.at, dir: s.velocity, attach: s.entity, scale: 0.35, quiet: true })
-    shots.set(s.entity, { mesh, trail })
-  })
-  events.on('combat:shotEnd', (s) => {
-    shots.get(s.entity)?.trail?.stop(0.2)
-    if (s.result === 'world') vfx.play('hit-stone', { at: s.at, normal: s.normal, scale: 0.4, quiet: true })
-  })
-  game.system('update', Order.update.anim + 1, 'kit:arrows', () => {
-    for (const [e, s] of shots) {
-      const t = world.exists(e) ? world.get(e, Transform) : undefined
-      if (!t) {
-        s.mesh.removeFromParent()
-        s.trail?.stop(0.2)
-        shots.delete(e)
-        continue
-      }
-      s.mesh.position.copy(t.viewPosition)
-      // The model points along +Y, and flight is along -Z.
-      s.mesh.quaternion.copy(t.quaternion).multiply(TIP)
-    }
-  })
+  thrownThings(game)
 }
-const TIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2)

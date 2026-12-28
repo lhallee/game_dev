@@ -25,7 +25,7 @@ Then decide which it fears: timing, range, an element, or being separated from i
 
 ## 2. Build it
 
-In `games/<slug>/src/enemies.ts` with `defineEnemy`. The format, the 17 styles, and every step are in `packages/ai/README.md`; `packages/ai/src/enemies/samples/` has 14 to copy from.
+In `games/<slug>/src/enemies.ts` with `defineEnemy`. The format, the 17 styles, and every step are in `packages/ai/README.md`; `packages/ai/src/enemies/samples/` has 15 to copy from.
 
 - Two to four attacks. More is noise. At least one for each distance it can find itself at.
 - Each has its own silhouette in the windup. Players read the pose before the mark on the ground.
@@ -59,6 +59,7 @@ Enemies get interesting in pairs. Try it with two others from the game, and writ
 ## 5. Give it a body, a voice, and a price
 
 - `look` names a character or creature. `/make-character` for a new one. It should be recognizable at 40 meters by outline alone.
+- Every strike and shot has a `look` too: `bite`, `claw`, `kick`, `stomp`, and more. For one of its own, use `defineStrikeLook`. Draw what it hits with: jaws close, claws leave three lines, a hoof cracks the ground.
 - `voice` names sounds; `barks` are things it says. The warning must be audible from behind.
 - `foeFor(enemy, { level, damage, every, xp, loot })` in your content decides experience and loot. `pnpm story <slug> --balance` shows how long it lasts at each level.
 
@@ -66,10 +67,11 @@ Enemies get interesting in pairs. Try it with two others from the game, and writ
 
 ```bash
 node --import ./games/<slug>/src/enemies.ts packages/anim/tools/film.ts .shots/fight.png <id>    # poses and timing
+pnpm shot enemies --query "foe=<id>&act=<attack>&after=0.05&with=games/<slug>/src/enemies.ts"    # one attack, just as it lands
 pnpm shot --game <slug> --at 8 --eval "game.service('ai').spawn('<id>', ahead(8, 2))"
 ```
 
-Can you tell which attack is coming from the pose alone? Is it clear when it's staggered, angry, and dead?
+Add `&hit=0` to see the attack without the blow it lands. Can you tell which attack is coming from the pose alone? Is it clear when it's staggered, angry, and dead?
 
 ## Hand over
 

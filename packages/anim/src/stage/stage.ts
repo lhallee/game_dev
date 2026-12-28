@@ -65,6 +65,8 @@ export interface Body {
   owed: number
   readonly turn: number
   fresh: boolean
+  /** Of its `Transform`, when it was last posed. */
+  cuts: number
   hidden: boolean
   distance: number
   /** On its way with a clip that goes somewhere. */
@@ -157,6 +159,7 @@ export class Stage {
       owed: 0,
       turn: e % 8,
       fresh: true,
+      cuts: 0,
       hidden: false,
       distance: 0,
       trip: null,
@@ -421,7 +424,8 @@ export class Stage {
         p.position.copy(at)
         p.yaw = 2 * Math.atan2(t.viewQuaternion.y, t.viewQuaternion.w)
         p.teleported()
-      }
+      } else if (b.cuts !== t.cuts) p.teleported(true)
+      b.cuts = t.cuts
       if (!m) this.follow(b, at, dt)
       b.was.copy(at)
       p.position.copy(at)

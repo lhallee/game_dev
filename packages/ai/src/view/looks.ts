@@ -1,17 +1,21 @@
-import { TAU } from '@gf/core'
-import type { Effect, Triple } from '@gf/vfx'
+import { angleDelta, DEG, TAU, Transform } from '@gf/core'
+import { Motor } from '@gf/movement'
+import type { Effect, SlashOptions, Triple } from '@gf/vfx'
 import {
   ash,
   cinders,
   crackle,
+  droplets,
   dust,
   embers,
   gather,
   glints,
+  gusts,
   inflow,
   motes,
   rising,
   sparks,
+  spray,
   stones,
   streaks,
 } from '@gf/vfx/library/particles'
@@ -55,6 +59,8 @@ export function defineShotLook(id: string, look: ShotLook): ShotLook {
   return look
 }
 
+/** Broken stone is dark inside. Only magic leaves light in what it breaks, and light on the ground for no reason reads as spilled milk. */
+const heatOf = (t: Telegraph) => (t.element === 'physical' ? 0 : 0.6)
 const lengthOf = (t: Telegraph) => ('length' in t.area ? t.area.length : reachOf(t.area))
 const widthOf = (t: Telegraph) => ('width' in t.area ? t.area.width : reachOf(t.area) * 0.4)
 /** Direction of each arm of a star, or straight ahead for a line. */
@@ -66,9 +72,9 @@ const out = (dir: Triple, meters: number, y: number): Triple => [dir[0] * meters
 
 // --- gestures that many attacks share ---
 
-/** Something heavy meets the ground. */
+/** Something heavy meets the ground. `heat` is how much light it leaves in the cracks. */
 export function slam(fx: Effect, r: number, o: { weight?: number; smoke?: string; rock?: string; heat?: number } = {}): Effect {
-  const { weight = 1, heat = 0.5 } = o
+  const { weight = 1, heat = 0 } = o
   crack(fx, 1 + r * 0.9, { at: [0, 0.3, 0] })
   shock(fx, r * 1.3, 0.36 + r * 0.03, { height: 0.25 + r * 0.07 })
   kick(fx, r * 1.15, { smoke: o.smoke, thick: 0.8 + weight * 0.3 })
@@ -150,7 +156,7 @@ export function sweep(fx: Effect, r: number, arc: number, o: { y?: number; heavy
 }
 
 /** A straight blow along the ground. */
-function lance(fx: Effect, length: number, width: number) {
+function lance(fx: Effect, length: number, width: number, heat: number) {
   fx.beam({
     at: [0, 0.9, 0],
     up: [0, 0, -1],
@@ -175,8 +181,8 @@ function lance(fx: Effect, length: number, width: number) {
     scar(fx, 'cracks', width * 0.55, 5, {
       at: [0, 0, -((i + 0.5) / n) * length],
       heat: [
-        [0, 0.7],
-        [0.3, 0.1],
+        [0, heat],
+        [0.3, heat * 0.15],
         [0.5, 0],
         [1, 0],
       ],
@@ -243,7 +249,7 @@ export const plainStrike: Required<Pick<StrikeLook, 'land'>> = {
     const r = reachOf(t.area)
     switch (t.area.kind) {
       case 'circle':
-        slam(fx, r)
+        slam(fx, r, { heat: heatOf(t) })
         break
       case 'ring':
         if (t.active > 0) front(fx, t)
@@ -254,7 +260,7 @@ export const plainStrike: Required<Pick<StrikeLook, 'land'>> = {
         fx.burst(dust, Math.round(r * 2), { at: [0, 0.1, -r * 0.6], spread: r * 1.4 }).shake(0.1 + r * 0.03, 0.2)
         break
       case 'line':
-        lance(fx, t.area.length, t.area.width)
+        lance(fx, t.area.length, t.area.width, heatOf(t))
         break
       case 'star':
         for (const dir of arms(t)) {
@@ -287,12 +293,270 @@ export const plainStrike: Required<Pick<StrikeLook, 'land'>> = {
   },
 }
 
+// --- teeth, claws, and bodies ---
+
+/** How tall the attacker stands, in meters. Jaws close at the height of its head, whoever it is. */
+const tallOf = (fx: Effect, t: Telegraph) => fx.vfx.game.world.get(t.source, Motor)?.bodyHeight ?? 1.7
+const FORWARD: Triple = [0, 0, -1]
+/** Fast across, then gone from the back. For anything that rips through in three or four frames. */
+const RIP = {
+  head: [
+    [0, 0.05],
+    [0.36, 1.02],
+    [1, 1.02],
+  ],
+  tail: [
+    [0, 0],
+    [0.36, 0.08],
+    [1, 0.92, 'quadIn'],
+  ],
+  erode: gone,
+} satisfies Partial<SlashOptions>
+
+/** Two crescents that snap shut over one spot: jaws, or with `sideways` a pair of arms. They reach back to whoever they belong to, so they read from any side. */
+function snap(fx: Effect, at: Triple, size: number, sideways = false) {
+  for (const half of [0, 1])
+    fx.slash({
+      at,
+      up: [0, 0, 1],
+      turn: Math.PI * half + (sideways ? Math.PI / 2 : 0),
+      arc: 160,
+      radius: [
+        [0, size],
+        [0.4, size * 0.34, 'quadIn'],
+        [1, size * 0.26],
+      ],
+      width: [
+        [0, size * 0.5],
+        [0.4, size * 0.26],
+        [1, size * 0.08],
+      ],
+      head: 1.02,
+      tail: 0,
+      rough: 0.9,
+      lift: 1.1,
+      glow: 1.5,
+      life: 0.28,
+      erode: [
+        [0, 0],
+        [0.4, 0.05],
+        [1, 1, 'quadIn'],
+      ],
+    })
+  fx.at(0.09, (f) =>
+    f
+      .flare({
+        at,
+        style: 'star',
+        size: [
+          [0, size * 1.9],
+          [1, size * 0.2, 'quadIn'],
+        ],
+        life: 0.13,
+      })
+      .burst(streaks, 5, { at, speed: 0.35, size: 0.7 }),
+  )
+}
+
+/** Teeth close in front of it, or on the marked spot. */
+defineStrikeLook('bite', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    snap(fx, [0, tallOf(fx, t) * 0.75, t.area.kind === 'cone' ? -r * 0.78 : 0], 0.2 + r * 0.22)
+  },
+})
+/** Both arms at once. */
+defineStrikeLook('grab', { land: (fx, t) => snap(fx, [0, tallOf(fx, t) * 0.55, -reachOf(t.area) * 0.6], reachOf(t.area) * 0.42, true) })
+
+/** Three claws side by side. They come from the side the attack turns from. */
+defineStrikeLook('claw', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    const left = angleDelta(fx.vfx.game.world.get(t.source, Motor)?.yaw ?? t.yaw, t.yaw) < 0
+    for (let i = 0; i < 3; i++)
+      fx.slash({
+        ...RIP,
+        at: [0, tallOf(fx, t) * 0.6 + (1 - i) * 0.07 * (1 + r), 0],
+        arc: 'angle' in t.area ? Math.min(170, t.area.angle * 1.1) : 150,
+        radius: r * (0.96 - Math.abs(i - 1) * 0.07),
+        width: 0.1 + r * 0.08,
+        flip: !left,
+        roll: left ? 26 : -26,
+        lift: 0.1,
+        rough: 0.55,
+        glow: 1.2,
+        delay: i * 0.014,
+        life: 0.26,
+      })
+  },
+})
+
+/** A toss of the head: two hooks that rip up out of the ground. */
+defineStrikeLook('tusks', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    const tall = tallOf(fx, t)
+    for (const side of [-1, 1])
+      fx.slash({
+        ...RIP,
+        at: [side * 0.18 * tall, tall * 0.45, 0],
+        arc: 115,
+        radius: r * 0.86,
+        width: r * 0.17,
+        roll: 90 + side * 9,
+        flip: true,
+        lift: 0.15,
+        rough: 0.6,
+        life: 0.28,
+      })
+    const at: Triple = [0, 0.05, -r * 0.6]
+    fx.burst(stones, 10, { at, size: 0.55, palette: 'mud' }).burst(dust, 7, { at, size: 0.8 }).ground(0.6, { press: 0.6, push: 'out' }, at)
+  },
+})
+
+/** A body comes down with its claws out. */
+defineStrikeLook('pounce', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    for (const side of [-1, 1])
+      fx.slash({
+        ...RIP,
+        at: [side * r * 0.2, tallOf(fx, t) * 0.7, r * 0.4],
+        arc: 100,
+        radius: r,
+        width: r * 0.17,
+        roll: 90 - side * 13,
+        lift: 0.15,
+        rough: 0.6,
+        life: 0.25,
+        delay: side * 0.01 + 0.01,
+      })
+    kick(fx, r * 0.95, { thick: 0.7, life: 0.9 })
+    fx.burst(stones, Math.round(3 + r * 5), { size: 0.5, speed: 0.6, spread: r * 0.8, palette: 'mud' })
+      .ground(r * 0.8, { press: 0.7, push: 'out' })
+      .shake(0.1 * r, 0.25)
+  },
+})
+
+/** Out of the sky and up again. What it leaves is the wind of its wings. */
+defineStrikeLook('dive', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    shock(fx, r * 1.15, 0.36, { height: 0.35 })
+    kick(fx, r * 0.95, { thick: 0.6, life: 0.8 })
+    fx.burst(gusts, 14, { at: [0, 0.5, 0], spread: r * 1.2 })
+      .burst(streaks, 8, { at: [0, 0.4, 0], speed: 0.4 })
+      .ground(r, { press: 0.4, push: 'out' })
+      .shake(0.12, 0.25)
+  },
+})
+
+/** Runs with the body and not with the marked lane: dust from under it, and clods thrown up behind. */
+defineStrikeLook('charge', {
+  land(fx, t) {
+    const { world } = fx.vfx.game
+    const tall = tallOf(fx, t)
+    fx.every(0.05, () => {
+      const body = world.get(t.source, Transform)
+      if (!body) return
+      const at = fx.local(body.viewPosition)
+      fx.burst(dust, 3, { at, size: 0.4 + tall * 0.5, spread: 1 + tall }).burst(stones, 1, { at, size: 0.5, speed: 0.55, palette: 'mud' })
+    })
+  },
+})
+
+/** A boot, or anything else that only shoves. */
+defineStrikeLook('kick', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    const at: Triple = [0, tallOf(fx, t) * 0.5, -r * 0.6]
+    fx.ring({ at, up: FORWARD, radius: rush(0.45 + r * 0.12, 0.3), life: 0.22, erode: gone, glow: 0.9 })
+      .burst(streaks, 5, { at, up: FORWARD, aim: 'up', spread: 2, speed: 0.4 })
+      .burst(dust, 5, { at: [0, 0.05, -r * 0.35], size: 0.7 })
+  },
+})
+/** The flat of a shield: a hard ring of air in front of it. */
+defineStrikeLook('bash', {
+  land(fx, t) {
+    const r = reachOf(t.area)
+    const at: Triple = [0, tallOf(fx, t) * 0.58, -r * 0.5]
+    crack(fx, 0.7 + r * 0.2, { at })
+    fx.ring({ at, up: FORWARD, radius: rush(r * 0.48, 0.35), height: 0.2, life: 0.26, erode: gone })
+      .burst(streaks, 12, { at, up: FORWARD, aim: 'up', spread: 3.5, speed: 0.6 })
+      .burst(dust, 8, { at: [0, 0.05, -r * 0.4], size: 0.9 })
+      .shake(0.18, 0.25)
+  },
+})
+
+/** Air thrown out in every direction. */
+defineStrikeLook('gust', {
+  palette: 'wind',
+  land(fx, t) {
+    const r = reachOf(t.area)
+    shock(fx, r * 1.15, 0.42, { at: [0, 0.2, 0], height: 0.9 })
+    kick(fx, r, { thick: 0.7 })
+    fx.burst(gusts, Math.round(10 + r * 7), { at: [0, 0.8, 0], spread: r * 1.3, speed: 1.5, size: 1.2 })
+      .distort({
+        look: 'shock',
+        size: [
+          [0, 0.8],
+          [1, r * 2.2, 'expoOut'],
+        ],
+        life: 0.35,
+      })
+      .ground(r * 1.1, { push: 'out' })
+      .shake(0.2, 0.3)
+  },
+})
+
+/** Thrown in handfuls, so it opens like a fan and lands from near to far. */
+defineStrikeLook('acid', {
+  palette: 'poison',
+  land(fx, t) {
+    const r = reachOf(t.area)
+    const y = tallOf(fx, t) * 0.5
+    const half = (('angle' in t.area ? t.area.angle : 360) / 2) * DEG
+    for (let i = 0; i < 6; i++) {
+      const a = fx.rng.range(-half, half) * 0.8
+      const [x, z] = [Math.sin(a), -Math.cos(a)]
+      fx.burst(droplets, Math.round(6 + r), {
+        at: [x * 0.6, y, z * 0.6],
+        up: [x, 0.25, z],
+        speed: 0.4 + r * 0.16,
+        size: 1.4,
+        palette: 'poison',
+      })
+    }
+    for (let i = 0; i < 3 + r; i++) {
+      const a = fx.rng.range(-half, half)
+      const far = Math.sqrt(fx.rng.range(0.06, 0.95)) * r
+      const at: Triple = [Math.sin(a) * far, 0, -Math.cos(a) * far]
+      const size = fx.rng.range(0.35, 0.85)
+      fx.at(0.06 + far * 0.035, (f) => {
+        scar(f, 'splat', size, 6, {
+          at,
+          heat: [
+            [0, 0.6],
+            [0.3, 0.2],
+            [1, 0],
+          ],
+        })
+        f.splash({ at, radius: size * 0.7, height: size * 0.9, look: 'glow', life: 0.45, glow: 0.6 }).burst(spray, 3, {
+          at,
+          palette: 'poison',
+          size: 0.9,
+        })
+      })
+    }
+  },
+})
+
 // --- stone and steel ---
 
 defineStrikeLook('stomp', {
   palette: 'dust',
   land(fx) {
-    slam(fx, 2.7, { weight: 2, heat: 0.25 })
+    slam(fx, 2.7, { weight: 2 })
     fx.distort({
       look: 'shock',
       size: [
@@ -306,7 +570,7 @@ defineStrikeLook('stomp', {
 defineStrikeLook('crash', {
   palette: 'dust',
   land(fx, t) {
-    slam(fx, reachOf(t.area) * 0.9, { weight: 2, heat: 0.2 })
+    slam(fx, reachOf(t.area) * 0.9, { weight: 2 })
     fx.burst(stones, 30, { speed: 1.5, size: 1.8, spread: 3 }).distort({
       look: 'shock',
       size: [
@@ -416,7 +680,7 @@ defineStrikeLook('boulder', {
   palette: 'dust',
   warn: (fx, t) => fall(fx, t, { height: 24, slant: 0.25, size: 1.5, trail: 'dust' }),
   land(fx, t) {
-    slam(fx, reachOf(t.area), { weight: 2, heat: 0.15 })
+    slam(fx, reachOf(t.area), { weight: 2 })
     fx.burst(stones, 26, { speed: 1.4, size: 2, spread: 2 })
   },
 })
@@ -1398,30 +1662,23 @@ defineShotLook('sound-ring', {
     fx.burst(motes, 14)
   },
 })
-defineShotLook('knife', {
-  palette: 'blade',
+/** The air behind something thrown or shot. The thing itself is drawn by whoever has a model for it. */
+const wake = (palette: string, width: number, linger: number, glow: number): ShotLook => ({
+  palette,
   fly: (fx) =>
     void fx.trail({
       width: [
-        [0, 0.07],
+        [0, width],
         [1, 0],
       ],
-      linger: 0.16,
-      glow: 0.7,
+      linger,
+      glow,
     }),
 })
-defineShotLook('arrow', {
-  palette: 'physical',
-  fly: (fx) =>
-    void fx.trail({
-      width: [
-        [0, 0.05],
-        [1, 0],
-      ],
-      linger: 0.22,
-      glow: 0.5,
-    }),
-})
+defineShotLook('knife', wake('blade', 0.07, 0.16, 0.7))
+defineShotLook('javelin', wake('physical', 0.09, 0.24, 0.6))
+defineShotLook('arrow', wake('physical', 0.05, 0.22, 0.5))
+defineShotLook('heavy-arrow', wake('steel', 0.13, 0.32, 1))
 defineShotLook('boulder', {
   palette: 'stone',
   fly: (fx) =>
@@ -1429,5 +1686,5 @@ defineShotLook('boulder', {
       .billow({ count: 5, spread: 0.3, size: 0.6, heat: 0, smoke: 'stone', erode: 0, enter: 0.05, exit: 0.02 })
       .stream(dust, 20, undefined, { size: 0.8 })
       .stream(stones, 10, undefined, { speed: 0.3 }),
-  hit: (fx) => void slam(fx, 1.8, { weight: 1.4, heat: 0 }),
+  hit: (fx) => void slam(fx, 1.8, { weight: 1.4 }),
 })

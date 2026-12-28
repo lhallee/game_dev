@@ -1,4 +1,5 @@
 import { clamp, DEG, hash01, hypot, lerp, smoothstep, TAU } from '@gf/core'
+import { pinOn } from '@gf/render/pin'
 import { Matrix4, type Object3D, Quaternion, type SkinnedMesh, Sphere, Vector3, Vector4 } from 'three'
 import type { Clip } from '../clip/clip.ts'
 import { CH, FOOT_SIZE, FOOT0, findMotion, type Motion, motionOf, POSE_SIZE } from '../creature/acts.ts'
@@ -529,6 +530,9 @@ export class Beast implements Performer {
   wield() {}
   carry() {}
   readonly carrying = 'ready' as const
+  pin(from: Vector3, direction: Vector3) {
+    return pinOn({ ...this.rig.skinned(), meshes: [this.mesh], frame: this.object }, from, direction)
+  }
   attach(object: Object3D, socket: string): () => void {
     return this.rig.attach(object, this.known(socket))
   }
@@ -559,7 +563,8 @@ export class Beast implements Performer {
     return this.left.w
   }
   crowded = false
-  teleported() {
+  teleported(near = false) {
+    if (near) return this.cloth?.bring()
     this.cloth?.reset()
     this.stretch.reset()
     this.was.copy(this.moving.velocity)
@@ -1255,10 +1260,10 @@ export class Beast implements Performer {
     if (this.cloth) {
       turnQ.setFromAxisAngle(UP, this.yaw)
       v.copy(this.position).multiplyScalar(1 / scale)
-      const swings = this.level === 0 && this.swinging
-      if (swings && step > 0)
+      if (this.level > 0 || !this.swinging) this.cloth.rest(rig, v, turnQ)
+      else if (step > 0)
         this.cloth.step(rig, v, turnQ, step / Math.sqrt(scale), around.wind, m.grounded || m.mode === 'ground' ? v.y : v.y - 40)
-      else if (!swings) this.cloth.rest(rig, v, turnQ)
+      else this.cloth.hold(rig, v, turnQ)
     }
     u.copy(m.velocity)
       .applyAxisAngle(UP, -this.yaw)

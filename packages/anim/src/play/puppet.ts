@@ -1,4 +1,5 @@
 import { clamp, hash01, lerp, smoothstep, TAU } from '@gf/core'
+import { pinOn } from '@gf/render/pin'
 import { Matrix4, type Object3D, Quaternion, Vector3, Vector4 } from 'three'
 import { B, bone, type Side } from '../bones.ts'
 import { type Clip, findClip } from '../clip/clip.ts'
@@ -281,6 +282,10 @@ export class Puppet {
     this.tipSpeed = 0
   }
 
+  pin(from: Vector3, direction: Vector3) {
+    const { head, rest } = this.view
+    return pinOn({ ...this.rig.skinned(), meshes: head === rest ? [rest] : [rest, head], frame: this.object }, from, direction)
+  }
   attach(object: Object3D, socket: SocketName) {
     return this.rig.attach(object, socket)
   }
@@ -313,7 +318,8 @@ export class Puppet {
     return this.size
   }
 
-  teleported() {
+  teleported(near = false) {
+    if (near) return this.cloth.bring()
     this.cloth.reset()
     this.feet.reset()
     this.legs.reset()
@@ -408,16 +414,12 @@ export class Puppet {
     rig.write()
 
     turnQ.setFromAxisAngle(UP, this.yaw)
-    const swings = this.level === 0 && this.swinging
-    if (swings && step > 0) {
-      const k = 1 / scale
-      v.copy(this.origin).multiplyScalar(k)
+    v.copy(this.origin).multiplyScalar(1 / scale)
+    if (this.level > 0 || !this.swinging) this.cloth.rest(rig, v, turnQ)
+    else if (step > 0) {
       const floor = m.grounded || m.mode === 'ground' ? v.y : v.y - 40
       this.cloth.step(rig, v, turnQ, step / Math.sqrt(scale), around.wind, floor)
-    } else if (!swings) {
-      v.copy(this.origin).multiplyScalar(1 / scale)
-      this.cloth.rest(rig, v, turnQ)
-    }
+    } else this.cloth.hold(rig, v, turnQ)
 
     // Squash, stretch, and smears come last: they bend the finished picture.
     this.air
