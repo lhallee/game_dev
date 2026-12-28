@@ -32,6 +32,7 @@ export default defineGame({
     facing: 70,
     plants: 'temperate deciduous',
     weather: 'fair',
+    roads: [{ id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] }],
   },
 
   look: { style: 'painterly', theme: folio, colors, opening: { distance: 46, height: 12, facing: 80, hour: 6.8 } },

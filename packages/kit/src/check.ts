@@ -7,6 +7,7 @@ import type { Content } from '@gf/story'
 import type { Cast } from './cast.ts'
 import type { GameDef } from './define.ts'
 import { looksOfPlaces } from './houses.ts'
+import { roadId } from './ways.ts'
 
 /** Everything that can fight in this story, by id: whoever a wave or a chance meeting names. */
 export function foesIn(content: Content): Set<string> {
@@ -73,6 +74,22 @@ export function checkGame(game: Game, def: GameDef, cast: Cast): string[] {
         problems.push(`Towns are full of "${id}", and nobody by that name exists. Describe them with defineFolk.${near(id, folk.keys())}`)
   }
 
+  // How to get there.
+  const spots = new Set(content.all('place').map((p) => p.id))
+  const taken = new Set<string>()
+  for (const [i, r] of (def.world.roads ?? []).entries()) {
+    const id = roadId(r, i)
+    if (taken.has(id)) problems.push(`Two roads are called "${id}". Give each an id of its own.`)
+    taken.add(id)
+    if (r.through.length < 2) problems.push(`The road "${id}" needs at least two points to lead anywhere.`)
+    for (const at of r.through) {
+      if (typeof at === 'string' && !spots.has(at))
+        problems.push(`The road "${id}" passes "${at}", which isn't a place of the story.${near(at, spots)}`)
+      if (typeof at === 'object' && 'lat' in at && !game.maybe('land')?.source.frame)
+        problems.push(`The road "${id}" uses latitudes, but this land is invented. Give its points in meters: [x, z].`)
+    }
+  }
+
   // What they carry and know.
   for (const w of hero.weapons ?? []) fights(w, 'The hero')
   for (const i of content.all('item')) fights(i.moveset, `Whoever holds "${i.id}"`)
@@ -118,13 +135,16 @@ function listen(d: unknown, into: { music: Set<string>; sound: Set<string> }, de
 
 const quote = (s: string) => `"${s}"`
 
-/** How many letters to change to turn one word into the other. */
+/** How many letters to change, add, drop, or swap with their neighbor to turn one word into the other. */
 function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  let [before, row]: number[][] = [[], Array.from({ length: b.length + 1 }, (_, i) => i)]
   for (let i = 1; i <= a.length; i++) {
     const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    row = next
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1)
+    }
+    ;[before, row] = [row, next]
   }
   return row[b.length]
 }

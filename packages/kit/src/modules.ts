@@ -19,6 +19,7 @@ import { castSettings } from './bind/settings.ts'
 import { type GameDef, noContent, type Part } from './define.ts'
 import { withHouses } from './houses.ts'
 import { kitStrings } from './strings.ts'
+import { withWays } from './ways.ts'
 
 export interface Screen {
   canvas: HTMLCanvasElement
@@ -70,7 +71,7 @@ export async function installModules(
   if (has('destruction')) await game.use(destructionModule(), mechanicsModule())
   if (screen) await game.use(vfxModule())
   if (screen && has('destruction')) await game.use(destructionViewModule())
-  const source = withHouses(def, land)
+  const source = withHouses(def, withWays(def, land))
   await game.use(landModule({ source, palette: def.world.season }))
   if (source.towns) await game.use(townsModule())
   if (has('plants') && def.world.plants !== false)

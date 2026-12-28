@@ -1,5 +1,5 @@
 import { type Game, Order, Player, Transform, tune, yawOf } from '@gf/core'
-import type { MapMarker, MapPatch } from '@gf/ui'
+import type { MapLine, MapMarker, MapPatch } from '@gf/ui'
 import { Vector3 } from 'three'
 import { iconForPlace } from './hud.ts'
 import { bearing, compass, Every } from './live.ts'
@@ -64,10 +64,12 @@ export function bindMap(game: Game, travel?: (place: string) => void): () => voi
       seen.clear()
       for (const k of d.split(';')) if (k) seen.add(k)
       map.exploredVersion.value++
+      draw()
     },
     reset() {
       seen.clear()
       map.exploredVersion.value++
+      draw()
     },
   })
   const look = (x: number, z: number) => {
@@ -77,7 +79,47 @@ export function bindMap(game: Game, travel?: (place: string) => void): () => voi
     for (let i = -n; i <= n; i++) {
       for (let j = -n; j <= n; j++) if (Math.hypot(i, j) * square <= sight) seen.add(keyAt(x + i * square, z + j * square))
     }
-    if (seen.size !== before) map.exploredVersion.value++
+    if (seen.size === before) return
+    map.exploredVersion.value++
+    draw()
+  }
+
+  // --- roads ---
+
+  const roads = new Map<string, readonly { x: number; z: number }[]>()
+  const asked = new Set<string>()
+  /** Find out about the roads nearby, a square of land at a time. */
+  const learn = (x: number, z: number) => {
+    if (!land) return
+    const [i, j] = [Math.floor(x / 1024), Math.floor(z / 1024)]
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const key = `${a},${b}`
+        if (asked.has(key)) continue
+        asked.add(key)
+        land.source.features(a * 1024, b * 1024, (a + 1) * 1024, (b + 1) * 1024).then(
+          (found) => {
+            for (const f of found) if (f.kind === 'road') roads.set(f.id, f.points)
+            draw()
+          },
+          () => asked.delete(key),
+        )
+      }
+  }
+  /** Show the parts of them that have been seen. */
+  const draw = () => {
+    const lines: MapLine[] = []
+    for (const [id, points] of roads) {
+      let run: { x: number; z: number }[] = []
+      for (const [i, p] of points.entries()) {
+        const known = seen.has(keyAt(p.x, p.z))
+        if (known) run.push(p)
+        if (known && i < points.length - 1) continue
+        if (run.length > 1) lines.push({ id: `road:${id}:${i}`, kind: 'road', points: run })
+        run = []
+      }
+    }
+    map.lines.value = [...map.lines.peek().filter((l) => !l.id.startsWith('road:')), ...lines]
   }
 
   // --- markers ---
@@ -146,6 +188,7 @@ export function bindMap(game: Game, travel?: (place: string) => void): () => voi
       const p = game.world.need(me, Transform)
       ahead.set(0, 0, -1).applyQuaternion(p.viewQuaternion)
       if (slow.due(game.time.realDt)) {
+        learn(p.position.x, p.position.z)
         look(p.position.x, p.position.z)
         map.player.value = { x: p.position.x, z: p.position.z, heading: compass(bearing(ahead.x, ahead.z)) }
         const here = story?.places.at()

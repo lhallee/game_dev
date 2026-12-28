@@ -6,7 +6,7 @@ import type { ColorScript, QualityName, StyleName, StyleProfile } from '@gf/rend
 import type { RpgModuleOptions } from '@gf/rpg'
 import { type Content, collectContent, type StoryModuleOptions } from '@gf/story'
 import type { SettingDef, Theme } from '@gf/ui'
-import type { BiomeChoice, GameDate, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
+import type { BiomeChoice, GameDate, GroundKind, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
 import type { Role } from './cast.ts'
 import type { HeroDef } from './hero.ts'
 import type { Kit } from './kit.ts'
@@ -41,9 +41,27 @@ export interface WorldDef {
    * land brings villages of its own. False for a world without houses.
    */
   towns?: TownsDef | false
+  /**
+   * Roads between the places of the story. Each takes the easiest walk from
+   * one point to the next, a main street follows it into town, and the map
+   * shows it once it's been seen. Real land brings roads of its own.
+   */
+  roads?: readonly RoadDef[]
   /** Whether the map can take the player to `safe` places they have found. On unless you turn it off, as a journey might. */
   fastTravel?: boolean
   seed?: number
+}
+
+export interface RoadDef {
+  /** Two roads need different ones. Made up if you leave it out. */
+  id?: string
+  name?: string
+  /** What it passes, in order: ids of the story's places, meters, or latitudes and longitudes. */
+  through: readonly (string | readonly [x: number, z: number] | LatLon)[]
+  /** Meters from edge to edge. Default 4: two carts can just pass each other. */
+  width?: number
+  /** What it's made of: 'road' (packed earth, the default), 'cobble', 'dirt', 'gravel', and so on. */
+  ground?: GroundKind
 }
 
 export interface TownsDef {
