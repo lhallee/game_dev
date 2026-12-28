@@ -137,7 +137,7 @@ export const barrier: ShapeKind<BarrierOptions> = {
     const edge = varying(attribute('edge', 'float'))
     const n = varying(f.turn(positionGeometry)).normalize()
     const view = normalize(varying(cameraPosition.sub(position)))
-    const rim = pow(abs(dot(n, view)).oneMinus(), 2.2)
+    const rim = pow(abs(dot(n, view)).oneMinus().max(0), 2.2)
     const w = varying(wave)
     const lit = varying(ripple(normalize(positionGeometry)))
     const id = flat(vec2(rnd, e.w))
@@ -155,7 +155,7 @@ export const barrier: ShapeKind<BarrierOptions> = {
       .mul(smoothstep(0, 0.1, arriving))
     const value = line
       .mul(rim.mul(0.55).add(0.36))
-      .add(edge.pow(4).mul(0.1).add(cells.mul(0.1)).add(rim.mul(0.34)).add(0.05).mul(id.y))
+      .add(edge.max(0).pow(4).mul(0.1).add(cells.mul(0.1)).add(rim.mul(0.34)).add(0.05).mul(id.y))
       .add(lit.mul(line.mul(0.9).add(0.55)))
       .add(w.mul(0.2))
       .add(contact.mul(0.85))
@@ -429,7 +429,7 @@ export const blackHole: ShapeKind<BlackHoleOptions> = {
           If(d.greaterThan(2.1).and(d.lessThan(reach)), () => {
             const t = d.sub(2.1).div(reach.sub(2.1))
             // Inner parts orbit faster. Two copies, crossfaded, keep the streaks from winding up.
-            const speed = pow(d, -1.5).mul(2.6)
+            const speed = pow(d.max(2), -1.5).mul(2.6)
             const around = atan(hit.z, hit.x).div(PI2)
             const streaks = (o: number): N => {
               const life = fract(f.age.mul(0.2).add(o))
@@ -440,7 +440,7 @@ export const blackHole: ShapeKind<BlackHoleOptions> = {
               return even(fine).mul(abs(life.sub(0.5)).mul(2).oneMinus())
             }
             const gas = streaks(0).add(streaks(0.5))
-            const band = smoothstep(0, 0.05, t).mul(pow(t.oneMinus(), 1.3))
+            const band = smoothstep(0, 0.05, t).mul(pow(t.oneMinus().max(0), 1.3))
             const dense = band.mul(gas.mul(1.25).add(0.12)).clamp(0, 1)
             // Brighter where the gas comes toward us.
             const beam = dot(normalize(vec3(hit.z.negate(), 0, hit.x)), vel)
@@ -561,7 +561,7 @@ export const funnel: ShapeKind<FunnelOptions> = {
     const g = v(6)
     const y = positionGeometry.y.add(0.5)
     const ring = positionGeometry.xz
-    const profile = pow(y, e.y).mul(e.x.oneMinus()).add(e.x)
+    const profile = pow(y.max(0), e.y).mul(e.x.oneMinus()).add(e.x)
     const s = f.vert.seed.mul(9)
     const t = f.vert.age
     const snake = vec2(
@@ -584,7 +584,7 @@ export const funnel: ShapeKind<FunnelOptions> = {
     for (let j = 0; j < 8; j++)
       wound = wound.add(
         y.div(8).div(
-          pow(y.mul((j + 0.5) / 8), e.y)
+          pow(y.mul((j + 0.5) / 8).max(0), e.y)
             .mul(e.x.oneMinus())
             .add(e.x),
         ),

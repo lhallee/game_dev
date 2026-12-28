@@ -12,7 +12,9 @@ vfx.play('explosion', { at: hit.point, palette: 'frost', scale: 2 })
 With just the module, footsteps raise dust, landings kick up a ring, and anything that emits `world:impact` shows a
 blast of the right element, unless another effect has already drawn it. Turn that off with `reactions: false`.
 
-Browse every effect on the gallery's `effect-library` page. Add `&fx=meteor` to the address to watch one.
+Browse every effect on the gallery's `effect-library` page. Add `&fx=meteor` to the address to watch one. To look at your
+own there, add `&with=games/my-game/src/effects.ts`: the effects that file exports show up as a family called "This game",
+and `&fx=` finds them by id. Give each a `peak`, the second it looks its best, since the page lines them all up on it.
 
 ## Play an effect
 

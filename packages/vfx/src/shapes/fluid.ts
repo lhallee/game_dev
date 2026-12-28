@@ -208,7 +208,7 @@ export const splash: ShapeKind<SplashOptions> = {
     const facing = abs(dot(n, view))
     const water = shade
       .lit(mix(shade.tint(f.row, float(0.5)), vec3(0.85), foam), n, 0.7, position)
-      .add(shade.glow(f.row, 0.5).mul(facing.oneMinus().pow(3)).mul(0.35))
+      .add(shade.glow(f.row, 0.5).mul(facing.oneMinus().max(0).pow(3)).mul(0.35))
     const light = shade.glow(f.row, depth.mul(1.2).oneMinus().clamp(0, 0.9))
     const m = mask.mul(f.alpha).mul(shade.soft(0.1))
     const thick = foam.mul(0.4).add(0.55)

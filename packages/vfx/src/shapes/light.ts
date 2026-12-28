@@ -85,7 +85,7 @@ export const flare: ShapeKind<FlareOptions> = {
     const hard = style.greaterThan(1.5)
     const { mask, depth } = cut(value, f.erode, 0.1)
     const m = hard.select(mask, value.mul(f.erode.oneMinus())).mul(shade.soft(flat(e.z)))
-    const heat = hard.select(depth.mul(2.4).oneMinus().clamp(0, 1), value.pow(0.7).oneMinus())
+    const heat = hard.select(depth.mul(2.4).oneMinus().clamp(0, 1), value.max(0).pow(0.7).oneMinus())
     return {
       geometry: new THREE.PlaneGeometry(1, 1),
       material: fxMaterial(shade, {
@@ -152,10 +152,10 @@ export const ring: ShapeKind<RingOptions> = {
     const streak = noiseAt(vec2(st.x.mul(5), t.mul(0.35).sub(f.life.mul(0.5)).add(f.seed)))
       .x.mul(0.6)
       .add(noiseAt(vec2(st.x.mul(14), t.mul(0.5).sub(f.life.mul(0.9)).add(f.seed.mul(3)))).y.mul(0.4))
-    const front = pow(t, 2.2).mul(smoothstep(1, 0.95, t))
+    const front = pow(t.max(0), 2.2).mul(smoothstep(1, 0.95, t))
     const shock = front.mul(streak.mul(1.5).add(0.15))
     const line = smoothstep(0.5, 0, abs(t.sub(0.5))).pow(1.5)
-    const wave = sin(t.mul(Math.PI)).pow(1.4).mul(streak.mul(0.7).add(0.5))
+    const wave = sin(t.mul(Math.PI)).max(0).pow(1.4).mul(streak.mul(0.7).add(0.5))
     const value = style.lessThan(0.5).select(shock, style.lessThan(1.5).select(line, wave)).clamp(0, 1)
     const { mask, depth } = cut(value, f.erode.mul(0.95).add(0.04), 0.09)
     const m = mask.mul(shade.soft(0.25)).mul(f.alpha).mul(side)
@@ -204,7 +204,7 @@ export const dome: ShapeKind<DomeOptions> = {
     const view = varying(cameraPosition.sub(position))
     const q = varying(vec3(phi, cos(theta), 0))
     const ndv = abs(dot(normalize(normal), normalize(view)))
-    const rim = pow(ndv.oneMinus(), 2.4)
+    const rim = pow(ndv.oneMinus().max(0), 2.4)
     const swirl = noiseAt(vec2(q.x.div(PI2).mul(3), q.y.mul(0.8).sub(f.life.mul(0.7)).add(f.seed))).x
     const value = rim
       .mul(mix(float(1), swirl.mul(1.8), flat(e.y)))
@@ -286,7 +286,7 @@ export const slash: ShapeKind<SlashOptions> = {
     const w = positionGeometry.y.add(0.5)
     const a = u.sub(0.5).mul(e.x)
     // Thickest past the middle of the swing, and drawn to a point at both ends.
-    const shape = pow(sin(pow(u, 0.8).mul(Math.PI)).max(0), 0.75)
+    const shape = pow(sin(pow(u.max(0), 0.8).mul(Math.PI)).max(0), 0.75)
     const r = e.y.sub(w.oneMinus().mul(e.z).mul(shape))
     const local = vec3(sin(a).mul(r), u.sub(0.5).mul(e.w).add(w.oneMinus().mul(e.z).mul(shape).mul(g.w)), cos(a).mul(r).negate())
     const position = f.turn(local).add(f.pos)
@@ -301,7 +301,7 @@ export const slash: ShapeKind<SlashOptions> = {
       .x.mul(0.55)
       .add(noiseAt(vec2(along.mul(2.6).add(f.seed.mul(2)), st.y.mul(3.1))).y.mul(0.45))
     const outer = smoothstep(1.0, 0.965, st.y)
-    const body = pow(st.y, 1.7).mul(mix(float(0.92), streak.mul(1.75), rough))
+    const body = pow(st.y.max(0), 1.7).mul(mix(float(0.92), streak.mul(1.75), rough))
     const value = body.mul(outer).mul(s.clamp(0, 1).mul(0.6).add(0.45)).mul(inside).clamp(0, 1)
     const { mask, depth } = cut(value, f.erode.mul(0.95).add(0.05), 0.07)
     // Sheer toward the inside, so it reads as light and not as something solid.

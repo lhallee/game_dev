@@ -501,7 +501,7 @@ export const blasts = [
             ],
           })
         })
-        .at(0.5, (f) => f.stream(smoke, 5, 0.6, { size: 0.8 }))
+        .at(0.5, (f) => f.stream(hearthSmoke, 14, 0.9, { palette: 'smoke', life: 0.4 }))
     },
   }),
   defineEffect({
@@ -869,7 +869,13 @@ export const elementals = [
           girth: 0.52,
         })
       fx.stream(embers, 60, undefined, { shape: { kind: 'box', half: [3.2, 0.2, 0.3] } })
-        .stream(smoke, 4, undefined, { at: [0, 2.4, 0], shape: { kind: 'box', half: [3, 0.2, 0.2] } })
+        .stream(hearthSmoke, 26, undefined, {
+          at: [0, 2.2, 0],
+          palette: 'smoke',
+          size: 2,
+          life: 0.45,
+          shape: { kind: 'box', half: [3, 0.2, 0.2] },
+        })
         .decal({ look: 'scorch', radius: 3.8, heat: 0.7 })
         .light({
           at: [0, 1.4, 0],
@@ -904,7 +910,7 @@ export const elementals = [
           ],
         })
         .stream(embers, 7, undefined, { size: 0.7, speed: 0.6 })
-        .stream(smoke, 1.8, undefined, { at: [0, 0.9, 0], size: 0.55 })
+        .stream(hearthSmoke, 10, undefined, { at: [0, 0.9, 0], palette: 'smoke', life: 0.6 })
         .light({
           at: [0, 0.6, 0],
           bright: [
@@ -924,7 +930,8 @@ export const elementals = [
     palette: 'vapor',
     reach: 3,
     seconds: FOREVER,
-    build: (fx) => void fx.stream(hearthSmoke, 5),
+    // Close enough together that the puffs join into one thread.
+    build: (fx) => void fx.stream(hearthSmoke, 14),
   }),
   defineEffect({
     id: 'smoke-column',

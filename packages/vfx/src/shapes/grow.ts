@@ -161,7 +161,7 @@ export const crystals: ShapeKind<CrystalOptions> = {
     m.colorNode = body.mul(0.8)
     const lit = shade
       .glow(f.row, float(0.72).sub(rim.mul(0.38)).sub(crack.mul(0.2)).add(facing.mul(0.12)))
-      .mul(rim.mul(0.7).add(crack.mul(0.35)).add(veil.mul(0.5)).add(facing.oneMinus().pow(2).mul(0.5)))
+      .mul(rim.mul(0.7).add(crack.mul(0.35)).add(veil.mul(0.5)).add(facing.oneMinus().max(0).pow(2).mul(0.5)))
     m.emissiveNode = lit.mul(inner).mul(f.glow)
     m.roughnessNode = mix(crack.mul(0.35).add(0.14), float(0.92), rock)
     return { geometry: crystalGeometry(), material: m }
@@ -522,7 +522,7 @@ export const flowers: ShapeKind<FlowerOptions> = {
     const reach = radial.mul(open.mul(0.75).add(0.25)).mul(f.scale.x)
     const a = part.z
     const w = positionGeometry.x.mul(open.mul(0.6).add(0.4)).mul(f.scale.x)
-    const lift = sin(fold).mul(reach).sub(pow(radial, 2).mul(open).mul(0.28).mul(f.scale.x))
+    const lift = sin(fold).mul(reach).sub(radial.mul(radial).mul(open).mul(0.28).mul(f.scale.x))
     const outward = cos(fold).mul(reach)
     const bloom = vec3(cos(a).mul(outward).sub(sin(a).mul(w)), stemH.mul(open.min(1)).add(lift), sin(a).mul(outward).add(cos(a).mul(w)))
     const stem = vec3(

@@ -824,7 +824,7 @@ class WeatherView {
     const away = max(abs(xz.x.sub(cameraPosition.x)), abs(xz.y.sub(cameraPosition.z)))
     const top = mix(this.hills.at(xz), this.roofs.at(xz), away.lessThan(22).select(1, 0)).toVar()
     const free = cameraPosition.y.add(cell.y.sub(0.38).mul(a.y)).add(wander.y)
-    const size = mix(a.z, a.w, pick.pow(1.8)).toVar()
+    const size = mix(a.z, a.w, pick.max(0).pow(1.8)).toVar()
     const y = isSplash.select(
       top.add(0.015),
       isLow.select(

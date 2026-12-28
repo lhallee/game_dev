@@ -81,7 +81,7 @@ export class Strips {
     const streak = n1.x.mul(0.55).add(n2.y.mul(0.45))
 
     const bolt = smoothstep(0.27, 0.13, v).add(pow(v.oneMinus().max(0), 2.2).mul(0.5))
-    const blade = pow(st.y, 1.6)
+    const blade = pow(st.y.max(0), 1.6)
       .mul(smoothstep(1, 0.95, st.y))
       .mul(streak.mul(1.3).add(0.32))
     const silk = smoothstep(1, 0.8, v)

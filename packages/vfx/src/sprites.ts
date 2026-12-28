@@ -78,7 +78,7 @@ export const spriteShapes = {
   dust: (x, y) => {
     const d = len(x, y)
     const n = fbm2(x * 2.2 + 9, y * 2.2 - 4, { octaves: 5 }) * 0.5 + 0.5
-    return saturate(saturate(1 - d * 1.02) * 1.3 * (0.62 + 0.6 * n))
+    return saturate(saturate(1 - d * 1.02) * 1.3 * (0.8 + 0.28 * n))
   },
   /** A lick of flame: round base, whipping tip. */
   flame: (x, y) => {

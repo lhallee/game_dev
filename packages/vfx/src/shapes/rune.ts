@@ -20,7 +20,6 @@ import {
   min,
   type N,
   positionGeometry,
-  pow,
   sin,
   smoothstep,
   storage,
@@ -202,7 +201,7 @@ export function paintRune(
       .mul(smoothstep(0, 0.05, f.erode))
     const fill = g.fill
       .mul(smoothstep(1.0, 0.985, r))
-      .mul(pow(r, 2).mul(0.75).add(0.12))
+      .mul(r.mul(r).mul(0.75).add(0.12))
       .mul(drift.mul(0.8).add(0.5))
       .mul(smoothstep(0, 0.35, g.draw))
     const heat = level.mul(1.02).oneMinus().clamp(0.03, 0.8).sub(ember.mul(0.4)).clamp(0, 1)

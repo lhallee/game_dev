@@ -1,4 +1,4 @@
-import { type Effect, type EffectDef, effectFamilies, effectLibrary } from '@gf/vfx'
+import { type Effect, type EffectDef, effectFamilies } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { at, stage } from './lib/fx-stage.ts'
@@ -53,6 +53,12 @@ const cast: Record<string, ((fx: Effect, who: THREE.Object3D) => void) | null> =
   'death-dissolve': (fx, who) => void fx.dissolve(who, { seconds: 1.3 }),
 }
 
+/** Whatever else a game's files export, these are its effects, alone or in lists. */
+const effectsIn = (brought: Record<string, unknown>): EffectDef[] => {
+  const all = Object.values(brought).flat() as Partial<EffectDef>[]
+  return [...new Set(all)].filter((d): d is EffectDef => typeof d?.build === 'function' && typeof d.id === 'string' && !!d.seconds)
+}
+
 const query = new URLSearchParams(location.search)
 const peakOf = (d: EffectDef) => d.peak ?? (d.seconds === Number.POSITIVE_INFINITY ? 1.4 : Math.min(0.35, d.seconds * 0.3))
 const link = (key: string, value: string) => {
@@ -64,7 +70,8 @@ const link = (key: string, value: string) => {
 
 export default demo({
   title: 'Effect library',
-  about: 'Every named effect in the factory. Pick one from the list, or add fx, palette, scale, hour, or family to the address.',
+  about:
+    'Every named effect in the factory. Pick one from the list, or add fx, palette, scale, hour, or family to the address. To see your own, add with and the path of the file that exports them.',
   techniques: ['particle-systems', 'magic'],
   shotAt: 1.6,
   async setup(ctx) {
@@ -72,8 +79,11 @@ export default demo({
     const one = query.get('fx')
     const palette = query.get('palette') ?? undefined
     const scale = Number(query.get('scale') ?? 1)
-    const home = one ? Object.keys(effectFamilies).find((f) => effectFamilies[f].some((d) => d.id === one)) : query.get('family')
+    const own = effectsIn(ctx.brought)
+    const families: Record<string, EffectDef[]> = own.length ? { 'This game': own, ...effectFamilies } : effectFamilies
+    const home = one ? Object.keys(families).find((f) => families[f].some((d) => d.id === one)) : query.get('family')
     const vfx = await stage(ctx, { hour: Number(query.get('hour') ?? daylight[home ?? ''] ?? 19.1), figure: false, stones: !!one })
+    vfx.define(...own)
     const labels: { el: HTMLElement; p: THREE.Vector3 }[] = []
     const ui = document.getElementById('ui') as HTMLElement
     const shot = query.has('shot')
@@ -115,7 +125,8 @@ export default demo({
       standIn(d, at(0, 0, 0), scale)
       let live = play(d, at(0, 0, 0), scale, false)
       let t = 0
-      const cycle = (endless ? 6 : d.seconds + 0.9) * live.pace
+      // Long enough for smoke to climb before it starts over.
+      const cycle = (endless ? 12 : d.seconds + 0.9) * live.pace
       game.system('update', 500, 'gallery:replay', (dt) => {
         t += dt
         if (endless && t > cycle - 1 && !live.stopping) live.stop()
@@ -130,8 +141,8 @@ export default demo({
       ui.append(text)
     } else {
       const family = query.get('family')
-      const list = family ? effectFamilies[family] : best.map((id) => vfx.library.get(id) as EffectDef)
-      if (!list) throw new Error(`No family "${family}". Try: ${Object.keys(effectFamilies).join(', ')}`)
+      const list = family ? families[family] : own.length ? own : best.map((id) => vfx.library.get(id) as EffectDef)
+      if (!list) throw new Error(`No family "${family}". Try: ${Object.keys(families).join(', ')}`)
       const page = Number(query.get('page') ?? 0)
       const per = Number(query.get('per') ?? 15)
       const shown = list.slice(page * per, page * per + per)
@@ -180,7 +191,7 @@ export default demo({
       const nav = document.createElement('nav')
       nav.style.cssText =
         'position:fixed;top:12px;right:12px;bottom:12px;width:190px;overflow:auto;font:13px/1.55 system-ui;background:#0009;border-radius:10px;padding:10px 14px'
-      for (const [name, list] of Object.entries(effectFamilies)) {
+      for (const [name, list] of Object.entries(families)) {
         const head = document.createElement('a')
         head.href = link('family', name)
         head.textContent = name
@@ -196,7 +207,7 @@ export default demo({
         }
       }
       ui.append(nav)
-      console.info(`${effectLibrary.length} effects`)
+      console.info(`${vfx.library.size} effects`)
     }
 
     const v = new THREE.Vector3()

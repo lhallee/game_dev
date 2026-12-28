@@ -361,7 +361,7 @@ function ropeMaterial(points: N): THREE.NodeMaterial {
   const strand = fract(turn.add(where.z.div(where.w.mul(7.5))).mul(3))
   const high = sin(strand.mul(Math.PI)).toVar()
   const fiber = noiseAt(vec2(strand.mul(0.12), where.z.mul(9)).add(seed.mul(7))).x
-  m.colorNode = mix(vec3(0.07, 0.045, 0.022), vec3(0.44, 0.33, 0.19), high.pow(0.7)).mul(fiber.mul(0.7).add(0.62))
+  m.colorNode = mix(vec3(0.07, 0.045, 0.022), vec3(0.44, 0.33, 0.19), high.max(0).pow(0.7)).mul(fiber.mul(0.7).add(0.62))
   m.roughnessNode = float(0.95)
   return m
 }

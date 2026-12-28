@@ -53,7 +53,7 @@ export class Ghosts {
     this.palettes = palettes
     const look = userData('ghost', 'vec4') as N
     const view = normalize(cameraPosition.sub(positionWorld))
-    const rim = pow(dot(normalWorld, view).abs().oneMinus(), 1.5)
+    const rim = pow(dot(normalWorld, view).abs().oneMinus().max(0), 1.5)
     const n = even(noiseAt(positionGeometry.xy.mul(0.55).add(positionGeometry.z.mul(0.3)).add(look.w)).x)
     const gone = look.z
     const keep = smoothstep(gone.mul(1.12).sub(0.12), gone.mul(1.12), n)

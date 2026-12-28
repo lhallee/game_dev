@@ -10,6 +10,7 @@ import {
   flakes,
   gather,
   glints,
+  hearthSmoke,
   inflow,
   leaves,
   mist,
@@ -19,7 +20,6 @@ import {
   rising,
   shards,
   signs,
-  smoke,
   wisps,
 } from './particles.ts'
 import { crack, drawIn, gone, kick, rays, rush, scar, shock } from './phrases.ts'
@@ -489,7 +489,7 @@ export const conditions = [
           at: [0, 0.15, 0],
         })
         .stream(embers, 18)
-        .stream(smoke, 2.5, undefined, { at: [0, 1.4, 0], size: 0.6 })
+        .stream(hearthSmoke, 10, undefined, { at: [0, 1.4, 0], palette: 'smoke', life: 0.35 })
         .light({
           at: [0, 0.9, 0],
           bright: [

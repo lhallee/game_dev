@@ -76,7 +76,7 @@ const motionFn = Fn(([t, r0, r1, r2, r3, seed, r6, r7, bounce, wander]: N[]) => 
   const l = t.div(r1.w).clamp(0, 1)
   const pull = r3.w
     .greaterThan(0)
-    .select(pow(l, max(r3.w, 0.01)), 0)
+    .select(pow(l.max(0), max(r3.w, 0.01)), 0)
     .toVar()
   const spin = r6.z
   If(spin.notEqual(0), () => {
