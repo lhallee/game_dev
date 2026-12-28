@@ -79,6 +79,13 @@ const id = scatter.model(flora.make('ember oak', { seed: 3 }).model()) // Thousa
 
 `make` also takes `season`, `snow`, and `ivy`. `defineFoliage(name, painter)` adds a leaf painting.
 
+Look at species side by side, at their true sizes, before putting them in a biome. A picture takes a few seconds:
+
+```bash
+pnpm shot model-sheet --query "of=plants&only=oak,birch&season=autumn&ground=grass"
+pnpm shot model-sheet --query "of=plants&only=ember oak&with=games/<slug>/src/plants.ts"
+```
+
 | Group | Species |
 | --- | --- |
 | Broadleaf | oak, maple, beech, chestnut, elm, linden, birch, aspen, willow, cherry |

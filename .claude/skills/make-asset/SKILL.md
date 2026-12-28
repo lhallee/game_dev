@@ -15,7 +15,7 @@ pnpm shot model-sheet --query "of=props&only=barrel,cart"
 pnpm shot surface-library
 ```
 
-There are props, weapons, 21 building styles, rocks, and 74 surfaces. Often the answer is an existing one with another `wear`, `color`, `variant`, or `seed`. The full list and every option are in `packages/procgen/README.md`.
+`of=` also takes `buildings`, `weapons`, `rocks`, and `plants` (for a plant of your own, see "Add a species" in `docs/PLANTS.md`). There are props, weapons, 21 building styles, rocks, and 74 surfaces. Often the answer is an existing one with another `wear`, `color`, `variant`, or `seed`. The full list and every option are in `packages/procgen/README.md`.
 
 ## 2. Decide what it's for
 

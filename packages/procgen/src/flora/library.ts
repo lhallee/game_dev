@@ -45,13 +45,14 @@ defineFoliage('blossom', P.blossomCluster())
 defineFoliage('cabbage', P.cabbage())
 defineFoliage('beard', P.beard())
 defineFoliage('berries', P.leafCluster('waxy', { size: [0.22, 0.34], leaves: 84, berries: 5 }))
-defineFoliage('heather', P.scrub({ bloom: 0.42 }))
+defineFoliage('heather', P.scrub({ stems: 48, size: 0.062, bloom: 0.26, fan: 0.6 }))
 defineFoliage('banana', P.frond({ pairs: 15, shape: 'waxy', length: 0.62, width: 1.5, angle: 1.25 }))
 defineFoliage('rushes', P.reeds())
 defineFoliage('rhododendron', P.leafCluster('waxy', { size: [0.3, 0.44], leaves: 60, berries: 9 }))
 defineFoliage('frond', P.frond({ pairs: 34, width: 0.34, angle: 0.82, length: 0.78 }))
 defineFoliage('hosta', P.broadMound('heart'))
 defineFoliage('litter-gold', P.litter(['birch', 'heart', 'oval'], { leaves: 36, size: [0.12, 0.22] }))
+defineFoliage('small-berries', P.leafCluster('oval', { size: [0.1, 0.16], leaves: 260, sprigs: 20, berries: 2 }))
 foliageIsBuiltIn()
 
 // --- shared pieces ---
@@ -943,10 +944,10 @@ export const heather = defineSpecies({
   ...sagebrush,
   name: 'heather',
   height: [0.28, 0.5],
-  form: { kind: 'patch', cards: 24, spread: 1.2, aspect: 1, dome: 0.62 },
+  form: { kind: 'patch', cards: 34, spread: 1.05, aspect: 1.15, lean: 0.55 },
   leaf: { foliage: 'heather' },
   seasons: {
-    summer: { shade: '#4a3f4c', base: '#7b6a5e', light: '#b8a67c', accent: '#c478b8', glow: 0.3 },
+    summer: { shade: '#33382f', base: '#5a5f45', light: '#94946a', accent: '#8d6a88', glow: 0.15 },
     winter: { shade: '#3f342f', base: '#75594a', light: '#a98f70', accent: '#8a6a58', glow: 0.2 },
   },
 })
@@ -955,10 +956,10 @@ export const lowBush = defineSpecies({
   name: 'blueberry',
   height: [0.3, 0.6],
   form: { kind: 'patch', cards: 22, spread: 0.9, aspect: 1, dome: 0.55 },
-  leaf: { foliage: 'berries' },
+  leaf: { foliage: 'small-berries' },
   evergreen: false,
   seasons: {
-    summer: { ...green, accent: '#4a5fae' },
+    summer: { shade: '#28452c', base: '#55763d', light: '#9aad62', accent: '#47588f', glow: 0.35 },
     autumn: { ...flame, shade: '#6b1a24', base: '#b02a2c', light: '#e2603c', accent: '#4a5fae' },
   },
 })

@@ -1007,20 +1007,21 @@ export const beard =
     }
   }
 
-/** Small branching sprays with tiny leaves: sagebrush, heather, gorse. The accent colors the tips. */
+/** Small branching sprays with tiny leaves: sagebrush, heather, gorse. The accent colors the tips, and `fan` is how far the sprays lean to each side, in radians. */
 export const scrub =
-  (o: { stems?: number; bloom?: number } = {}): Painter =>
+  (o: { stems?: number; bloom?: number; size?: number; fan?: number } = {}): Painter =>
   (g, rng) => {
-    const { stems = 30, bloom = 0 } = o
+    const { stems = 30, bloom = 0, size = 0.105, fan = 1.35 } = o
+    const along = Math.round(2.1 / size)
     for (let i = 0; i < 7; i++) g.dot(rng.range(-0.3, 0.3), rng.range(-0.62, -0.3), 0.2, 0.17, rng.range(0, 3), 0.15, 0.2)
     for (let i = 0; i < stems; i++) {
       const t = i / stems
-      const a = rng.range(-1.35, 1.35)
+      const a = rng.range(-fan, fan)
       const len = rng.range(0.7, 1.35) * (1 - Math.abs(a) * 0.22) * (1 - t * 0.2)
-      const x0 = rng.range(-0.2, 0.2)
+      const x0 = rng.range(-0.2, 0.2) * (2.35 / (1 + fan))
       const y0 = -0.62 - 0.2 * Math.cos(a)
-      for (let k = 0; k < 20; k++) {
-        const u = 0.25 + (k / 20) * 0.75
+      for (let k = 0; k < along; k++) {
+        const u = 0.25 + (k / along) * 0.75
         const x = x0 + Math.sin(a) * len * u
         const y = y0 + Math.cos(a) * len * u
         const tip = bloom > 0 && u > 1 - bloom ? 1 : 0
@@ -1029,7 +1030,7 @@ export const scrub =
           x,
           y,
           a + (k % 2 ? 1 : -1) * 0.85,
-          0.105 * (1.2 - u * 0.4),
+          size * (1.2 - u * 0.4),
           0.26 + 0.34 * t + 0.14 * u + rng.range(-0.08, 0.1),
           0.35 + 0.65 * t,
           { accent: tip, vein: false, width: 1.1 },

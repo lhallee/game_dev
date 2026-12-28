@@ -1,9 +1,12 @@
-import { applySky, type EarthSource, earthSource, landModule, noiseSource, placeFrame } from '@gf/world'
+import { procgenModule } from '@gf/procgen'
+import { applySky, type EarthSource, earthSource, landModule, noiseSource, placeFrame, plantsModule } from '@gf/world'
 import { demo } from '../demo.ts'
-import { enough, lookFrom, num, params, type Viewpoint } from './lib/viewpoint.ts'
+import { enough, hikerAhead, lookFrom, num, params, type Viewpoint } from './lib/viewpoint.ts'
 
 /** Meters east and south of the middle of the frame. */
 const VIEWS: Record<string, Viewpoint> = {
+  /** On a ridge 1,350 meters above the water, where no trees grow anymore. */
+  ridge: { at: [3668, 1523], up: 2.3, yaw: 315, pitch: -0.15, fov: 60 },
   /** From the slope below Ørnesvingen, looking down the fjord. */
   fjord: { at: [3444, -2231], up: 120, yaw: 228, pitch: -0.2, fov: 66 },
   /** From a boat below the Seven Sisters. */
@@ -13,7 +16,7 @@ const VIEWS: Record<string, Viewpoint> = {
 }
 
 /**
- * Extra URL parameters: `view` (fjord, boat, air), `lat` and `lon` for any other
+ * Extra URL parameters: `view` (ridge, fjord, boat, air), `lat` and `lon` for any other
  * place on Earth, `month`, `hour` in solar time, and `source=noise` to see what
  * happens without a network.
  */
@@ -31,16 +34,19 @@ export default demo({
     const earth =
       params.get('source') === 'noise' ? null : await reach(earthSource({ frame, date, packs: elsewhere ? [] : 'land/geirangerfjord' }))
     const source = earth ?? noiseSource({ preset: 'fjords', seed: 5 })
-    await game.use(landModule({ source, water: { sea: elsewhere ? 'sea' : 'glacial' } }))
+    await game.use(procgenModule(), landModule({ source, water: { sea: elsewhere ? 'sea' : 'glacial' } }))
     if (earth) applySky(render.environment, frame, date, { x: 0, z: 0 })
     else render.environment.setTimeOfDay(date.hour)
     render.environment.rebuildSky()
-    const view = VIEWS[params.get('view') ?? 'fjord'] ?? VIEWS.fjord
-    await lookFrom(
+    const view = VIEWS[params.get('view') ?? 'ridge'] ?? VIEWS.ridge
+    const eye = await lookFrom(
       ctx,
       elsewhere ? { at: [0, 0], up: 60, yaw: 0, pitch: -0.1 } : earth ? view : { at: [6281, -5000], up: 3, yaw: 270, pitch: 0.05 },
     )
+    if (view === VIEWS.ridge && !elsewhere) hikerAhead(ctx, eye)
     await game.service('land').settled(enough)
+    if (params.get('plants') !== '0') await game.use(plantsModule({ biome: 'boreal', seed: 5 }))
+    await game.maybe('plants')?.settled()
   },
 })
 

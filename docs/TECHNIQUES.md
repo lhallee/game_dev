@@ -58,7 +58,7 @@ Open a page with `pnpm gallery`, or render it with `pnpm shot <page>`.
 ## Pages
 
 - **Anisotropic reflections** (`anisotropic-reflections`): Brushed metal and hair stretch light across their grain. The sun on this disc is drawn by brush direction alone.
-- **Art styles** (`art-styles`): The same scene and materials under each style profile. Add &style=cel or &style=realistic to compare.
+- **Art styles** (`art-styles`): One scene and one set of materials under every style. A style is plain data: how light turns to shadow, what color shadows lean toward, rims, ink lines, and color. Click a picture, or add &style=cel.
 - **Atmospheric perspective** (`atmospheric-perspective`): Air has a color. Each ridge farther away is paler and bluer, and that is how the eye measures a landscape.
 - **Audio** (`audio`): Sound effects, adaptive music, ambience, and voices, all made by code. Everything can be replaced by recordings.
 - **Black hole** (`black-hole`): Light bends around a black disk ringed by falling fire, and the back of the ring shows over the top. It pulls in stone, leaves, and air, then collapses and gives everything back at once.
@@ -77,7 +77,7 @@ Open a page with `pnpm gallery`, or render it with `pnpm shot <page>`.
 - **GPU instancing** (`gpu-instancing`): A hillside of tulips, each its own plant with its own color, size, and sway. The graphics card decides which are in view and how detailed each one is.
 - **Wind over grass** (`grass-and-wind`): One wind blows through everything here. Watch gusts cross the meadow, bend the tree, and move on. Click anywhere to send a shock wave through it.
 - **Greebling** (`greebling`): One plain block, five ways: bare, then dressed by greeble() in masonry, runes, pipes, and panels. It finds the flat faces of any mesh and covers them with small instanced parts. Try &density=0.3 or &seed=7.
-- **What magic does to the ground** (`ground-states`): From left to right: embers and char, frost, a soaked patch, sudden growth, a trampled ring, and a crater that is also there when you walk into it. Any spell can paint these.
+- **What magic does to the ground** (`ground-states`): Fire leaves embers and char, frost whitens every blade, rain soaks in, magic makes things grow, and feet press grass flat. A crater is really there: you can walk into it. Any spell can paint these, and grass, snow, and water answer.
 - **HDRI sky** (`hdri-sky`): One panorama is the sky, the light, the fog color, and every reflection. The sun is found in the picture and casts real shadows.
 - **A crater that wasn’t there** (`historical-eras`): The same ground today and in another century, worked out from surveys and an era pack. Point at either map to read both. Everything here is baked, so it works offline.
 - **Hit stop** (`hit-stop`): The same blow twice, first without hit stop and then with it. For a few frames at contact both bodies hold still, so the eye has time to read the hit. Nothing else changes. Short stops hold only the two fighters while the sparks fly on; long ones stop everything.
@@ -85,7 +85,7 @@ Open a page with `pnpm gallery`, or render it with `pnpm shot <page>`.
 - **Lightning** (`lightning`): A thin leader feels its way down, then the sky cracks: a white core inside a colored glow, forked, and struck again along new paths. Arcs crawl over the ground and leap from stone to stone.
 - **Magic** (`magic`): A valley to cast every spell in the book. Click to walk in, and use 1 to 8. Aim at the wood, the tower, or the lake, and see what stays changed.
 - **Melee combat** (`melee`): One against three. Watch the scripted bout with every frame laid out below it, then click to fight them yourself with any of eight weapons.
-- **Model sheet** (`model-sheet`): Generated models in rows, to check many at once. Pick with &of=rocks and &only=boulder,cliff; change &seed= and &lod=1.
+- **Model sheet** (`model-sheet`): Generated models in rows, to check many at once. Pick with &of=rocks (or props, buildings, weapons, plants) and &only=boulder,cliff; change &seed= and &lod=1. Plants take &season= and &snow=.
 - **Modular facades** (`modular-facades`): Every house is built from a floor plan, a list of parts, and a seed: walls, doors, windows, braces, dormers, and roofs. Double-click to build the street again. Add &show=valley to see every style.
 - **Per-object motion blur** (`motion-blur`): The sails smear along their own arc while the mill and hills stay sharp, even while the view turns.
 - **Motion capture** (`motion-capture`): A recording of one body, fitted to a character with other proportions, without its sliding feet and its tremble.
