@@ -87,6 +87,8 @@ export class Environment {
   exposure = 1
   /** 0 in daylight, 1 on a dark night. Vision loses color as this rises. */
   darkness = 0
+  /** How bright a gray card in the open looks on screen, as a share of how it looks at noon. Evenings and nights stay dimmer on purpose. */
+  brightness = 1
   /** True while the moon is the key light. */
   night = false
   /** Turns a direction in the world into one among the fixed stars. Games with a real place and time set this. */
@@ -368,6 +370,7 @@ export class Environment {
     const adapted = this.adaptation * (Math.min(stops, 3) + Math.max(0, stops - 3) * NIGHT_ADAPTATION)
     this.exposure = (GRAY_TARGET / GRAY_NOON) * 2 ** (Math.min(adapted, 6) + this.exposureBias)
     this.darkness = smoothstep(3, 4.6, stops)
+    this.brightness = 2 ** (Math.min(adapted, 6) + this.exposureBias - stops)
 
     const u = this.u
     u.display.value = 2 ** this.exposureBias / this.exposure

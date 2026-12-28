@@ -3,6 +3,7 @@ import { lookFrom, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
 import type { Bodies } from './bodies.ts'
+import { FilmLight } from './film-light.ts'
 import { clearView, coverOf, fitFov, framings, lift, openFace, openShot, type Setup, sittingFor } from './framing.ts'
 import type { Sky } from './sky.ts'
 import { entityOf, groundAt } from './who.ts'
@@ -57,6 +58,7 @@ export class Stage {
   private readonly bodies: Bodies
   private readonly sky: Sky | null
   private readonly film: FilmRig
+  private readonly light: FilmLight
   private giveBack: (() => void) | null = null
   private speaker = ''
   private framing = ''
@@ -71,6 +73,7 @@ export class Stage {
     this.bodies = bodies
     this.sky = sky
     this.film = new FilmRig(game)
+    this.light = new FilmLight(game)
     const { events } = game
     events.on('story:dialogue', ({ view }) => this.talk(view))
     events.on('story:line', ({ line, how }) => this.speak(line, how))
@@ -105,6 +108,7 @@ export class Stage {
   private release() {
     this.giveBack?.()
     this.giveBack = null
+    this.light.off()
     this.speaker = this.framing = ''
     this.takes = 0
   }
@@ -179,6 +183,8 @@ export class Stage {
       setup = coverOf(this.game, across.from, across.look, across.fov) <= 0.2 ? across : openShot(this.game, setup)
     }
     clearView(this.game, setup.from, setup.look)
+    if (subject instanceof Vector3) this.light.off(0)
+    else this.light.shine(subject, other, setup)
     lift(setup, raise)
     this.film.cut(setup, seconds)
     this.take()
@@ -219,6 +225,8 @@ export class Stage {
           const to = c.to ? at.clone().add(new Vector3(...c.to)) : undefined
           const setup = openShot(game, { from, to, look: at.clone().setY(at.y + lift), fov: c.fov ?? 40 })
           clearView(game, setup.from, setup.look)
+          if (who === undefined) this.light.off(0)
+          else this.light.shine(who, null, setup)
           this.film.cut(setup, c.seconds || 4)
           this.take()
         } else {

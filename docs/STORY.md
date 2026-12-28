@@ -225,7 +225,7 @@ export const arrival = defineScene({
 
 Also: `face`, `play` (an animation), `effect`, `sound`, `music`, `color`, `do`, `together: [...]`, `if`/`then`/`else`, and `choose`. `from` and `to` are meters from whatever the camera looks at: right, up, and toward the south. The player can skip any scene, and everything in it still ends up where it belongs. Set `skippable: false` only for a moment they must see.
 
-If a tree or a house would hide the subject, the camera turns around it until the view is free, so shots don’t have to know what grows there. Still, look at every one: `pnpm playtest my-game story --browser` photographs each scene, conversation, and fight.
+If a tree or a house would hide the subject, the camera turns around it until the view is free, so shots don’t have to know what grows there. After dark, and in the shade, whoever the shot is about gets a warm light from the front and a cool one from behind (tunables `kit.filmLight`). Still, look at every one: `pnpm playtest my-game story --browser` photographs each scene, conversation, and fight.
 
 ## Fights
 

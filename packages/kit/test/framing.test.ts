@@ -1,7 +1,9 @@
-import { Game } from '@gf/core'
+import { at, type Entity, Game, Transform } from '@gf/core'
 import { physicsModule } from '@gf/physics'
+import { vfxModule } from '@gf/vfx'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
+import { FilmLight } from '../src/film-light.ts'
 import { coverOf, type Framing, framings, lift, openFace, openShot, type Setup } from '../src/framing.ts'
 
 let game: Game | undefined
@@ -109,5 +111,49 @@ describe('scene cameras', () => {
     expect(coverOf(g, s.from, s.look, s.fov)).toBeGreaterThan(0.5)
     const found = openShot(g, s)
     expect(g.service('physics').clear(found.from, found.look)).toBe(true)
+  })
+})
+
+describe('film light', () => {
+  /** Someone facing south, seen by a camera that stands southeast of them, under a sky this bright. */
+  const film = async (brightness: number, roof = false) => {
+    game = new Game({ id: 'film-light' })
+    await game.use(physicsModule())
+    await game.use(vfxModule())
+    if (roof) game.service('physics').addStatic({ kind: 'box', half: [3, 0.1, 3] }, new Vector3(0, 4, 0))
+    game.advance(0.1)
+    game.provide('render' as never, { environment: { brightness, keyDirection: new Vector3(0, 1, 0) } } as never)
+    const who = game.world.spawn(at(0, 0, 0, Math.PI)) as Entity
+    const light = new FilmLight(game)
+    light.shine(who, null, { from: new Vector3(1, 1.6, 1.4), look: new Vector3(0, 1.6, 0), fov: 34 })
+    const lamps = () => (game as Game).service('vfx').active.filter((fx) => fx.palette.startsWith('film-') && !fx.stopping)
+    return { game, who, light, lamps }
+  }
+
+  it('leaves daylight alone', async () => {
+    expect((await film(1)).lamps()).toHaveLength(0)
+  })
+  it('helps a little under a roof by day', async () => {
+    const { lamps } = await film(1, true)
+    expect(lamps().map((l) => l.palette)).toEqual(['film-key', 'film-rim'])
+  })
+  it('lights a face from the front at night, and its hair from behind', async () => {
+    const { lamps } = await film(0.2)
+    const [key, rim] = lamps()
+    // They face +z.
+    expect(key.position.z).toBeGreaterThan(0.5)
+    expect(rim.position.z).toBeLessThan(-0.2)
+    expect(key.position.y).toBeGreaterThan(1.75)
+  })
+  it('goes where they go, and fades when the scene ends', async () => {
+    const { game, who, light, lamps } = await film(0.2)
+    const before = lamps()[0].position.x
+    const t = game.world.need(who, Transform)
+    t.position.x = t.prevPosition.x = t.viewPosition.x = 3
+    game.advance(0.1)
+    expect(lamps()[0].position.x - before).toBeCloseTo(3, 1)
+    light.off(0.2)
+    game.advance(0.6)
+    expect(game.service('vfx').active).toHaveLength(0)
   })
 })
