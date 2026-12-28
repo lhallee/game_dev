@@ -53,14 +53,32 @@ main(async () => {
     // WebGPU needs a secure page, and localhost-like URLs count.
     await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
     await page.goto('https://localhost/')
-    const info = await page.evaluate(async () => {
-      const a = await (navigator as any).gpu?.requestAdapter()
-      return a ? `${a.info?.vendor || 'unknown vendor'} ${a.info?.architecture || a.info?.description || ''}`.trim() : null
+    const { info, drew } = await page.evaluate(async () => {
+      const { gpu } = navigator as any
+      const a = await gpu?.requestAdapter()
+      if (!a) return { info: null, drew: false }
+      const info = `${a.info?.vendor || 'unknown vendor'} ${a.info?.architecture || a.info?.description || ''}`.trim()
+      // A driver can promise everything and still crash on the first picture that reaches the page.
+      const device = await a.requestDevice()
+      let lost = false
+      device.lost.then(() => (lost = true))
+      const canvas = document.body.appendChild(document.createElement('canvas'))
+      const context = canvas.getContext('webgpu') as any
+      context.configure({ device, format: gpu.getPreferredCanvasFormat() })
+      for (let i = 0; i < 3; i++) {
+        const commands = device.createCommandEncoder()
+        const view = context.getCurrentTexture().createView()
+        commands.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0.5, 1, 1] }] }).end()
+        device.queue.submit([commands.finish()])
+        await new Promise((next) => requestAnimationFrame(next))
+      }
+      await new Promise((next) => setTimeout(next, 300))
+      return { info, drew: !lost }
     })
     report({
-      ok: !!info,
+      ok: !!info && drew,
       label: 'WebGPU in Chromium',
-      detail: info ?? 'no adapter',
+      detail: info ? (drew ? info : `${info}, but it crashes when it draws`) : 'no adapter',
       fix: 'Update Chrome, or unset GF_GPU to use the software device.',
     })
     await browser.close()
