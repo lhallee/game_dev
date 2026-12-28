@@ -1,10 +1,12 @@
 import { at, type Entity, Game, Transform } from '@gf/core'
+import type { Pose } from '@gf/movement'
 import { physicsModule } from '@gf/physics'
 import { vfxModule } from '@gf/vfx'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FilmLight } from '../src/film-light.ts'
 import { coverOf, type Framing, framings, lift, openFace, openShot, type Setup } from '../src/framing.ts'
+import { FilmRig } from '../src/stage.ts'
 
 let game: Game | undefined
 afterEach(() => {
@@ -111,6 +113,37 @@ describe('scene cameras', () => {
     expect(coverOf(g, s.from, s.look, s.fov)).toBeGreaterThan(0.5)
     const found = openShot(g, s)
     expect(g.service('physics').clear(found.from, found.look)).toBe(true)
+  })
+})
+
+describe('the film camera', () => {
+  const eyes = new Vector3(0, 1.2, 0)
+  const body = { socket: (_name: string, out: Vector3) => out.copy(eyes) }
+  const game = { maybe: (name: string) => (name === 'anim' ? { of: () => body } : undefined) } as unknown as Game
+  const pose = () => ({ position: new Vector3(), quaternion: new Quaternion(), fov: 40 }) as never as Pose
+  const shot = (away: number): Setup => ({ from: new Vector3(0, 1.2, -away), look: new Vector3(0, 1.2, 0), fov: 34 })
+  /** Cut to someone sitting, then have their face go somewhere else. */
+  const after = (away: number, to: Vector3, seconds = 1.5) => {
+    const rig = new FilmRig(game)
+    const out = pose()
+    eyes.set(0, 1.2, 0)
+    rig.cut(shot(away), 5, 1 as Entity)
+    rig.update(1 / 60, out)
+    expect(out.position.y).toBeCloseTo(1.2, 5)
+    eyes.copy(to)
+    for (let t = 0; t < seconds; t += 1 / 60) rig.update(1 / 60, out)
+    return out.position
+  }
+
+  it('goes along when someone stands up in a close shot', () => {
+    expect(after(1.1, new Vector3(0, 1.55, 0)).y).toBeCloseTo(1.55, 1)
+  })
+  it('holds still while they breathe, and lets them walk away', () => {
+    expect(after(1.1, new Vector3(0.01, 1.215, 0)).y).toBe(1.2)
+    expect(after(1.1, new Vector3(9, 1.2, 0), 8).x).toBeCloseTo(0.7, 2)
+  })
+  it('stays where a wide shot was set up', () => {
+    expect(after(12, new Vector3(0, 1.55, 0)).y).toBe(1.2)
   })
 })
 

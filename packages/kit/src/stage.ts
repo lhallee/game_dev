@@ -11,25 +11,45 @@ import { entityOf, groundAt } from './who.ts'
 /** In a conversation the words take the lower third of the screen, so faces belong this far above its middle, in half pictures. */
 const ABOVE_WORDS = 0.3
 
+/** Up to this distance, in meters, a shot is about a face, and the camera keeps it where it was in the picture. */
+const FACE = 4
+/** Meters a face may move before the camera goes along, so that breathing and nodding don't rock the picture, and how far it goes at most. */
+const STILL = 0.03
+const FOLLOW = 0.7
+
 /**
  * Holds one camera setup, moving slowly if it has somewhere to go. Cutting to
  * a new setup is instant, as in film. Only the hand-over from and to the
- * player's own camera is blended.
+ * player's own camera is blended. Someone who stands up or leans over during
+ * a close shot is followed; someone who walks off leaves the picture.
  */
-class FilmRig implements Rig {
+export class FilmRig implements Rig {
   setup: Setup | null = null
   seconds = 6
   private time = 0
+  private subject: Entity | null = null
+  /** Where their eyes were at the cut, where they are now, and how far the camera went along. */
+  private readonly eyes = new Vector3()
+  private readonly now = new Vector3()
+  private readonly moved = new Vector3()
   private readonly from = new Vector3()
   private readonly look = new Vector3()
   private readonly game: Game
   constructor(game: Game) {
     this.game = game
   }
-  cut(s: Setup, seconds: number) {
+  cut(s: Setup, seconds: number, subject: Entity | null = null) {
     this.setup = s
     this.seconds = Math.max(0.1, seconds)
     this.time = 0
+    this.moved.set(0, 0, 0)
+    this.subject = s.from.distanceTo(s.look) < FACE ? subject : null
+    if (!this.find(this.eyes)) this.subject = null
+  }
+  private find(out: Vector3): boolean {
+    const body = this.subject === null ? undefined : this.game.maybe('anim')?.of(this.subject)
+    body?.socket('eyes', out)
+    return body !== undefined
   }
   update(dt: number, out: Pose) {
     const s = this.setup
@@ -41,6 +61,13 @@ class FilmRig implements Rig {
     if (s.to) this.from.lerp(s.to, k)
     this.look.copy(s.look)
     if (s.lookTo) this.look.lerp(s.lookTo, k)
+    if (this.find(this.now)) {
+      const gap = this.now.sub(this.eyes).sub(this.moved)
+      const far = gap.length()
+      if (far > STILL) this.moved.addScaledVector(gap, (1 - STILL / far) * (1 - Math.exp(-dt * 6))).clampLength(0, FOLLOW)
+      this.from.add(this.moved)
+      this.look.add(this.moved)
+    }
     out.position.copy(this.from)
     lookFrom(this.from, this.look, 0, out.quaternion)
     const canvas = this.game.maybe('render')?.canvas
@@ -186,7 +213,7 @@ export class Stage {
     if (subject instanceof Vector3) this.light.off(0)
     else this.light.shine(subject, other, setup)
     lift(setup, raise)
-    this.film.cut(setup, seconds)
+    this.film.cut(setup, seconds, subject instanceof Vector3 ? null : subject)
     this.take()
   }
 
