@@ -147,6 +147,8 @@ How we stay inside it: instancing for anything repeated more than a few times, G
 - Handing fractions to a function that is called thousands of times. Leave them in a `Float64Array` that both sides know.
 - A closure inside a loop, a text put together as a key, and an object returned only to be taken apart.
 
+Physics sorts its colliders into a search tree when it steps. After one is added or removed, the next question, such as a ray cast or a character's step, makes it sort again, and that costs nearly as much as a whole step. Once in a while is fine. Something that changes colliders tick after tick does so right before the solver, at `Order.fixed.physics - 10`, as falling debris does.
+
 A buffer costs about as much to send as a draw call, however small it is. Uniforms made with `uniform()` from `@gf/render/tsl` are shared by everything that is drawn, and sent once. Those with `onObjectUpdate` belong to each object. Never set `DynamicDrawUsage` on an attribute: three.js then sends all of it in every pass, changed or not. `needsUpdate` and `addUpdateRange` are enough.
 
 ## What the kit adds

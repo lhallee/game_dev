@@ -276,8 +276,10 @@ export class DestructionService {
   private readonly byEntity = new Map<Entity, Structure>()
   private readonly saved = new Map<string, SavedStructure>()
   private readonly preparing: Structure[] = []
+  /** What the last step's contacts did. Dealt with right before the next step. */
   private readonly touched: number[] = []
   private readonly crashes: Crash[] = []
+  private readonly laden = new Set<Owner>()
   /** When something loose last knocked a part free, in seconds. */
   private readonly shoved = new WeakMap<StructureNode, number>()
   private readonly shield = new Float64Array(BINS)
@@ -343,6 +345,9 @@ export class DestructionService {
   /** Take away every body and every piece of rubble that belongs to a structure, and stop anything still coming down. */
   private clear(s: Structure) {
     this.calm(s)
+    for (const o of this.laden) if (o.structure === s) this.laden.delete(o)
+    const { crashes } = this
+    for (let i = crashes.length - 1; i >= 0; i--) if (crashes[i].a?.structure === s || crashes[i].b?.structure === s) crashes.splice(i, 1)
     for (const c of [...this.clusters, ...this.resting]) if (c.structure === s) this.dissolve(c)
     for (const n of this.rubble) if (n.structure === s) this.rubble.delete(n)
   }
@@ -553,8 +558,16 @@ export class DestructionService {
 
   // --- the step ---
 
-  /** @internal Before the solver: decide what comes loose. */
+  /**
+   * @internal Right before the solver: break what landed hard in its last step,
+   * and decide what comes loose in this one.
+   *
+   * Every collider that debris adds or takes away changes here, because the
+   * solver sorts them all in as it starts. Anywhere else, the next question to
+   * physics would have to sort them in first, which costs nearly a whole step.
+   */
   before(dt: number) {
+    this.landed(dt)
     this.time += dt
     this.births = this.limits.births
     this.cells = this.limits.cells
@@ -594,16 +607,17 @@ export class DestructionService {
     for (const c of this.clusters) c.read(this.physics)
   }
 
-  /** @internal After the solver: break what landed hard, and retire what came to rest. */
-  after(dt: number) {
-    const { crashes } = this
+  /** Break what landed hard, and retire what came to rest. */
+  private landed(dt: number) {
+    const { crashes, laden } = this
+    for (const { structure, block } of laden) this.open(structure, block)
+    laden.clear()
     // Hardest first, so that the budget goes to the blows people notice.
     crashes.sort((a, b) => b.speed * Math.min(b.ma, b.mb, 2000) - a.speed * Math.min(a.ma, a.mb, 2000))
     for (const c of crashes) this.crash(c)
     crashes.length = 0
     this.settle(dt)
     this.hurt(dt)
-    this.separate()
     if (this.shake > 0.02)
       this.game.events.emit('camera:shake', { strength: Math.min(1.2, this.shake), seconds: 0.35, at: this.shakeAt.clone() })
     this.shake = 0
@@ -1568,10 +1582,9 @@ export class DestructionService {
 
   /** Turn the solver's contacts into blows, using the speeds from before they happened. */
   private note() {
-    const { touched, crashes, physics } = this
+    const { touched, crashes, laden, physics } = this
     if (!touched.length) return
     const order: number[] = []
-    const laden = new Set<Owner>()
     for (let i = 0; i < touched.length; i += 3) {
       const a = this.owners.get(touched[i])
       const b = this.owners.get(touched[i + 1])
@@ -1635,7 +1648,6 @@ export class DestructionService {
         surfaces: [ta?.surface ?? 'stone', tb?.surface ?? 'stone'],
       })
     }
-    for (const { structure, block } of laden) this.open(structure, block)
     touched.length = 0
   }
 
@@ -2526,10 +2538,9 @@ export function destructionModule(o: DestructionOptions = {}): GameModule {
           }
         }
       })
-      game.system('fixed', Order.fixed.physics - 10, 'destruction:before', (dt) => d.before(dt))
+      game.system('fixed', Order.fixed.physics - 10, 'destruction', (dt) => d.before(dt))
       physics.onContact((a, b, force) => d.heard(a, b, force))
       physics.onStep(() => d.stepped())
-      game.system('fixed', Order.fixed.physics + 10, 'destruction:after', (dt) => d.after(dt))
       events.on('world:impact', (i) => d.impact(i))
       game.saves.register({ key: 'destruction', version: 1, save: () => d.save(), load: (data) => d.load(data), reset: () => d.reset() })
     },

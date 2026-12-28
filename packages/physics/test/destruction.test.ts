@@ -313,6 +313,39 @@ describe('budgets', () => {
   })
 })
 
+describe('questions about the world', () => {
+  it('get answers that are up to date while a tower comes down, without costing extra steps', async () => {
+    const { game, d, run, hit } = await start()
+    const physics = game.service('physics')
+    place(d, tower)
+    let steps = 0
+    const { step } = physics.world
+    physics.world.step = (...args) => {
+      steps++
+      step.apply(physics.world, args)
+    }
+    hit(1.7, 1.5, 0, 2.2, 60)
+    const down = new Vector3(0, -1, 0)
+    const above = new Vector3()
+    let asked = 0
+    let found = 0
+    run(3, () => {
+      asked++
+      for (const c of d.clusters) {
+        if (c.nodes.length > 1 || c.forming) continue
+        const h = physics.raycast(above.copy(c.center).setY(c.center.y + 4), down, 4.01, {
+          layers: Layer.debris | Layer.crumb | Layer.static,
+        })
+        expect(h).not.toBeNull()
+        found++
+      }
+    })
+    expect(found).toBeGreaterThan(300)
+    // One for every tick, and one because the blow came between two of them.
+    expect(steps).toBeLessThanOrEqual(asked + 1)
+  })
+})
+
 describe('elements', () => {
   it('frost makes stone brittle and fire weakens timber', async () => {
     const { d, run, hit } = await start()
