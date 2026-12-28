@@ -206,6 +206,70 @@ const beasts: SoundDef[] = [
     ],
   },
   {
+    name: 'creature/bleat',
+    loudness: 'normal',
+    level: -3,
+    variations: 5,
+    about: 'Sheep, goats, and startled deer.',
+    layers: [
+      throat({
+        freq: [
+          [0, 300],
+          [0.08, 345],
+          [0.55, 310],
+          [0.72, 250],
+        ],
+        env: [
+          [0, 0],
+          [0.05, 1],
+          [0.5, 0.8],
+          [0.74, 0],
+        ],
+        vowel: [
+          [0, 'mm'],
+          [0.07, 'e'],
+          [0.6, 'uh'],
+        ],
+        rasp: 0.42,
+        breath: 0.2,
+        size: 0.88,
+        // The shake in the voice is what makes it a bleat.
+        vibrato: { rate: 11, depth: 1.3 },
+      }),
+    ],
+  },
+  {
+    name: 'creature/snort',
+    loudness: 'normal',
+    level: -5,
+    variations: 4,
+    about: 'Air blown through a big nose: horses, cattle, and deer giving warning.',
+    layers: [
+      {
+        kind: 'noise',
+        color: 'pink',
+        env: [
+          [0, 0],
+          [0.02, 1],
+          [0.12, 0.55],
+          [0.34, 0],
+        ],
+        filters: [
+          {
+            type: 'band',
+            freq: [
+              [0, 1500],
+              [0.3, 520],
+            ],
+            q: 0.8,
+          },
+        ],
+        tremolo: { rate: 27, depth: 0.65 },
+      },
+      thud(120, { gain: -12 }),
+    ],
+  },
+  {
     name: 'creature/whimper',
     loudness: 'soft',
     level: 3,

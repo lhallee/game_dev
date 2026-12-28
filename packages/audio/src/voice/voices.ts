@@ -141,6 +141,30 @@ defineVoice(
   'ghost',
   beast({ spotted: 'creature/moan', attack: 'creature/screech', hurt: 'creature/moan', death: 'creature/moan', any: 'creature/laugh' }, 1),
 )
+// Animals of the field. They have little to say until something frightens them.
+defineVoice(
+  'sheep',
+  beast({ hurt: 'creature/bleat', death: 'creature/bleat', scared: 'creature/bleat', startled: 'creature/bleat', any: 'none' }),
+)
+defineVoice(
+  'goat',
+  beast({ hurt: 'creature/bleat', death: 'creature/bleat', scared: 'creature/bleat', startled: 'creature/bleat', any: 'none' }, 1.2),
+)
+defineVoice(
+  'deer',
+  beast({ hurt: 'creature/bleat', death: 'creature/whimper', scared: 'creature/snort', startled: 'creature/snort', any: 'none' }, 1.3),
+)
+defineVoice(
+  'stag',
+  beast({ hurt: 'creature/snort', death: 'creature/moan', scared: 'creature/snort', startled: 'creature/snort', any: 'none' }, 0.8),
+)
+defineVoice('hare', beast({ hurt: 'creature/whimper', death: 'creature/whimper', any: 'none' }, 1.7))
+defineVoice('crow', beast({ hurt: 'bird/crow', death: 'bird/crow', scared: 'bird/crow', startled: 'bird/crow', any: 'none' }))
+/** Any animal without a voice of its own. */
+defineVoice(
+  'wildlife',
+  beast({ hurt: 'creature/whimper', death: 'creature/whimper', scared: 'creature/snort', startled: 'creature/snort', any: 'none' }),
+)
 defineVoice('demon', beast({ spotted: 'creature/laugh', attack: 'creature/roar', any: 'creature/growl-big' }, 0.8))
 defineVoice('dragon', beast({ spotted: 'creature/roar-big', attack: 'creature/roar-big', any: 'creature/growl-big' }, 0.7))
 defineVoice(

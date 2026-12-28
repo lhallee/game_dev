@@ -3,7 +3,7 @@ import '@gf/ai/life/samples'
 import { defineCharacter, dressFolk, folkById, looks } from '@gf/anim'
 import { Voice } from '@gf/audio'
 import { Combatant } from '@gf/combat'
-import { defineComponent, type Entity, type Game, hash01, hashString, Order, Player, Transform, tune } from '@gf/core'
+import { type Entity, type Game, hash01, hashString, Order, Player, Transform, tune } from '@gf/core'
 import { Interactable, type Passerby } from '@gf/story'
 import type { TownPlan } from '@gf/world'
 import { Vector3 } from 'three'
@@ -15,7 +15,7 @@ import type { Nearby } from './nearby.ts'
 import { dayOf, type Haunts, hauntsOf, type Resident, residentsOf, type Stay, stayAt } from './residents.ts'
 import type { Sky } from './sky.ts'
 import { TownSpots } from './spots.ts'
-import { groundAt } from './who.ts'
+import { groundAt, Townsperson } from './who.ts'
 
 export const folkTuning = tune('kit.folk', {
   /** Townsfolk within this many meters of the player get a body. */
@@ -27,9 +27,6 @@ export const folkTuning = tune('kit.folk', {
   /** Different characters in a crowd. Each one takes a moment to build while the game loads. */
   looks: 8,
 })
-
-/** One of the many people of a town who aren't in the story. */
-export const Townsperson = defineComponent('Townsperson', () => ({ id: '' }))
 
 /** Ages and trades of the characters a crowd is made of, most needed first. The figures alternate. */
 const WARDROBE = [

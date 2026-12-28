@@ -394,6 +394,7 @@ export class SoundMap {
         if (named) return findVoice(named)
         if (this.context.isPlayer(e)) return findVoice('hero')
         const kind = service<{ mind(e: Entity): { kind: string } | undefined }>('ai')?.mind?.(e)?.kind
+        if (kind && !hasVoice(kind) && part(e, 'Animal')) return findVoice('wildlife')
         // Each one of a kind sounds a little different, unless the kind has a voice of its own.
         if (kind) return findVoice(hasVoice(kind) ? kind : `${kind}:${e}`)
         return part<{ team?: string }>(e, 'Motor') ? findVoice(`someone:${e}`) : null

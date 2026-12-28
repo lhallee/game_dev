@@ -2,7 +2,7 @@
 
 Written by `node tools/lib/audio-report.ts --names`. Change the definitions in `src/sounds`, not this file.
 
-493 sounds, named `group/thing-detail`. A name with a detail that doesn't exist plays the plain one.
+495 sounds, named `group/thing-detail`. A name with a detail that doesn't exist plays the plain one.
 Sounds marked with * are loops: keep the handle from `play` and stop it.
 
 | Group | Sounds |
@@ -44,7 +44,7 @@ Sounds marked with * are loops: keep the handle from `play` and stop it.
 | `ui/` | focus, select, confirm, back, open, close, tab, toggle, slide, error, hold*, type, page, toast, equip, unlock, purchase, craft, level-up, quest-start, quest-complete, quest-update, title, area, save, countdown, denied |
 | `pickup/` | item, coin, coins, gem, herb, ore, wood, potion, scroll, key, weapon, food, health, mana, rare, soul |
 | `blip/` | low, mid, high, soft, bell |
-| `creature/` | growl, growl-big, snarl, bark, whimper, howl, howl-pack, roar, roar-big, screech, hiss, chitter, hurt, death, moan, laugh, breath-big |
+| `creature/` | growl, growl-big, snarl, bark, bleat, snort, whimper, howl, howl-pack, roar, roar-big, screech, hiss, chitter, hurt, death, moan, laugh, breath-big |
 | `wing/` | flap, flap-big, flutter |
 | `hoof/` | dirt, stone, snow, wood |
 | `horse/` | neigh, snort |

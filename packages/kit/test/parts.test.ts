@@ -4,6 +4,7 @@ import { defineEnemy, enemies, presets, step } from '@gf/ai'
 import { Voice } from '@gf/audio'
 import { Combatant, Fighter, hitSpec } from '@gf/combat'
 import { Transform, teleport } from '@gf/core'
+import { castAssist } from '@gf/magic'
 import { Motor, movementProfile } from '@gf/movement'
 import { village } from '@gf/rpg/samples/village/index'
 import { collectContent, defineCampaign, defineEncounter, defineNpc, definePlace } from '@gf/story'
@@ -78,8 +79,12 @@ const settle = async (k: Kit, seconds: number) => {
 describe('checking a game before it starts', () => {
   it('lists everything that is misspelled at once, with a suggestion', async () => {
     const wrong = def({
-      content: story(fight('test-brutte', 'no-such-tune')),
+      content: story(
+        fight('test-brutte', 'no-such-tune'),
+        definePlace({ id: 'mill', name: 'The Mill', kind: 'building', at: [200, 40], radius: 8, look: 'cotage' }),
+      ),
       hero: { spells: ['storm-needel'], weapons: ['longswrod'] },
+      world: { land: noiseSource({ seed: 3, preset: 'plains' }), towns: { folk: { default: 'plain', camp: 'vikins' } } },
     })
     const error = await headless(wrong).then(
       (k) => {
@@ -93,6 +98,8 @@ describe('checking a game before it starts', () => {
     expect(error).toContain('"storm-needle"')
     expect(error).toContain('"longsword"')
     expect(error).toContain('no-such-tune')
+    expect(error).toContain('Did you mean "cottage"')
+    expect(error).toContain('"vikins"')
   })
 
   it('has nothing to say about a game that is fine', async () => {
@@ -122,6 +129,59 @@ describe('moves to learn', () => {
     expect(mine().glide.on).toBe(true)
     // Nobody else's profile was touched.
     expect(movementProfile('hero').glide.on).toBe(true)
+  })
+})
+
+describe('magic in the world', () => {
+  it('cuts down trees, and brings them back', async () => {
+    kit = await headless(
+      def({
+        without: ['destruction'],
+        world: { land: noiseSource({ seed: 3, preset: 'plains' }), plants: 'temperate deciduous', towns: false },
+      }),
+    )
+    const { game } = kit
+    const plants = game.service('plants')
+    const grove = game.service('magic').trees
+    expect(grove).toBe(plants)
+    await plants.settled()
+    const at = game.world.need(kit.player!, Transform).position
+    const [tree] = plants.near(at.x, at.z, 90)
+    expect(tree).toBeDefined()
+    grove?.fell(tree as never, { x: 1, z: 0 })
+    game.advance(0.1)
+    expect(plants.near(tree.position.x, tree.position.z, 0.5)).toHaveLength(0)
+    grove?.regrow(tree.position.x, tree.position.z, 3)
+    game.advance(0.1)
+    expect(plants.near(tree.position.x, tree.position.z, 0.5)).toHaveLength(1)
+  })
+
+  it('answers to its keys the way the player chose', async () => {
+    kit = await headless(def())
+    const { settings } = kit.game.service('ui')
+    expect([castAssist.numbersCast, castAssist.aimFirst, castAssist.toggleHold]).toEqual([true, false, false])
+    settings.set('gameplay.spellKeys', 'aim')
+    settings.set('accessibility.toggleCast', 'toggle')
+    expect([castAssist.numbersCast, castAssist.aimFirst, castAssist.toggleHold]).toEqual([true, true, true])
+    settings.set('gameplay.spellKeys', 'choose')
+    expect([castAssist.numbersCast, castAssist.aimFirst]).toEqual([false, false])
+    settings.set('gameplay.spellKeys', 'cast')
+    settings.set('accessibility.toggleCast', 'hold')
+  })
+})
+
+describe('settings', () => {
+  it('of a game come on top of the usual ones', async () => {
+    kit = await headless(
+      def({
+        settings: [
+          { id: 'gameplay.goats', kind: 'toggle', default: true },
+          { id: 'camera.fov', kind: 'range', default: 71, min: 60, max: 80, step: 1, show: 'degrees' },
+        ],
+      }),
+    )
+    const { settings } = kit.game.service('ui')
+    expect([settings.on('gameplay.goats'), settings.num('camera.fov'), settings.on('gameplay.tutorials')]).toEqual([true, 71, true])
   })
 })
 
@@ -197,12 +257,16 @@ describe('autosaves', () => {
   it('happen every few minutes, or never if the player says so', async () => {
     kit = await headless(def())
     const { settings } = kit.game.service('ui')
+    const wait = (seconds: number) => {
+      ;(kit!.game.time as { realElapsed: number }).realElapsed += seconds
+    }
     settings.set('gameplay.autosave', 0)
     await settle(kit, 1)
     const before = autos(kit)
       .map((s) => s.savedAt)
       .join()
-    kit.game.advance(130)
+    wait(130)
+    await settle(kit, 0.5)
     expect(
       autos(kit)
         .map((s) => s.savedAt)

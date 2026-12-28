@@ -12,9 +12,10 @@ import { procgenModule } from '@gf/procgen'
 import { type QualityName, renderModule } from '@gf/render'
 import { rpgModule } from '@gf/rpg'
 import { storyModule } from '@gf/story'
-import { folio, uiModule } from '@gf/ui'
+import { defaultSettings, folio, uiModule } from '@gf/ui'
 import { destructionViewModule, vfxModule } from '@gf/vfx'
 import { type BiomeChoice, biomeMap, Climate, type Era, type LandSource, landModule, plantsModule, townsModule } from '@gf/world'
+import { castSettings } from './bind/settings.ts'
 import { type GameDef, noContent, type Part } from './define.ts'
 import { withHouses } from './houses.ts'
 import { kitStrings } from './strings.ts'
@@ -38,7 +39,7 @@ export async function installUi(game: Game, def: GameDef, screen: Screen | null)
     uiModule({
       theme: def.look?.theme ?? folio,
       root: screen?.root ?? null,
-      settings: def.settings,
+      settings: [...defaultSettings, ...(def.without?.includes('magic') ? [] : castSettings), ...(def.settings ?? [])],
       instant: screen?.instant,
       devTools: screen?.dev,
     }),
@@ -81,7 +82,11 @@ export async function installModules(
   await game.use(playerModule())
   if (screen && has('footprints')) await game.use(footprintsModule())
   await game.use(combatModule())
-  if (has('magic')) await game.use(magicModule(def.magic))
+  if (has('magic')) {
+    await game.use(magicModule(def.magic))
+    // Blades of light cut trees, fire scorches them, and life brings them back.
+    game.service('magic').trees = game.maybe('plants') ?? null
+  }
   if (has('ai')) await game.use(aiModule({ seed: def.world.seed ?? def.id }))
   if (screen && has('ai')) {
     // The models of the ready-made bosses. They cost nothing until one of them appears.

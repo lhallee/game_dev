@@ -1,10 +1,24 @@
 import { assist } from '@gf/combat'
 import type { Game } from '@gf/core'
+import { castAssist } from '@gf/magic'
 import { comfort } from '@gf/movement'
 import { type Quality, type QualityName, qualityPresets } from '@gf/render'
+import type { SettingDef } from '@gf/ui'
 
 /** The settings menu's names for difficulty, and the rules' own. */
 const LEVELS: Record<string, string> = { story: 'story', standard: 'normal', hard: 'hard', legend: 'brutal' }
+
+/** Settings for games with magic in them. */
+export const castSettings: readonly SettingDef[] = [
+  {
+    id: 'gameplay.spellKeys',
+    kind: 'choice',
+    default: 'cast',
+    options: [{ value: 'cast' }, { value: 'aim' }, { value: 'choose' }],
+    group: 'magic',
+  },
+  { id: 'accessibility.toggleCast', kind: 'choice', default: 'hold', options: [{ value: 'hold' }, { value: 'toggle' }], group: 'effort' },
+]
 
 /** Puts what the player chose in the settings menu into effect. Sound and controls look after themselves. */
 export function bindSettings(game: Game, o: { quality?: QualityName } = {}): () => void {
@@ -73,9 +87,20 @@ export function bindSettings(game: Game, o: { quality?: QualityName } = {}): () 
   watch('camera.shoulder', () => void (comfort.shoulder = settings.text('camera.shoulder')))
   watch('accessibility.reduceMotion', () => void (comfort.motion = settings.on('accessibility.reduceMotion') ? 0 : 1))
 
-  watch('gameplay.aimAssist', () => void (assist.strength = settings.num('gameplay.aimAssist') * 2))
+  watch('gameplay.aimAssist', () => {
+    assist.strength = settings.num('gameplay.aimAssist') * 2
+    castAssist.snap = 7 * settings.num('gameplay.aimAssist')
+  })
   watch('gameplay.autoLockOn', () => void (assist.autoLock = settings.on('gameplay.autoLockOn')))
   watch('accessibility.toggleGuard', () => void (assist.toggleGuard = settings.text('accessibility.toggleGuard') === 'toggle'))
+  if (game.maybe('magic')) {
+    watch('gameplay.spellKeys', () => {
+      const keys = settings.text('gameplay.spellKeys')
+      castAssist.numbersCast = keys !== 'choose'
+      castAssist.aimFirst = keys === 'aim'
+    })
+    watch('accessibility.toggleCast', () => void (castAssist.toggleHold = settings.text('accessibility.toggleCast') === 'toggle'))
+  }
   if (render) watch('accessibility.reduceFlashes', () => void (render.fx.flashes = !settings.on('accessibility.reduceFlashes')))
 
   const rpg = game.maybe('rpg')

@@ -37,7 +37,12 @@ declare const __FACTORY__: string
  */
 async function bring(files: string[]) {
   const out: Record<string, unknown> = {}
-  for (const file of files) Object.assign(out, await import(/* @vite-ignore */ `/@fs${__FACTORY__}/${file}`))
+  for (const file of files)
+    for (const [name, value] of Object.entries(await import(/* @vite-ignore */ `/@fs${__FACTORY__}/${file}`))) {
+      // Several files may each bring a list of `spells`.
+      const had = out[name]
+      out[name] = Array.isArray(had) && Array.isArray(value) ? [...had, ...value] : value
+    }
   return out
 }
 

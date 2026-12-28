@@ -1,10 +1,12 @@
 import { bosses, type EnemyDef, enemies } from '@gf/ai'
+import { folk } from '@gf/anim'
 import { allScores, allSounds, findSound, readCue } from '@gf/audio'
 import { movesets } from '@gf/combat'
 import type { Game } from '@gf/core'
 import type { Content } from '@gf/story'
 import type { Cast } from './cast.ts'
 import type { GameDef } from './define.ts'
+import { looksOfPlaces } from './houses.ts'
 
 /** Everything that can fight in this story, by id: whoever a wave or a chance meeting names. */
 export function foesIn(content: Content): Set<string> {
@@ -55,6 +57,20 @@ export function checkGame(game: Game, def: GameDef, cast: Cast): string[] {
   for (const { id } of content.all('person')) {
     const { look, kind } = cast.appearance(id)
     if (!look) problems.push(`"${id}" has no body: nobody looks like "${kind.look}". Give them a \`look\`.`)
+  }
+
+  // Where they live, and who else does.
+  const { towns } = def.world
+  if (towns !== false) {
+    const styles = looksOfPlaces()
+    for (const p of content.all('place'))
+      for (const look of [p.look ?? []].flat())
+        if (!styles.has(look))
+          problems.push(`The place "${p.id}" looks like "${look}", which isn't a style of building.${near(look, styles)}`)
+    const { folk: who = {} } = towns ?? {}
+    for (const id of typeof who === 'object' ? Object.values(who) : [who])
+      if (typeof id === 'string' && !folk.has(id))
+        problems.push(`Towns are full of "${id}", and nobody by that name exists. Describe them with defineFolk.${near(id, folk.keys())}`)
   }
 
   // What they carry and know.

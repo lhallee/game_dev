@@ -202,6 +202,19 @@ describe('the sound map', () => {
     expect(names()).toEqual(expect.arrayContaining(['hit/stone', 'collapse/rumble']))
   })
 
+  it('never gives an animal a human voice', () => {
+    let kind = ''
+    game.provide('ai' as never, { mind: () => ({ kind }) } as never)
+    vi.spyOn(game.world, 'inspect').mockImplementation(() => ({ Animal: { kind } }))
+    const cries = ['sheep', 'deer', 'crow', 'capybara'].map((k) => {
+      kind = k
+      played.length = 0
+      emit('combat:hit', blow({ target: game.world.spawn(Transform()), damage: 30 }))
+      return names().filter((n) => n.startsWith('creature/') || n.startsWith('bird/') || n.startsWith('voice/'))
+    })
+    expect(cries).toEqual([['creature/bleat'], ['creature/bleat'], ['bird/crow'], ['creature/whimper']])
+  })
+
   it('sizes explosions and falling buildings', () => {
     emit('world:impact', { at, radius: 1, power: 10, element: 'physical' })
     emit('world:impact', { at, radius: 9, power: 40, element: 'physical' })

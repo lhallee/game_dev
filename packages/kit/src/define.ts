@@ -112,7 +112,8 @@ export interface GameDef {
   tips?: readonly string[]
   /** Text by language and id, for translations and for changing the engine's own words: `{ fr: { 'pause.quit': 'Quitter' } }`. */
   strings?: Readonly<Record<string, Readonly<Record<string, string>>>>
-  settings?: SettingDef[]
+  /** Settings of its own, on top of the usual ones. One with the id of a usual one replaces it. */
+  settings?: readonly SettingDef[]
   /** How this game feels: values for tunables, by group. The tuning panel (backquote key) can copy a session in this form. */
   tuning?: Readonly<Record<string, TuneGroup>>
   credits?: readonly { heading: string; names: readonly { name: string; role?: string }[] }[]

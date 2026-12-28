@@ -6,6 +6,7 @@ import { Caster, SpellHand } from '@gf/magic'
 import { Motor } from '@gf/movement'
 import type { AbilitySlot, CompassMarker, EnemyPlate, StatusEffect, WorldPoint } from '@gf/ui'
 import { Vector3 } from 'three'
+import { entityOf } from '../who.ts'
 import { bearing, compass, Every, Live } from './live.ts'
 
 export const hudTuning = tune('kit.hud', {
@@ -168,10 +169,7 @@ export function bindHud(game: Game): () => void {
     on('story:line', ({ line: l, how }) => {
       // Conversations and scenes show their own lines. This is for everyone who speaks in passing.
       if (how !== 'bark') return
-      let who: Entity | undefined
-      world.each([Name, Transform], (e, n) => {
-        if (n.name === l.name) who = e
-      })
+      const who = entityOf(game, l.who)
       const p = player()
       let direction: number | undefined
       if (who !== undefined && p !== undefined) {
