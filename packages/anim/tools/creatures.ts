@@ -7,6 +7,7 @@
  *
  * For creatures that a game has defined, put `--import ./games/my-game/src/looks.ts` after `node`.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { B } from '../src/bones.ts'
 import { buildPlan } from '../src/creature/asset.ts'

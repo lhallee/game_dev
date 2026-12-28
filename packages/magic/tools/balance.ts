@@ -13,13 +13,13 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { readArgs } from '../../../tools/lib/help.ts'
 import { balanceTable, measureSpell, outliers, type SpellNumbers } from '../src/balance.ts'
 import { spellbook } from '../src/book/index.ts'
 import { schoolOf } from '../src/stage/schools.ts'
 import { brought, pick } from './brought.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: { write: { type: 'boolean' }, with: { type: 'string' } },
 })

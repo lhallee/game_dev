@@ -7,6 +7,7 @@
  * `view` is front, side, back, or a number of degrees around the character.
  * Append `:0.2-0.6` to a clip name to look at part of it. `DETAIL=1` draws the full model and `SIZE=300` makes cells larger.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
 import type { Clip } from '../src/clip/clip.ts'

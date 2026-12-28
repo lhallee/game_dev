@@ -12,9 +12,9 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { parseArgs } from 'node:util'
 import { deflateSync } from 'node:zlib'
 import { Matrix4, Vector3 } from 'three'
+import { readArgs } from '../../../tools/lib/help.ts'
 import type { Model } from '../src/geo/model.ts'
 
 /** Rough colors of the surfaces, only for this preview. */
@@ -374,7 +374,7 @@ function png(width: number, height: number, raw: Buffer): Buffer {
 }
 
 async function main() {
-  const { values: o, positionals } = parseArgs({
+  const { values: o, positionals } = readArgs({
     allowPositionals: true,
     strict: false,
     options: { only: { type: 'string' }, real: { type: 'boolean' } },

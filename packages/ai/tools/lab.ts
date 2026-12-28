@@ -14,12 +14,12 @@
  */
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
+import { readArgs } from '../../../tools/lib/help.ts'
 import '../src/bosses/samples.ts'
 import '../src/enemies/samples.ts'
 import { concerns, describe, runLab, skills } from '../src/lab.ts'
 
-const { values: v, positionals } = parseArgs({
+const { values: v, positionals } = readArgs({
   allowPositionals: true,
   options: {
     bots: { type: 'string', default: 'reckless,average,expert' },

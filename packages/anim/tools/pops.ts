@@ -5,6 +5,7 @@
  *   node packages/anim/tools/pops.ts [names]
  */
 
+import '../../../tools/lib/help.ts'
 import { BODY_BONES, HUMAN_BONES } from '../src/bones.ts'
 import { type Clip, clips } from '../src/clip/clip.ts'
 import { restPose } from '../src/rig/pose.ts'

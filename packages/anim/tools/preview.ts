@@ -10,6 +10,7 @@
  *
  *   node --import ./games/my-game/src/looks.ts packages/anim/tools/preview.ts out.png miller
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
 import { facePainter } from './face.ts'

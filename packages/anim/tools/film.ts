@@ -10,6 +10,7 @@
  * contact. Judge materials and faces with `pnpm shot`. For a game's own looks
  * and enemies, put `--import ./games/my-game/src/looks.ts` after `node`.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { type Entity, Player, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'

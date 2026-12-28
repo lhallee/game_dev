@@ -4,6 +4,7 @@
  *   node packages/combat/tools/frames.ts            everything
  *   node packages/combat/tools/frames.ts spear      print one weapon and write nothing
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {

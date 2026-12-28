@@ -9,13 +9,13 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
 import { loudness, punch, report } from '../../packages/audio/src/synth/analyze.ts'
 import { drawSound, Picture, wav } from './audio-image.ts'
 import { launchBrowser } from './browser.ts'
+import { readArgs } from './help.ts'
 import { ensureServer } from './server.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: { wav: { type: 'boolean' }, seconds: { type: 'string', default: '1' } },
 })

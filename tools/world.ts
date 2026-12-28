@@ -15,6 +15,17 @@
  *
  * Quote names with spaces. Several places make a journey. Places can also be
  * "35.36, 138.73", "12 km north of Kyoto", or "between Boston and Providence".
+ *
+ *   --year 950, "1250 BC"    today if left out
+ *   --size 20km              for preview and sites: how much to look at
+ *   --out map.png            where the picture goes. --pixels 900 is its width.
+ *   --date 12-21             for preview: the snow and leaves of that day
+ *   --for village,harbor     for sites: what to look for. --count 3 of each.
+ *   --toward north           for profile, with --length 10km: in place of a second name
+ *   --heights                for bake: include heights, so the game needs no network for them
+ *   --near                   for bake: leave out the coarse surroundings
+ *   --pack file.ts           use the eras this file defines or imports, as a game does, instead of the factory's samples
+ *   --streamed               preview what players see without a baked pack
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -46,6 +57,7 @@ import { boxAround, drawMap, legendOf, statsOf, totalLength } from './lib/geo-pr
 import { earthFor, landOf, parseLength, parseYear, type Setup, setUp, TOOL_ZOOMS } from './lib/geo-setup.ts'
 import { saveMapSheet } from './lib/geo-sheet.ts'
 import { verifyEarth, verifyPack } from './lib/geo-verify.ts'
+import { about } from './lib/help.ts'
 
 // Node only uses the network proxy of cloud sessions when told to at startup.
 if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
@@ -87,12 +99,11 @@ main(async () => {
       count: { type: 'string' },
       around: { type: 'string' },
       streamed: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
     },
   })
   const [command, ...names] = positionals
   const commands: Record<string, () => Promise<number | void>> = { find, info, preview, profile, sites, bake, verify }
-  if (!command || o.help) return usage()
+  if (!command) return console.log(about(import.meta.filename))
   if (!commands[command]) throw new UserError(`No command "${command}". Try find, info, preview, profile, sites, bake, or verify.`)
   return commands[command]()
 
@@ -388,19 +399,3 @@ main(async () => {
 const formatSpot = (p: { lat: number; lon: number }) => `{ lat: ${p.lat.toFixed(5)}, lon: ${p.lon.toFixed(5)} }`
 
 const sign = (v: number, digits = 1) => (v > 0 ? `+${v.toFixed(digits)}` : v.toFixed(digits))
-
-function usage() {
-  console.log(`pnpm world find <name>
-pnpm world info <place> [--year 950]
-pnpm world preview <place> [more places] [--year 950] [--beside 2021] [--size 20km] [--date 12-21] [--pixels 900] [--out map.png]
-pnpm world profile <from> <to> [--year 950]        or: profile <from> --toward north --length 10km
-pnpm world sites <place> [--for village,harbor,summit] [--size 5km] [--count 3] [--year 950]     or: sites --game <slug> [--around <place id>]
-pnpm world bake <place> [more places] --year 950 --width 30km [--game <slug>] [--zoom 13] [--heights] [--near]
-pnpm world verify [folder]
-
-Years: 950, "1250 BC". Quote names with spaces. Several places make a journey.
---pack file.ts   use the eras this file defines or imports, as a game does, instead of the factory's samples
---heights        bake heights too, so the game needs no network for them
---near           leave out the coarse surroundings
---streamed       preview what players see without a baked pack`)
-}

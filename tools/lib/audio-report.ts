@@ -10,13 +10,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
 import { allSounds, matchSounds } from '../../packages/audio/src/sounds/index.ts'
 import { report } from '../../packages/audio/src/synth/analyze.ts'
 import { levels, renderSound } from '../../packages/audio/src/synth/render.ts'
 import { drawSound, Picture, wav } from './audio-image.ts'
+import { readArgs } from './help.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: {
     sheet: { type: 'boolean' },

@@ -5,6 +5,7 @@
  *
  * With `--write`, update the table in docs/MOVEMENT.md.
  */
+import '../../../tools/lib/help.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { measureMovement, metricsTable, movementProfiles } from '../src/index.ts'
 

@@ -10,17 +10,17 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
 import { compose, freshMemory, type Phrase } from '../../packages/audio/src/music/composer.ts'
 import { moodLevels, presence } from '../../packages/audio/src/music/mixing.ts'
 import { renderMusic } from '../../packages/audio/src/music/offline.ts'
 import { review, spell } from '../../packages/audio/src/music/review.ts'
 import { allScores, type Mood, type MoodDef } from '../../packages/audio/src/music/score.ts'
+import { readArgs } from './help.ts'
 import '../../packages/audio/src/music/scores/index.ts'
 import { report } from '../../packages/audio/src/synth/analyze.ts'
 import { drawSound, Picture, wav } from './audio-image.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: {
     draw: { type: 'boolean' },

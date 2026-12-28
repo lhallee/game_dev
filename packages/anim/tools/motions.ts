@@ -10,6 +10,7 @@
  * (90 is the left side, 0 the front). For a game's own creatures and motions,
  * put `--import ./games/my-game/src/looks.ts` after `node`.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { creatureAsset } from '../src/creature/asset.ts'

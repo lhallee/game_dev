@@ -8,6 +8,7 @@
  * test puts the weapon at that moment. For a game's own movesets and people,
  * put `--import ./games/my-game/src/looks.ts` after `node`.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
 import { bladeAt, movesets } from '../../combat/src/index.ts'

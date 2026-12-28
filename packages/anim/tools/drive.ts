@@ -5,6 +5,7 @@
  *
  * Scenes: run, turn, slope, stairs, jump, fight, look, cast, aim.
  */
+import '../../../tools/lib/help.ts'
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
 import { characterAsset } from '../src/look/person.ts'

@@ -7,6 +7,7 @@
  * edge. Prints milliseconds of processor time per frame, which stays honest on
  * a busy machine.
  */
+import '../../../tools/lib/help.ts'
 import { Game, MemoryStorage, Rng, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { animModule } from '../src/module.ts'

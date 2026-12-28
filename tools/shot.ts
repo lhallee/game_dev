@@ -22,15 +22,15 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
 import type { Page } from 'playwright-core'
 import { launchBrowser, openPage } from './lib/browser.ts'
 import { countDraws, formatCount } from './lib/count.ts'
+import { readArgs } from './lib/help.ts'
 import { ensureServer } from './lib/server.ts'
 import { contactSheet } from './lib/sheet.ts'
 import { takeSlot } from './lib/slots.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: {
     game: { type: 'string' },

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { misuse } from './help.ts'
 
 export const root = resolve(import.meta.dirname, '../..')
 
@@ -38,12 +39,12 @@ export function pickGame(slug: string | undefined): GameInfo {
 /** A problem the person running the command can fix. Printed without a stack trace. */
 export class UserError extends Error {}
 
-/** Run a command's main function and turn failures into a clear message and exit code. */
+/** Run a command's main function and turn failures into a clear message and exit code. `--help` prints the comment at the top of its file. */
 export async function main(run: () => Promise<number | void> | number | void) {
   try {
     process.exitCode = (await run()) ?? process.exitCode ?? 0
   } catch (err) {
-    console.error(err instanceof UserError ? err.message : err)
+    console.error(err instanceof UserError ? err.message : (misuse(err) ?? err))
     process.exitCode = 1
   }
 }

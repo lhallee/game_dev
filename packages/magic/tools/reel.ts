@@ -14,14 +14,14 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
 import { launchBrowser } from '../../../tools/lib/browser.ts'
+import { readArgs } from '../../../tools/lib/help.ts'
 import { contactSheet } from '../../../tools/lib/sheet.ts'
 import { spellbook } from '../src/book/index.ts'
 import { MOMENTS, momentsOf, type SpellMoment, sceneLength, sceneOf } from '../src/book/scenes.ts'
 import { brought, pick } from './brought.ts'
 
-const { values: o, positionals } = parseArgs({
+const { values: o, positionals } = readArgs({
   allowPositionals: true,
   options: {
     moments: { type: 'string' },
