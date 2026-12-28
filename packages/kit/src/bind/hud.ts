@@ -1,7 +1,7 @@
 import type { Boss } from '@gf/ai'
 import { Enemy } from '@gf/ai'
 import { Combatant, Fighter } from '@gf/combat'
-import { type Entity, type Game, Name, Order, Player, Transform, tune } from '@gf/core'
+import { type Entity, type Game, hypot, Name, Order, Player, Transform, tune } from '@gf/core'
 import { Caster, SpellHand } from '@gf/magic'
 import { Motor } from '@gf/movement'
 import type { AbilitySlot, CompassMarker, EnemyPlate, StatusEffect, WorldPoint } from '@gf/ui'
@@ -98,6 +98,8 @@ export function bindHud(game: Game): () => void {
   // --- things that happen ---
 
   on('combat:hit', (h) => {
+    // Beating everyone with a command is no achievement.
+    if (h.spec.tags.includes('console')) return
     const me = player()
     const now = game.time.elapsed
     if (h.attacker === me && h.target !== me) {
@@ -504,7 +506,7 @@ export function bindHud(game: Game): () => void {
     const spots = story.quests.markers('tracked')
     for (const m of spots) {
       const [dx, dz] = [m.x - p.x, m.z - p.z]
-      const meters = Math.max(0, Math.hypot(dx, dz) - m.radius)
+      const meters = Math.max(0, hypot(dx, dz) - m.radius)
       marks.push({ id: `q:${m.objective}`, icon: 'quest', bearing: compass(bearing(dx, dz)), meters, kind: 'quest', label: m.text })
     }
     for (const id of story.places.found) {
@@ -512,7 +514,7 @@ export function bindHud(game: Game): () => void {
       if (!place || place.kind === 'road' || place.within) continue
       const at = story.places.positionOf(id)
       const [dx, dz] = [at.x - p.x, at.z - p.z]
-      const far = Math.hypot(dx, dz)
+      const far = hypot(dx, dz)
       if (far < place.radius || far > 1500) continue
       marks.push({
         id: `p:${id}`,
@@ -526,21 +528,21 @@ export function bindHud(game: Game): () => void {
     const pin = ui.map.markers.peek().find((m) => m.kind === 'waypoint')
     if (pin) {
       const [dx, dz] = [pin.x - p.x, pin.z - p.z]
-      marks.push({ id: 'waypoint', icon: 'pin', bearing: compass(bearing(dx, dz)), meters: Math.hypot(dx, dz), kind: 'waypoint' })
+      marks.push({ id: 'waypoint', icon: 'pin', bearing: compass(bearing(dx, dz)), meters: hypot(dx, dz), kind: 'waypoint' })
     }
     markers.set(marks.map((m) => `${m.id}:${m.bearing.toFixed(0)}:${Math.round((m.meters ?? 0) / 5)}`).join('|'), () => marks)
 
     const land = game.maybe('land')
-    waypoints.set(spots.map((m) => `${m.objective}:${m.x.toFixed(0)}:${m.z.toFixed(0)}`).join('|'), () =>
-      spots
-        .filter((m) => m.radius < 60)
-        .map((m) => ({
-          id: m.objective,
-          at: { x: m.x, y: (land?.heightAt(m.x, m.z) ?? p.y) + 2.4, z: m.z },
-          icon: 'quest',
-          label: m.text,
-          kind: 'quest' as const,
-        })),
+    // Whoever is there already doesn't need to be shown the way, least of all across the middle of a fight.
+    const ways = spots.filter((m) => m.radius < 60 && (m.radius === 0 || hypot(m.x - p.x, m.z - p.z) > m.radius))
+    waypoints.set(ways.map((m) => `${m.objective}:${m.x.toFixed(0)}:${m.z.toFixed(0)}`).join('|'), () =>
+      ways.map((m) => ({
+        id: m.objective,
+        at: { x: m.x, y: (land?.heightAt(m.x, m.z) ?? p.y) + 2.4, z: m.z },
+        icon: 'quest',
+        label: m.text,
+        kind: 'quest' as const,
+      })),
     )
   }
 

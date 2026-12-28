@@ -1,5 +1,5 @@
 import { Combatant } from '@gf/combat'
-import { Transform } from '@gf/core'
+import { hypot, Transform } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Bot, Skill } from './playtest.ts'
 import { entityOf } from './who.ts'
@@ -142,7 +142,7 @@ export async function followStory(
       if (goal) {
         const p = bot.position
         const within = goal.radius > 0 ? Math.max(3, goal.radius * 0.3) : 2.2
-        if (Math.hypot(goal.x - p.x, goal.z - p.z) > within) {
+        if (hypot(goal.x - p.x, goal.z - p.z) > within) {
           // In short legs, so a fight or a scene on the way gets the bot's attention.
           await bot.goTo(goal, { within, timeout: 5, quiet: true })
           continue
@@ -165,7 +165,7 @@ export async function followStory(
       }
       const at = story.people.position(next) as { x: number; z: number }
       const p = bot.position
-      if (Math.hypot(at.x - p.x, at.z - p.z) > 2.4) await bot.goTo(at, { within: 2.2, timeout: 5, quiet: true })
+      if (hypot(at.x - p.x, at.z - p.z) > 2.4) await bot.goTo(at, { within: 2.2, timeout: 5, quiet: true })
       else {
         asked.set(next, report.seconds)
         await converse(bot, next)
@@ -211,7 +211,7 @@ function nearestPerson(bot: Bot, fits: (id: string) => boolean): string | null {
   for (const { id } of story.content.all('person')) {
     const at = story.people.position(id)
     if (!at || !fits(id) || !story.people.state(id).alive || !story.dialogue.available(id)) continue
-    const d = Math.hypot(at.x - p.x, at.z - p.z)
+    const d = hypot(at.x - p.x, at.z - p.z)
     if (d < near) {
       near = d
       best = id

@@ -2,7 +2,7 @@ import { people as kinds, type PersonDef, personById } from '@gf/ai'
 import '@gf/ai/life/samples'
 import { Voice } from '@gf/audio'
 import { Combatant } from '@gf/combat'
-import { type Entity, type Game, Order, Player, Transform, tune } from '@gf/core'
+import { type Entity, type Game, hypot, Order, Player, Transform, tune } from '@gf/core'
 import { Actor } from '@gf/story'
 import { Vector3 } from 'three'
 import { Every } from './bind/live.ts'
@@ -82,7 +82,7 @@ export class Cast {
     void this.doors.learn(here.x, here.z)
     for (const { id } of content.all('person')) {
       const at = people.position(id)
-      const d = at && people.state(id).alive ? Math.hypot(at.x - here.x, at.z - here.z) : Number.POSITIVE_INFINITY
+      const d = at && people.state(id).alive ? hypot(at.x - here.x, at.z - here.z) : Number.POSITIVE_INFINITY
       const e = this.on.get(id)
       if (e !== undefined) {
         if ((d > castTuning.far || this.wentIn(id, e)) && !this.inScene(id)) this.exit(id)
@@ -101,7 +101,7 @@ export class Cast {
     const door = this.game.service('story').people.position(id)
     const at = this.game.world.need(e, Transform).position
     // A little further than they may stop, or someone who settled at the edge would be out all night.
-    return !!door && Math.hypot(at.x - door.x, at.z - door.z) < DOORSTEP + 1
+    return !!door && hypot(at.x - door.x, at.z - door.z) < DOORSTEP + 1
   }
   /** Nobody appears before it's known where the door is, or they'd be standing in the wall. */
   private canAppear(id: string): boolean {

@@ -1,4 +1,4 @@
-import { clamp, DEG, smoothstep } from '@gf/core'
+import { clamp, DEG, hypot, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandSource } from '../source.ts'
 import { heightIn, type LandRaster, readLand, sampleAt } from './ground.ts'
 import { findWayAcross, type Way } from './roads.ts'
@@ -150,8 +150,8 @@ class Survey implements LandSurvey {
     const consider = (i: number, j: number) => {
       if (Math.min(i, j) < half || Math.max(i, j) >= side - half) return
       const [x, z] = [land.x + i * cell, land.z + j * cell]
-      if (Math.hypot(x - area.x, z - area.z) > area.reach - radius * 0.5) return
-      const away = near ? Math.hypot(x - near.x, z - near.z) : 0
+      if (hypot(x - area.x, z - area.z) > area.reach - radius * 0.5) return
+      const away = near ? hypot(x - near.x, z - near.z) : 0
       if (away < (o.beyond ?? 0) || away > (o.within ?? Infinity)) return
       const k = j * side + i
       const share = level.mean(i, j, half)
@@ -162,7 +162,7 @@ class Survey implements LandSurvey {
         // Level ground halfway down isn't a hilltop. If the very top is too sharp to stand on, the closest shoulder will do.
         const top = this.top(k, radius, climbed)
         const [ti, tj] = [top % side, Math.floor(top / side)]
-        const down = Math.hypot(ti - i, tj - j) * cell
+        const down = hypot(ti - i, tj - j) * cell
         const most = Math.max(cell * 2, radius * 2.5)
         if (!seen.has(top)) {
           seen.add(top)
@@ -184,10 +184,10 @@ class Survey implements LandSurvey {
     for (const { k, score } of found) {
       if (out.length >= count || looked > 24 + count * 8) break
       const at = { x: land.x + (k % side) * cell, z: land.z + Math.floor(k / side) * cell }
-      if ([...out, ...cut].some((s) => Math.hypot(s.x - at.x, s.z - at.z) < apart)) continue
+      if ([...out, ...cut].some((s) => hypot(s.x - at.x, s.z - at.z) < apart)) continue
       looked++
       const site = await this.lookCloser(kind, at, radius, score)
-      if (!site || out.some((s) => Math.hypot(s.x - site.x, s.z - site.z) < apart)) continue
+      if (!site || out.some((s) => hypot(s.x - site.x, s.z - site.z) < apart)) continue
       if (o.walkable && near) {
         const way = await this.way(near, site)
         if (!way || way.steepest > 0.75 || way.wet > 24) {
@@ -480,7 +480,7 @@ function slopes({ side, cell, heights }: LandRaster): Float32Array {
     for (let i = 0; i < side; i++) {
       const [w, e] = [Math.max(0, i - 1), Math.min(side - 1, i + 1)]
       const [n, s] = [Math.max(0, j - 1), Math.min(side - 1, j + 1)]
-      out[j * side + i] = Math.hypot(
+      out[j * side + i] = hypot(
         (heights[j * side + e] - heights[j * side + w]) / ((e - w) * cell),
         (heights[s * side + i] - heights[n * side + i]) / ((s - n) * cell),
       )

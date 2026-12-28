@@ -1,4 +1,4 @@
-import { hashInt, Rng } from '@gf/core'
+import { hashInt, hypot, Rng } from '@gf/core'
 import { Vector3 } from 'three'
 import { ConvexHull } from 'three/addons/math/ConvexHull.js'
 import type { Shape } from './service.ts'
@@ -211,7 +211,7 @@ function orderLoop(rim: number[], nx: number, ny: number, nz: number, tol: numbe
     ux = nz
     uz = -nx
   }
-  const ul = Math.hypot(ux, uy, uz)
+  const ul = hypot(ux, uy, uz)
   ux /= ul
   uy /= ul
   uz /= ul
@@ -274,7 +274,7 @@ function cornersOnly(l: number[], nx: number, ny: number, nz: number, tol: numbe
     const fy = l[b + 1] - l[a + 1]
     const fz = l[b + 2] - l[a + 2]
     const k = (fy * ez - fz * ey) * nx + (fz * ex - fx * ez) * ny + (fx * ey - fy * ex) * nz
-    return k / Math.max(1e-12, Math.hypot(ex, ey, ez))
+    return k / Math.max(1e-12, hypot(ex, ey, ez))
   }
   const keep: number[] = [start * 3]
   for (let k = 1; k <= n; k++) {
@@ -345,7 +345,7 @@ export function faceArea(f: Face): number {
     y += az * bx - ax * bz
     z += ax * by - ay * bx
   }
-  return Math.hypot(x, y, z) / 2
+  return hypot(x, y, z) / 2
 }
 
 export function boundsOf(s: ConvexSolid): { min: [number, number, number]; max: [number, number, number] } {
@@ -383,7 +383,7 @@ export function solidPoints(s: ConvexSolid, inset = 0): Float32Array {
       const key = `${Math.round(l[i] * 1e4)},${Math.round(l[i + 1] * 1e4)},${Math.round(l[i + 2] * 1e4)}`
       if (seen.has(key)) continue
       seen.add(key)
-      const len = Math.hypot(l[i], l[i + 1], l[i + 2])
+      const len = hypot(l[i], l[i + 1], l[i + 2])
       const k = len > inset * 2 ? 1 - inset / len : 1
       out.push(l[i] * k, l[i + 1] * k, l[i + 2] * k)
     }
@@ -500,7 +500,7 @@ function scaleAlong(s: ConvexSolid, [ax, ay, az]: [number, number, number], by: 
       let nx = f.nx + ax * t
       let ny = f.ny + ay * t
       let nz = f.nz + az * t
-      const len = Math.hypot(nx, ny, nz)
+      const len = hypot(nx, ny, nz)
       nx /= len
       ny /= len
       nz /= len
@@ -652,7 +652,7 @@ export function fracture(solid: ConvexSolid, o: FractureOptions): Cell[] {
       const w = thinnest
       const u = (w + 1) % 3
       const v = (w + 2) % 3
-      const reach = Math.hypot(
+      const reach = hypot(
         Math.max(Math.abs(hit[u] - min[u]), Math.abs(max[u] - hit[u])),
         Math.max(Math.abs(hit[v] - min[v]), Math.abs(max[v] - hit[v])),
       )

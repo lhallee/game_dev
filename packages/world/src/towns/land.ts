@@ -1,4 +1,4 @@
-import { hashString } from '@gf/core'
+import { hashString, hypot } from '@gf/core'
 import type { LandFeature, LandSource } from '../source.ts'
 import { readGround, settle } from './ground.ts'
 import { builtRadius, fieldsOf } from './layout.ts'
@@ -83,8 +83,8 @@ const turn = typeof document === 'undefined' ? async () => {} : () => (line = li
 let line: Promise<void> = Promise.resolve()
 
 const touches = (b: Box, x: number, z: number, reach: number) =>
-  Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])) <= reach
-const between = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z)
+  hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])) <= reach
+const between = (a: Spot, b: Spot) => hypot(a.x - b.x, a.z - b.z)
 const isKind = (k: unknown): k is TownKind =>
   ['city', 'town', 'village', 'farm', 'castle', 'temple', 'port', 'camp', 'ruin'].includes(k as string)
 const isWall = (k: unknown): k is WallKind => ['stone', 'earth', 'timber', 'brick', 'moat'].includes(k as string)
@@ -178,7 +178,7 @@ class Survey implements Towns {
           })
       })
       const q = p.square
-      if (q && touches(box, q.x, q.z, Math.hypot(q.width, q.depth) / 2)) {
+      if (q && touches(box, q.x, q.z, hypot(q.width, q.depth) / 2)) {
         // A short, wide street. Its round ends reach about as far as the corners of the square.
         const [long, short] = [Math.max(q.width, q.depth) / 2, Math.min(q.width, q.depth) / 2]
         const [dx, dz] = q.width > q.depth ? [Math.cos(q.yaw), -Math.sin(q.yaw)] : [Math.sin(q.yaw), Math.cos(q.yaw)]
@@ -193,7 +193,7 @@ class Survey implements Towns {
         })
       }
       for (const l of p.lots)
-        if (touches(box, l.x, l.z, Math.hypot(l.width, l.depth))) {
+        if (touches(box, l.x, l.z, hypot(l.width, l.depth))) {
           const { box: b } = l
           const [cx, cz] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
           const [sin, cos] = [Math.sin(l.yaw), Math.cos(l.yaw)]
@@ -203,7 +203,7 @@ class Survey implements Towns {
             name: l.role,
             // The middle of the footprint, which isn't always where the front door's corner is.
             points: [{ x: l.x + cx * cos + cz * sin, z: l.z - cx * sin + cz * cos }],
-            size: Math.hypot(l.width, l.depth),
+            size: hypot(l.width, l.depth),
             data: { town, role: l.role, style: l.model.style, width: l.width, depth: l.depth, yaw: l.yaw },
           })
         }

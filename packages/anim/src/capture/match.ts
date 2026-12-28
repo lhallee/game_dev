@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Side } from '../bones.ts'
 import type { Take } from './bvh.ts'
@@ -124,7 +125,7 @@ class Tree {
     this.parent = joints.map((j) => j.parent)
     this.children = joints.map((_, i) => joints.flatMap((j, k) => (j.parent === i ? [k] : [])))
     // Measured in a frame, because some files move joints instead of giving offsets.
-    this.length = joints.map((_, i) => Math.hypot(take.places[i * 3], take.places[i * 3 + 1], take.places[i * 3 + 2]))
+    this.length = joints.map((_, i) => hypot(take.places[i * 3], take.places[i * 3 + 1], take.places[i * 3 + 2]))
     this.reach = joints.map((j) => j.tip?.length() ?? 0)
     this.size = joints.map(() => 1)
     for (let i = joints.length - 1; i > 0; i--) {

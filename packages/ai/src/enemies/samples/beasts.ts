@@ -1,5 +1,6 @@
 import { hitSpec } from '@gf/combat'
 import { Explosive } from '@gf/combat/hazards'
+import { hypot } from '@gf/core'
 import { launch } from '@gf/movement'
 import { area } from '../../attacks/area.ts'
 import { type AttackDef, step } from '../../attacks/def.ts'
@@ -428,7 +429,7 @@ const drag: AttackDef = {
         const b = me.ai.crowd.get(e)
         if (!b?.motor) continue
         const to = me.at.clone().sub(b.t.position)
-        const d = Math.hypot(to.x, to.z)
+        const d = hypot(to.x, to.z)
         launch(b.motor, to.multiplyScalar(Math.max(0, d - 1.4) / d / 0.5).setY(3.2), 0.5)
       }
       yield hooked.length ? 0.35 : 0.8

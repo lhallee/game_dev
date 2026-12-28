@@ -1,4 +1,4 @@
-import { clamp, lerp, Rng, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, Rng, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import { foliageCell } from './atlas.ts'
 import type { BuildOptions, Built, BuiltLod } from './build.ts'
@@ -113,7 +113,7 @@ export function buildPatch(sp: Species, form: PatchForm, o: BuildOptions): Built
     return one(null, m, cell.page)
   })
   const cy = form.flat ? 0.05 : height / 2
-  return { lods, height, girth: 0, clear: 0, center: [0, cy, 0], radius: Math.hypot(spread + height * form.aspect * 0.6, cy) * 1.1 }
+  return { lods, height, girth: 0, clear: 0, center: [0, cy, 0], radius: hypot(spread + height * form.aspect * 0.6, cy) * 1.1 }
 }
 
 function flatCard(m: LeafMesh, corners: Vector3[], cell: { cell: number; grid: number }, hue: number) {
@@ -233,7 +233,7 @@ export function buildCactus(sp: Species, form: CactusForm, o: BuildOptions): Bui
     return one(m, null, 0)
   })
   const reach = form.shape === 'pads' ? height * 0.6 : girth * 5
-  return { lods, height, girth, clear: height, center: [0, height / 2, 0], radius: Math.hypot(height / 2, reach) * 1.05 }
+  return { lods, height, girth, clear: height, center: [0, height / 2, 0], radius: hypot(height / 2, reach) * 1.05 }
 }
 
 /** A little family of mushrooms, or shelves growing from bark. */
@@ -391,5 +391,5 @@ export function buildStump(sp: Species, o: BuildOptions, girth?: number): Built 
     })
     return one(m, null, 0)
   })
-  return { lods, height, girth: g, clear: height, center: [0, height / 2, 0], radius: Math.hypot(height / 2, g * 2.2) * 1.1 }
+  return { lods, height, girth: g, clear: height, center: [0, height / 2, 0], radius: hypot(height / 2, g * 2.2) * 1.1 }
 }

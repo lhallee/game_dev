@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 export interface TouchButton {
   /** Input action to hold while the button is held. */
   action: string
@@ -43,7 +44,7 @@ export function fan(count: number, from: number, to: number): number[] {
 
 /** Turn a thumb's offset from where it landed into a stick push. +y is forward. `far` is how many radii out it is. */
 export function stickPush(dx: number, dy: number, radius: number): { x: number; y: number; far: number } {
-  const len = Math.hypot(dx, dy)
+  const len = hypot(dx, dy)
   const far = radius > 0 ? len / radius : 0
   // A little slack in the middle, so a resting thumb doesn't creep.
   if (far < 0.12) return { x: 0, y: 0, far }

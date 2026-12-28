@@ -1,4 +1,4 @@
-import { at, clamp, hash01, Order, Player, Transform, teleport } from '@gf/core'
+import { at, clamp, hash01, hypot, Order, Player, Transform, teleport } from '@gf/core'
 import { rpgModule } from '@gf/rpg'
 import { village } from '@gf/rpg/samples/village/index'
 import { actionsFor, type ChoiceView, type SpokenLine, storyModule } from '@gf/story'
@@ -143,10 +143,7 @@ export default demo({
     )
     const inTheWay = Object.keys(marks).map((id) => spot(story.places.positionOf(id).x, story.places.positionOf(id).z))
     const trees = Array.from({ length: 420 }, (_, i) => [hash01(i, 1) * 1100 - 230, hash01(i, 2) ** 1.6 * 250 - 40, 1 + hash01(i, 3)])
-      .filter(
-        ([x, y]) =>
-          taken.every((p) => Math.hypot(p.x - x, p.y - y) > 15) && inTheWay.every(([a, b]) => Math.hypot((a - x) / 2.6, b - y) > 26),
-      )
+      .filter(([x, y]) => taken.every((p) => hypot(p.x - x, p.y - y) > 15) && inTheWay.every(([a, b]) => hypot((a - x) / 2.6, b - y) > 26))
       .map(([x, y, k]) => `<path d="M0 -7L3.4 2H-3.4Z" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(2)})" />`)
     put('.trees', trees.join(''))
 
@@ -323,7 +320,7 @@ export default demo({
       if (overheard && (overheard.left -= dt) <= 0) overheard = null
       if (goal) {
         const p = you.position
-        const left = Math.hypot(goal.x - p.x, goal.z - p.z)
+        const left = hypot(goal.x - p.x, goal.z - p.z)
         // Long roads go by quickly.
         const step = Math.min(1, (dt * Math.max(45, left * 1.5)) / Math.max(left, 1e-6))
         teleport(you, p.x + (goal.x - p.x) * step, 0, p.z + (goal.z - p.z) * step)

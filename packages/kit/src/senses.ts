@@ -1,5 +1,5 @@
 import type { Conditions } from '@gf/ai'
-import { clamp, DEG, type Game, Order, smoothstep } from '@gf/core'
+import { clamp, DEG, type Game, hypot, Order, smoothstep } from '@gf/core'
 import { Layer } from '@gf/physics'
 import { sunAndMoonAt } from '@gf/render'
 import { type GroundKind, skyView } from '@gf/world'
@@ -44,7 +44,7 @@ export function bindSenses(game: Game, sky: Sky, nearby: Nearby): void {
   c.light = (at) => {
     if (daylight > 0.7) return daylight
     let lit = 0
-    for (const l of nearby.lamps) lit = Math.max(lit, 1 - Math.hypot(l.x - at.x, l.z - at.z) / LAMP)
+    for (const l of nearby.lamps) lit = Math.max(lit, 1 - hypot(l.x - at.x, l.z - at.z) / LAMP)
     return Math.max(daylight, 0.75 * lit)
   }
 
@@ -111,7 +111,7 @@ function coverAt(game: Game, at: Vector3): number {
   const thick = kind === 'grass' || kind === 'meadow' || kind === 'marsh' ? 1 : kind === 'forest' || kind === 'tundra' ? 0.45 : 0
   let open = 1 - (TALL[kind] ?? thick * grass.amount * smoothstep(0.55, 1.7, grass.tall) * 0.85)
   for (const p of plants.near(at.x, at.z, 1.7)) {
-    const near = 1 - Math.hypot(p.position.x - at.x, p.position.z - at.z) / 2.6
+    const near = 1 - hypot(p.position.x - at.x, p.position.z - at.z) / 2.6
     open *= 1 - clamp(near * (p.height < 3 ? 0.7 : 0.35), 0, 0.8)
   }
   return 1 - open

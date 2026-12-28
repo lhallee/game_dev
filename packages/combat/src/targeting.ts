@@ -1,4 +1,4 @@
-import { angleDelta, DEG, type Entity, Transform, tune, yawOf, yawToDir } from '@gf/core'
+import { angleDelta, DEG, type Entity, hypot, Transform, tune, yawOf, yawToDir } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -68,7 +68,7 @@ export function pickTarget(combat: Combat, e: Entity, range: number, aim: number
     const p = world.need(o, Transform).position
     const dx = p.x - t.position.x
     const dz = p.z - t.position.z
-    const d = Math.hypot(dx, dz)
+    const d = hypot(dx, dz)
     // Standing on top of someone, every direction is toward them.
     const off = d < 0.6 ? 0 : Math.abs(angleDelta(heading, yawOf(dx, dz)))
     if (off > cone) continue
@@ -119,7 +119,7 @@ export function planLunge(combat: Combat, e: Entity, run: AttackRun): number {
     const dx = goal.position.x - t.position.x
     const dz = goal.position.z - t.position.z
     heading = yawOf(dx, dz)
-    const gap = Math.hypot(dx, dz) - (world.get(target, Combatant)?.radius ?? 0.45)
+    const gap = hypot(dx, dz) - (world.get(target, Combatant)?.radius ?? 0.45)
     const need = gap - sweetSpot(move)
     const most = plain + lunge.chase * Math.max(0, assist.strength) + run.chase
     // Out of reach either way: keep the ordinary step instead of overcommitting.
@@ -173,7 +173,7 @@ export function pickLockOn(combat: Combat, e: Entity, side: -1 | 0 | 1 = 0): Ent
   for (const o of combat.near(t.position, assist.lockRange, (o) => combat.hostile(e, o))) {
     if (o === f?.lockOn) continue
     const p = world.need(o, Transform).position
-    const d = Math.hypot(p.x - t.position.x, p.z - t.position.z)
+    const d = hypot(p.x - t.position.x, p.z - t.position.z)
     // Positive is to the left.
     const off = angleDelta(heading, yawOf(p.x - t.position.x, p.z - t.position.z))
     if (side !== 0 && Math.sign(off) !== -side) continue

@@ -1,4 +1,4 @@
-import { clamp, lerp, simplex2 } from '@gf/core'
+import { clamp, hypot, lerp, simplex2 } from '@gf/core'
 import { GROUND_KINDS, type LandFeature, type LandTile } from '../source.ts'
 import { formatYear, type GameDate } from './calendar.ts'
 import type { CleanElevation } from './clean.ts'
@@ -232,7 +232,7 @@ export class EarthCore {
       for (let i = b.starts[l]; i < end; i++) {
         parts.push([px[i], pz[i], b.width[i], b.level[i]])
         if (i + 1 >= end) break
-        const length = Math.hypot(px[i + 1] - px[i], pz[i + 1] - pz[i])
+        const length = hypot(px[i + 1] - px[i], pz[i + 1] - pz[i])
         const pieces = Math.max(1, Math.round(length / 4.5))
         // Points in between lean toward the curve through their neighbors.
         const before = i > b.starts[l] ? i - 1 : i
@@ -307,7 +307,7 @@ export class EarthCore {
     }
     for (const { road, index, key } of this.legs()) {
       const ends = [road.through[index], road.through[index + 1]].map(([lat, lon]) => this.frame.toWorld(lat, lon))
-      if (!hits(ends, 0.4 * Math.hypot(ends[0].x - ends[1].x, ends[0].z - ends[1].z) + 200)) continue
+      if (!hits(ends, 0.4 * hypot(ends[0].x - ends[1].x, ends[0].z - ends[1].z) + 200)) continue
       let l = this.ways.get(key)
       if (!l) {
         l = this.way(road, index).then((way) => {
@@ -335,7 +335,7 @@ export class EarthCore {
         parts.push([p[i].x, p[i].z, r.width, r.kind])
         if (i + 1 >= p.length) break
         const [a, b, c, d] = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)]]
-        const pieces = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / 7))
+        const pieces = Math.max(1, Math.round(hypot(c.x - b.x, c.z - b.z) / 7))
         for (let k = 1; k < pieces; k++)
           parts.push([curve(a.x, b.x, c.x, d.x, k / pieces), curve(a.z, b.z, c.z, d.z, k / pieces), r.width, r.kind])
       }
@@ -400,7 +400,7 @@ export class EarthCore {
     }
     for (const { road, index, key } of this.legs()) {
       const ends = [world(road.through[index]), world(road.through[index + 1])]
-      const slack = 0.4 * Math.hypot(ends[0].x - ends[1].x, ends[0].z - ends[1].z) + 200
+      const slack = 0.4 * hypot(ends[0].x - ends[1].x, ends[0].z - ends[1].z) + 200
       if (!ends.some((e) => inside(e, slack)) && !crosses(ends)) continue
       const { through: _, ...data } = road
       const baked = this.packs.flatMap((p) => p.info.roads).find((r) => r.key === key)
@@ -449,7 +449,7 @@ export class EarthCore {
     }
     const middle = this.frame.toGeo((minX + maxX) / 2, (minZ + maxZ) / 2)
     const modern = this.era.year >= 1950
-    for (const p of this.gazetteer.near(middle.lat, middle.lon, Math.hypot(maxX - minX, maxZ - minZ) / 2, 400)) {
+    for (const p of this.gazetteer.near(middle.lat, middle.lon, hypot(maxX - minX, maxZ - minZ) / 2, 400)) {
       const at = this.frame.toWorld(p.lat, p.lon)
       const town = p.kind === 'city' || p.kind === 'town'
       // Today's towns say nothing about other years. Landscapes keep their places, if not their names.

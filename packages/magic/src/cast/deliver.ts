@@ -1,4 +1,5 @@
 import type { Entity } from '@gf/core'
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import { Beam, type BeamOptions } from './beam.ts'
 import { type Bolt, type BoltOptions, throwBolts } from './bolt.ts'
@@ -200,7 +201,7 @@ set('rain', (cast, d) => {
         spot.set(center.x + Math.cos(a) * r, center.y, center.z + Math.sin(a) * r)
         if (d.seek && cast.rng.float() < d.seek) {
           const near = magic.bodies.filter(
-            (b) => magic.hostile(cast.caster, b.entity) && Math.hypot(b.x - center.x, b.z - center.z) < d.radius * cast.scale,
+            (b) => magic.hostile(cast.caster, b.entity) && hypot(b.x - center.x, b.z - center.z) < d.radius * cast.scale,
           )
           if (near.length > 0) {
             const b = cast.rng.pick(near)
@@ -238,7 +239,7 @@ set('bind', (cast, d) => {
   const at = cast.mark()
   const caught = d.radius
     ? magic.bodies
-        .filter((b) => magic.hostile(cast.caster, b.entity) && Math.hypot(b.x - at.x, b.z - at.z) < (d.radius as number) * cast.scale)
+        .filter((b) => magic.hostile(cast.caster, b.entity) && hypot(b.x - at.x, b.z - at.z) < (d.radius as number) * cast.scale)
         .map((b) => b.entity)
     : cast.target !== null
       ? [cast.target]

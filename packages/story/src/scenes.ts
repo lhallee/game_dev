@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 import { type Condition, testCondition } from './conditions.ts'
 import { contentKind, idOf, type Made, made, type Ref, type Visitor } from './content.ts'
 import {
@@ -205,7 +205,7 @@ export interface SceneView {
 /** An offset that counts from the line toward something, as one that counts from north. */
 function turned(o: Offset | undefined, look: Point | null, toward: Point | null): Offset | null {
   if (!o || !look || !toward) return o ?? null
-  const far = Math.hypot(toward.x - look.x, toward.z - look.z)
+  const far = hypot(toward.x - look.x, toward.z - look.z)
   if (far < 0.01) return o
   const [x, z] = [(toward.x - look.x) / far, (toward.z - look.z) / far]
   return [-z * o[0] - x * o[2], o[1], x * o[0] - z * o[2]]
@@ -516,7 +516,7 @@ export class Scenes {
     const from = this.spot(who)
     const pace = typeof c.pace === 'number' ? c.pace : PACE[c.pace ?? 'walk']
     // Nobody wants to watch a two-minute walk; the camera cuts away and they arrive.
-    const seconds = from && Number.isFinite(pace) ? clamp(Math.hypot(to.x - from.x, to.z - from.z) / pace, 0, 12) : 0
+    const seconds = from && Number.isFinite(pace) ? clamp(hypot(to.x - from.x, to.z - from.z) / pace, 0, 12) : 0
     return { who, to, pace, seconds }
   }
 

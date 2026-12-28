@@ -1,4 +1,4 @@
-import { smoothstep } from '@gf/core'
+import { hypot, smoothstep } from '@gf/core'
 import { type Builder, greeble, type Model, makeModel, procgenModule, rocks, type V2 } from '@gf/procgen'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -64,7 +64,7 @@ export default demo({
     // --- a drowned plain ---
     pool(render, { y: 0, size: 1600, tint: '#20343c', roughness: 0.05, ripple: 0.7, height: 0.02 })
     const height = (x: number, z: number) => {
-      const far = Math.hypot(x, z - 10)
+      const far = hypot(x, z - 10)
       return smoothstep(70, 420, far) * (26 + rolling(x, z, 170, 4) * 60) * smoothstep(60, -80, z) - 1.6 + rolling(x, z, 22, 7) * 1.1
     }
     render.add(land({ size: 1500, segments: 200, height, grass: '#5d7048', dry: '#8b8a58', rock: '#70727a' }))

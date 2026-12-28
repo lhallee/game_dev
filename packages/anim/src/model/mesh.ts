@@ -1,4 +1,4 @@
-import { smoothstep } from '@gf/core'
+import { hypot, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 
 /** Up to four bones and how much each one moves a vertex. */
@@ -172,7 +172,7 @@ export class MeshBuilder {
           ry += fn[f * 3 + 1]
           rz += fn[f * 3 + 2]
         }
-        const l = Math.hypot(rx, ry, rz) || 1
+        const l = hypot(rx, ry, rz) || 1
         rx /= l
         ry /= l
         rz /= l
@@ -180,14 +180,14 @@ export class MeshBuilder {
       for (const f of list) {
         const [a, b, c] = [fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]]
         if (crease < 180) {
-          const l = Math.hypot(a, b, c) || 1
+          const l = hypot(a, b, c) || 1
           if ((a * rx + b * ry + c * rz) / l < limit) continue
         }
         x += a
         y += b
         z += c
       }
-      const l = Math.hypot(x, y, z) || 1
+      const l = hypot(x, y, z) || 1
       n[i * 3] = x / l
       n[i * 3 + 1] = y / l
       n[i * 3 + 2] = z / l
@@ -220,7 +220,7 @@ export class MeshBuilder {
         for (let b = -1; b <= 1; b++)
           for (let c = -1; c <= 1; c++)
             for (const j of cells.get(key(x + a * radius, y + b * radius, z + c * radius)) ?? []) {
-              const d = Math.hypot(p[j * 3] - x, p[j * 3 + 1] - y, p[j * 3 + 2] - z)
+              const d = hypot(p[j * 3] - x, p[j * 3 + 1] - y, p[j * 3 + 2] - z)
               if (d >= radius) continue
               const q = partOf.get(j) as number
               // Only surfaces that face the same way belong together: not the far side of a leg inside the hips.
@@ -242,12 +242,12 @@ export class MeshBuilder {
         if (q === part) continue
         // Meets halfway where both parts are equally present.
         const k = Math.min(1, s[3] / Math.max(1e-6, own[3]))
-        const l = Math.hypot(s[0], s[1], s[2]) || 1
+        const l = hypot(s[0], s[1], s[2]) || 1
         nx += (s[0] / l) * k
         ny += (s[1] / l) * k
         nz += (s[2] / l) * k
       }
-      const l = Math.hypot(nx, ny, nz) || 1
+      const l = hypot(nx, ny, nz) || 1
       next.set(i, [nx / l, ny / l, nz / l])
     }
     for (const [i, v] of next) for (let c = 0; c < 3; c++) n[i * 3 + c] = v[c]

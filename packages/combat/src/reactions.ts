@@ -1,4 +1,4 @@
-import { type Entity, Player, Transform } from '@gf/core'
+import { type Entity, hypot, Player, Transform } from '@gf/core'
 import { launch, Motor, type MotorData } from '@gf/movement'
 import { Body, Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -284,7 +284,7 @@ export class Reactions {
     world.each([Reaction, Motor, Transform, Combatant], (e, r, m, t, c) => {
       if (r.still) return
       const moved = step.subVectors(t.position, t.prevPosition).divideScalar(dt)
-      const speed = Math.hypot(r.before.x, r.before.z)
+      const speed = hypot(r.before.x, r.before.z)
       if ((r.thrown || r.push) && speed > rules.splatSpeed) {
         const lost = speed - (moved.x * r.before.x + moved.z * r.before.z) / speed
         if (lost > rules.splatSpeed) this.splat(e, r, m, c, t.position, lost)
@@ -350,7 +350,7 @@ export class Reactions {
   private bowl(e: Entity, r: ReactionData, c: CombatantData, at: Vector3) {
     const thrown = r.thrown
     if (!thrown) return
-    const speed = Math.hypot(r.before.x, r.before.y * 0.5, r.before.z)
+    const speed = hypot(r.before.x, r.before.y * 0.5, r.before.z)
     const near = this.combat.near(middle(at, c.height), c.radius + 0.25, (o) => !thrown.struck.has(o))
     for (const o of near) {
       thrown.struck.add(o)

@@ -1,4 +1,4 @@
-import { type Game, Order, Player, Transform, tune, yawOf } from '@gf/core'
+import { type Game, hypot, Order, Player, Transform, tune, yawOf } from '@gf/core'
 import type { MapLine, MapMarker, MapPatch } from '@gf/ui'
 import { Vector3 } from 'three'
 import { iconForPlace } from './hud.ts'
@@ -77,7 +77,7 @@ export function bindMap(game: Game, travel?: (place: string) => void): () => voi
     const n = Math.ceil(sight / square)
     const before = seen.size
     for (let i = -n; i <= n; i++) {
-      for (let j = -n; j <= n; j++) if (Math.hypot(i, j) * square <= sight) seen.add(keyAt(x + i * square, z + j * square))
+      for (let j = -n; j <= n; j++) if (hypot(i, j) * square <= sight) seen.add(keyAt(x + i * square, z + j * square))
     }
     if (seen.size === before) return
     map.exploredVersion.value++
@@ -201,7 +201,7 @@ export function bindMap(game: Game, travel?: (place: string) => void): () => voi
       const f = camera?.forward()
       const heading = compass(f ? bearing(f.x, f.z) : (-yawOf(ahead.x, ahead.z) * 180) / Math.PI)
       const m = hud.minimap.value
-      if (!m || Math.hypot(m.x - p.viewPosition.x, m.z - p.viewPosition.z) > 0.2 || Math.abs(m.heading - heading) > 0.5)
+      if (!m || hypot(m.x - p.viewPosition.x, m.z - p.viewPosition.z) > 0.2 || Math.abs(m.heading - heading) > 0.5)
         hud.minimap.value = { x: p.viewPosition.x, z: p.viewPosition.z, heading, radius: mapTuning.minimap }
     }),
   )

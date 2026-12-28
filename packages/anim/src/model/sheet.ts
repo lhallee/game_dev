@@ -116,24 +116,28 @@ export function sheetSkin(s: Sheet, c: number, r: number): Skin {
 }
 
 /**
- * How many meters a place lies outside the cloth between a sheet's points, which are in `pos` from index `start` on.
- * Infinity where there is none behind it. Writes the way out and the row it is at to `at`. Expects columns that go
- * around the body the way angles grow, as a skirt's do.
+ * How many meters the place `x, y, z` in `spot` lies outside the cloth between a sheet's points, which are in `pos`
+ * from index `start` on. Writes the way out, the row it is at, and the meters to `at`, or gives false where there is
+ * no cloth behind it. Expects columns that go around the body the way angles grow, as a skirt's do.
  */
 export function offSheet(
   { cols, rows, closed }: Sheet,
   pos: ArrayLike<number>,
   start: number,
-  x: number,
-  y: number,
-  z: number,
+  spot: ArrayLike<number>,
   at: Float64Array,
-): number {
+): boolean {
+  const x = spot[0]
+  const y = spot[1]
+  const z = spot[2]
   let least = Infinity
   let near = 0
   for (let id = 0; id < (rows + 1) * cols; id++) {
     const i = (start + id) * 3
-    const d = (pos[i] - x) ** 2 + (pos[i + 1] - y) ** 2 + (pos[i + 2] - z) ** 2
+    const dx = pos[i] - x
+    const dy = pos[i + 1] - y
+    const dz = pos[i + 2] - z
+    const d = dx * dx + dy * dy + dz * dz
     if (d < least) {
       least = d
       near = id
@@ -142,42 +146,62 @@ export function offSheet(
   const c = near % cols
   const r = (near - c) / cols
   const p = (start + near) * 3
-  const point = (row: number, col: number) => (start + row * cols + (closed ? (col + cols) % cols : col)) * 3
-  /** How far along the edge to a neighbor the place is, as a share of it. */
-  const along = (n: number) => {
-    const [ex, ey, ez] = [pos[n] - pos[p], pos[n + 1] - pos[p + 1], pos[n + 2] - pos[p + 2]]
-    return ((x - pos[p]) * ex + (y - pos[p + 1]) * ey + (z - pos[p + 2]) * ez) / (ex * ex + ey * ey + ez * ez || 1)
-  }
-  let [u, v, dc, dr] = [-Infinity, -Infinity, 1, 1]
-  for (const d of [1, -1]) {
-    const cu = closed || (c + d >= 0 && c + d < cols) ? along(point(r, c + d)) : -Infinity
-    if (cu > u) [u, dc] = [cu, d]
-    const rv = r + d >= 0 && r + d <= rows ? along(point(r + d, c)) : -Infinity
-    if (rv > v) [v, dr] = [rv, d]
+  const px = x - pos[p]
+  const py = y - pos[p + 1]
+  const pz = z - pos[p + 2]
+  // How far toward the nearest neighbor across and along the place is, as a share of the way, and in which direction.
+  let u = -Infinity
+  let v = -Infinity
+  let dc = 1
+  let dr = 1
+  for (let d = 1; d >= -1; d -= 2) {
+    for (let down = 0; down < 2; down++) {
+      const row = down ? r + d : r
+      let col = down ? c : c + d
+      if (closed) col = (col + cols) % cols
+      if (row < 0 || row > rows || col < 0 || col >= cols) continue
+      const n = (start + row * cols + col) * 3
+      const ex = pos[n] - pos[p]
+      const ey = pos[n + 1] - pos[p + 1]
+      const ez = pos[n + 2] - pos[p + 2]
+      const share = (px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez || 1)
+      if (down) {
+        if (share > v) {
+          v = share
+          dr = d
+        }
+      } else if (share > u) {
+        u = share
+        dc = d
+      }
+    }
   }
   // Past an edge. A little is allowed, so that nothing slips in at a hem or right next to a narrow strip.
-  if (u < (cols > 2 ? -0.1 : -0.6) || v < -0.1) return Infinity
+  if (u < (cols > 2 ? -0.1 : -0.6) || v < -0.1) return false
   u = Math.min(1, Math.max(0, u))
   v = Math.min(1, Math.max(0, v))
-  const [a, b, q] = [point(r, c + dc), point(r + dr, c), point(r + dr, c + dc)]
-  const [e, f, o] = [_e, _f, _o]
+  const side = closed ? (c + dc + cols) % cols : c + dc
+  const a = (start + r * cols + side) * 3
+  const b = (start + (r + dr) * cols + c) * 3
+  const q = (start + (r + dr) * cols + side) * 3
   for (let k = 0; k < 3; k++) {
     const across = pos[a + k] - pos[p + k]
     const down = pos[b + k] - pos[p + k]
     const skew = pos[q + k] - pos[b + k] - across
-    o[k] = pos[p + k] + u * across + v * down + u * v * skew
-    e[k] = (across + v * skew) * dc
-    f[k] = (down + u * skew) * dr
+    _o[k] = pos[p + k] + u * across + v * down + u * v * skew
+    _e[k] = (across + v * skew) * dc
+    _f[k] = (down + u * skew) * dr
   }
-  const nx = f[1] * e[2] - f[2] * e[1]
-  const ny = f[2] * e[0] - f[0] * e[2]
-  const nz = f[0] * e[1] - f[1] * e[0]
-  const l = Math.hypot(nx, ny, nz) || 1
+  const nx = _f[1] * _e[2] - _f[2] * _e[1]
+  const ny = _f[2] * _e[0] - _f[0] * _e[2]
+  const nz = _f[0] * _e[1] - _f[1] * _e[0]
+  const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
   at[0] = nx / l
   at[1] = ny / l
   at[2] = nz / l
   at[3] = r + v * dr
-  return (x - o[0]) * at[0] + (y - o[1]) * at[1] + (z - o[2]) * at[2]
+  at[4] = (x - _o[0]) * at[0] + (y - _o[1]) * at[1] + (z - _o[2]) * at[2]
+  return true
 }
 const _e = new Float64Array(3)
 const _f = new Float64Array(3)

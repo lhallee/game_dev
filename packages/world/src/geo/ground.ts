@@ -1,4 +1,4 @@
-import { clamp, lerp, saturate, simplex2, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, saturate, simplex2, smoothstep } from '@gf/core'
 import { GROUND_KINDS } from '../source.ts'
 import type { GroundKind } from '../types.ts'
 import { type GameDate, yearFraction } from './calendar.ts'
@@ -355,7 +355,7 @@ export async function makeGround(s: GroundSources, z: number, tx: number, ty: nu
       const farmland = slow('farmland', x, y)
       // Which corner's plant life rules here, picked at random near the middle so no line shows.
       const corner = later(fy, i, 1) ? (later(fx, i, 2) ? se : sw) : later(fx, i, 2) ? ne : nw
-      const slope = Math.hypot(land[i + 1] - land[i - 1], land[i + N] - land[i - N]) / (2 * px)
+      const slope = hypot(land[i + 1] - land[i - 1], land[i + N] - land[i - N]) / (2 * px)
       const here = corner.at(e + wavy(i, 420, 3) * 60)
       const arid = here.biome === 'desert' || here.biome === 'semi-desert'
       // In dry country farms follow water, and on such a plain a river brought it long before pumps did.
@@ -363,7 +363,7 @@ export async function makeGround(s: GroundSources, z: number, tx: number, ty: nu
         arid &&
         plain !== null &&
         cls[i] !== COVER.bare &&
-        Math.hypot(plain[i + stride] - plain[i - stride], plain[i + stride * N] - plain[i - stride * N]) / (2 * stride * px) <
+        hypot(plain[i + stride] - plain[i - stride], plain[i + stride * N] - plain[i - stride * N]) / (2 * stride * px) <
           0.0017 + 0.0005 * wavy(i, 900, 81)
       const steep = clamp(bold[i] / 350, atSea ? lerp(0.008, 0.014, smoothstep(0.1, 0.3, open)) : 0.008, 0.95)
       out.shore[o] = Math.round(clamp(d, -limit, limit) * 4)
@@ -490,8 +490,8 @@ export async function makeGround(s: GroundSources, z: number, tx: number, ty: nu
         const o = core(i)
         const k = out.kind[o]
         if (water[i] || k === K.marsh || k === K.reed) continue
-        const r = Math.hypot(x - at.x, y - at.y) * (1 + 0.28 * wavy(i, 380, 71))
-        const slope = Math.hypot(land[i + 1] - land[i - 1], land[i + N] - land[i - N]) / (2 * px)
+        const r = hypot(x - at.x, y - at.y) * (1 + 0.28 * wavy(i, 380, 71))
+        const slope = hypot(land[i + 1] - land[i - 1], land[i + N] - land[i - N]) / (2 * px)
         if (r < radius) {
           out.kind[o] = K.dirt
           out.trees[o] = 6
@@ -651,7 +651,7 @@ function guessCover(
     const cy = mercV(p.lat) * world - y0
     for (let y = Math.max(0, Math.floor(cy - r)); y < Math.min(N, cy + r); y++)
       for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(N, cx + r); x++)
-        if (Math.hypot(x - cx, y - cy) < r && wetShare[y * N + x] < 0.5) built[y * N + x] = 0.7
+        if (hypot(x - cx, y - cy) < r && wetShare[y * N + x] < 0.5) built[y * N + x] = 0.7
   }
 }
 
@@ -682,7 +682,7 @@ function dropShadows(water: Uint8Array, h: Float32Array, px: number) {
   for (let y = 1; y < N - 1; y++)
     for (let x = 1; x < N - 1; x++) {
       const i = y * N + x
-      if (labels[i]) tilt[labels[i]] += Math.hypot(h[i + 1] - h[i - 1], h[i + N] - h[i - N]) / (2 * px)
+      if (labels[i]) tilt[labels[i]] += hypot(h[i + 1] - h[i - 1], h[i + N] - h[i - N]) / (2 * px)
     }
   for (let i = 0; i < water.length; i++) {
     const l = labels[i]
@@ -1030,7 +1030,7 @@ function signedDistance(share: Float32Array, water: Uint8Array): Float32Array {
       if (s * (share[i - 1] - 0.5) > 0 && s * (share[i + 1] - 0.5) > 0 && s * (share[i - N] - 0.5) > 0 && s * (share[i + N] - 0.5) > 0)
         continue
       border[i] = 1
-      const g = Math.hypot(share[i + 1] - share[i - 1], share[i + N] - share[i - N]) / 2
+      const g = hypot(share[i + 1] - share[i - 1], share[i + N] - share[i - N]) / 2
       offset[i] = clamp(-s / Math.max(0.12, g), -0.8, 0.8)
     }
   const site = nearest(border, N, N)
@@ -1042,7 +1042,7 @@ function signedDistance(share: Float32Array, water: Uint8Array): Float32Array {
       out[i] = side ? -N : N
       continue
     }
-    const far = Math.hypot((i % N) - (b % N), Math.floor(i / N) - Math.floor(b / N))
+    const far = hypot((i % N) - (b % N), Math.floor(i / N) - Math.floor(b / N))
     out[i] = (side ? -far : far) + offset[b]
   }
   return out
@@ -1075,7 +1075,7 @@ function stamp(path: Point[], radius: number, visit: (i: number, stretch: number
     for (let y = Math.max(0, Math.floor(Math.min(a.y, b.y) - radius)); y <= Math.min(N - 1, Math.max(a.y, b.y) + radius); y++)
       for (let x = Math.max(0, Math.floor(Math.min(a.x, b.x) - radius)); x <= Math.min(N - 1, Math.max(a.x, b.x) + radius); x++) {
         const t = saturate(((x - a.x) * dx + (y - a.y) * dy) / l2)
-        if (Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <= radius) visit(y * N + x, k - 1, t)
+        if (hypot(x - a.x - t * dx, y - a.y - t * dy) <= radius) visit(y * N + x, k - 1, t)
       }
   }
 }

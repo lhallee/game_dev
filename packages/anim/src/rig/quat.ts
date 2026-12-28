@@ -1,6 +1,10 @@
 /**
  * Quaternion and vector math on flat arrays. Animation runs this for every
  * bone of every character each frame, so it allocates nothing.
+ *
+ * A fraction handed to a function the browser didn't inline becomes a small
+ * object. In code that runs thousands of times a frame, use the ones that end
+ * in `V`: they read their vectors from arrays.
  */
 export type Arr = Float32Array | Float64Array | number[]
 
@@ -38,6 +42,23 @@ export function qInvMul(o: Arr, oi: number, a: Arr, ai: number, b: Arr, bi: numb
 
 /** Rotate (x, y, z) by a quaternion. */
 export function qRot(o: Arr, oi: number, q: Arr, qi: number, x: number, y: number, z: number) {
+  const qx = q[qi]
+  const qy = q[qi + 1]
+  const qz = q[qi + 2]
+  const qw = q[qi + 3]
+  const tx = 2 * (qy * z - qz * y)
+  const ty = 2 * (qz * x - qx * z)
+  const tz = 2 * (qx * y - qy * x)
+  o[oi] = x + qw * tx + qy * tz - qz * ty
+  o[oi + 1] = y + qw * ty + qz * tx - qx * tz
+  o[oi + 2] = z + qw * tz + qx * ty - qy * tx
+}
+
+/** Rotate the vector at `v[vi]` by a quaternion. */
+export function qRotV(o: Arr, oi: number, q: Arr, qi: number, v: Arr, vi: number) {
+  const x = v[vi]
+  const y = v[vi + 1]
+  const z = v[vi + 2]
   const qx = q[qi]
   const qy = q[qi + 1]
   const qz = q[qi + 2]
@@ -115,6 +136,33 @@ export function qBetween(o: Arr, oi: number, ax: number, ay: number, az: number,
       y = -az
       z = ay
     }
+    w = 0
+  }
+  const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w)
+  o[oi] = x * l
+  o[oi + 1] = y * l
+  o[oi + 2] = z * l
+  o[oi + 3] = w * l
+}
+
+/** The shortest rotation from the unit vector at `v[vi]` to the one right after it. */
+export function qBetweenV(o: Arr, oi: number, v: Arr, vi: number) {
+  const ax = v[vi]
+  const ay = v[vi + 1]
+  const az = v[vi + 2]
+  const bx = v[vi + 3]
+  const by = v[vi + 4]
+  const bz = v[vi + 5]
+  let x = ay * bz - az * by
+  let y = az * bx - ax * bz
+  let z = ax * by - ay * bx
+  let w = 1 + (ax * bx + ay * by + az * bz)
+  if (w < 1e-6) {
+    // Opposite: any perpendicular axis will do.
+    const side = Math.abs(ax) > Math.abs(az)
+    x = side ? -ay : 0
+    y = side ? ax : -az
+    z = side ? 0 : ay
     w = 0
   }
   const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w)

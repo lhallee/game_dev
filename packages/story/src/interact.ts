@@ -1,4 +1,4 @@
-import { clamp, defineComponent, type Entity, Transform, type World } from '@gf/core'
+import { clamp, defineComponent, type Entity, hypot, Transform, type World } from '@gf/core'
 import { type Condition, describeCondition, testCondition } from './conditions.ts'
 import type { Effects } from './effects.ts'
 import type { Story } from './story.ts'
@@ -101,7 +101,7 @@ export class Interaction {
     const { world } = this
     const from = world.get(who, Transform)?.position
     if (!from) return null
-    const l = Math.hypot(look.x, look.y, look.z) || 1
+    const l = hypot(look.x, look.y, look.z) || 1
     let best: Entity | null = null
     let bestScore = 0
     world.each([Interactable, Transform], (e, it, t) => {
@@ -109,10 +109,10 @@ export class Interaction {
       const dx = t.position.x - from.x
       const dy = t.position.y + it.height - (from.y + 1.4)
       const dz = t.position.z - from.z
-      const flat = Math.hypot(dx, dz)
+      const flat = hypot(dx, dz)
       // Something at your feet is still in reach, but not something a floor above.
       if (flat > it.range || Math.abs(t.position.y - from.y) > 2.5) return
-      const d = Math.hypot(dx, dy, dz) || 1
+      const d = hypot(dx, dy, dz) || 1
       const facing = (dx * look.x + dy * look.y + dz * look.z) / (d * l)
       const close = 1 - flat / it.range
       // Within arm's length, direction hardly matters.

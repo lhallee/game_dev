@@ -1,6 +1,6 @@
 import { Bot as Fencer, skills } from '@gf/ai/lab/bot'
 import { Combatant } from '@gf/combat'
-import { angleDelta, type Entity, type Game, hashString, Name, Order, Player, Rng, Transform, yawOf } from '@gf/core'
+import { angleDelta, type Entity, type Game, hashString, hypot, Name, Order, Player, Rng, Transform, yawOf } from '@gf/core'
 import { Caster } from '@gf/magic'
 import { Motor, PlayerControl } from '@gf/movement'
 import { Vector3 } from 'three'
@@ -143,7 +143,7 @@ export class Bot {
     const facing = cam ? new Vector3(0, 0, -1).applyQuaternion(cam.quaternion) : new Vector3(0, 0, -1)
     const want = at.clone().sub(from)
     const dyaw = angleDelta(yawOf(facing.x, facing.z), yawOf(want.x, want.z))
-    const pitch = Math.atan2(want.y, Math.hypot(want.x, want.z)) - Math.asin(Math.max(-1, Math.min(1, facing.y)))
+    const pitch = Math.atan2(want.y, hypot(want.x, want.z)) - Math.asin(Math.max(-1, Math.min(1, facing.y)))
     const cap = (v: number) => Math.max(-0.12, Math.min(0.12, v * strength))
     this.game.input.addLook(-cap(dyaw), cap(pitch))
   }
@@ -166,7 +166,7 @@ export class Bot {
   ): Promise<boolean> {
     const { within = 2, timeout = 90, sprint = true, quiet = false } = o
     const goal = new Vector3(to.x, to.y ?? 0, to.z)
-    const flat = () => Math.hypot(goal.x - this.position.x, goal.z - this.position.z)
+    const flat = () => hypot(goal.x - this.position.x, goal.z - this.position.z)
     if (sprint) this.hold('sprint')
     let best = flat()
     let stuck = 0
@@ -463,7 +463,7 @@ export const standardScenarios: Scenario[] = [
         const r = bot.rng.range(15, 45)
         const goal = new Vector3(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r)
         bot.hold('sprint')
-        for (let t = 0; t < 8 && Math.hypot(goal.x - bot.position.x, goal.z - bot.position.z) > 3; t += 0.1) {
+        for (let t = 0; t < 8 && hypot(goal.x - bot.position.x, goal.z - bot.position.z) > 3; t += 0.1) {
           bot.steer(goal)
           bot.aim(goal, 0.06)
           if (bot.rng.chance(0.03)) await bot.press('jump', 0.12)

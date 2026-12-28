@@ -1,4 +1,4 @@
-import { angleDelta, clamp, damp, type Entity, yawOf } from '@gf/core'
+import { angleDelta, clamp, damp, type Entity, hypot, yawOf } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
 import { type Behavior, mix, type Option } from '../brain/script.ts'
@@ -68,7 +68,7 @@ export function tendCompanion(c: Companion, dt: number) {
   const l = leaderOf(c)
   const m = l?.motor
   if (!l || !m) return
-  const speed = Math.hypot(m.velocity.x, m.velocity.z)
+  const speed = hypot(m.velocity.x, m.velocity.z)
   if (speed > 1) c.heading += angleDelta(c.heading, yawOf(m.velocity.x, m.velocity.z)) * (1 - Math.exp(-2.2 * dt))
   // Hurry enough to close the gap, whatever the leader is up to.
   const far = apart(c)
@@ -89,7 +89,7 @@ const follow = (c: Companion): Option => ({
     for (;;) {
       const l = leaderOf(c)
       if (!l) return
-      const speed = l.motor ? Math.hypot(l.motor.velocity.x, l.motor.velocity.z) : 0
+      const speed = l.motor ? hypot(l.motor.velocity.x, l.motor.velocity.z) : 0
       const far = apart(c)
       const near = c.o.distance + 1.6
       if (settled && far < near + 1.4 && speed < 2.2) {
@@ -129,7 +129,7 @@ const catchUp = (c: Companion): Option => ({
     if (c.order.do !== 'follow' || c.down > 0) return false
     const l = leaderOf(c)
     if (!l) return false
-    const far = Math.hypot(apart(c), l.t.position.y - me.at.y)
+    const far = hypot(apart(c), l.t.position.y - me.at.y)
     if (far > LOST * 1.7) return true
     const lost = far > LOST || (far > 10 && (me.legs.failed || me.legs.stuck > 2.5))
     return lost && !me.ai.conditions.seen(me.at)
@@ -244,7 +244,7 @@ const hideBehind = (c: Companion): Option => ({
         if (!l || !p) return
         const x = l.t.position.x - p.at.x
         const z = l.t.position.z - p.at.z
-        const d = Math.hypot(x, z) || 1
+        const d = hypot(x, z) || 1
         v.set(l.t.position.x + (x / d) * 5, l.t.position.y, l.t.position.z + (z / d) * 5)
         const goal = me.ai.grid.nearest(v, me.legs.ability, 3) ?? v
         if (flat(me.at, goal) > 1.5) {

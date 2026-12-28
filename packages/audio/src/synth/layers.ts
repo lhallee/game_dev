@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Rng } from '@gf/core/math/rng'
 import { applyFilter, type Curve, curveAt, fromDb, Noise, Svf, saturate, semitones } from './dsp.ts'
 import type { Envelope, GrainLayer, Layer, Material, NoiseLayer, PluckLayer, StrikeLayer, ToneLayer, VoiceLayer, Vowel } from './types.ts'
@@ -120,7 +121,7 @@ function modesOf(m: MaterialModel, freq: number, decay: number, t: Take): Mode[]
     const gain = fromDb(m.tilt * i + t.rng.range(-3.5, 1.5))
     const free = (m.ring * decay * t.rng.range(0.85, 1.15)) / (f / 1000) ** m.damping
     // Large bells really do ring for a minute. In a game, six seconds is plenty.
-    const t60 = free / Math.hypot(1, free / 6)
+    const t60 = free / hypot(1, free / 6)
     if (m.split) {
       const s = semitones((m.split * t.rng.range(0.6, 1.4)) / 200)
       out.push({ freq: f * s, gain: gain * 0.6, t60 }, { freq: f / s, gain: gain * 0.5, t60: t60 * 0.85 })

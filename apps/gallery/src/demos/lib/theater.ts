@@ -1,6 +1,6 @@
 /** A valley to cast spells in: a lake, a wood, an old tower, and someone to aim at. */
 import { Combatant, combatModule, Fighter } from '@gf/combat'
-import { at, clamp, type Entity, hash01, lerp, Player, smoothstep, Transform } from '@gf/core'
+import { at, clamp, type Entity, hash01, hypot, lerp, Player, smoothstep, Transform } from '@gf/core'
 import { Caster, type Magic, magicModule, type SpellDef, waiveCosts } from '@gf/magic'
 import { spellbook } from '@gf/magic/book/index'
 import { cameraModule, Motor, movementModule, playerModule } from '@gf/movement'
@@ -29,15 +29,15 @@ const wander = (x: number, z: number, size: number, seed: number) =>
   noiseAtCpu(x / size / 4 + seed * 0.173, z / size / 4 + seed * 0.291, 0) * 2 - 1
 
 export function groundHeight(x: number, z: number): number {
-  const far = Math.hypot(x, z)
+  const far = hypot(x, z)
   let h = 1.15 + wander(x, z, 7, 1) * 0.16
   // The lake fills an uneven bowl.
   const lx = (x - PLACES.lake.x) / 1.2
   const lz = z - PLACES.lake.z
-  const shore = Math.hypot(lx, lz) + wander(x, z, 16, 4) * 5
+  const shore = hypot(lx, lz) + wander(x, z, 16, 4) * 5
   h -= smoothstep(27, 13, shore) * 6
   // The tower stands on a knoll.
-  h += smoothstep(17, 6, Math.hypot(x - PLACES.tower.x, z - PLACES.tower.z)) * 2.3
+  h += smoothstep(17, 6, hypot(x - PLACES.tower.x, z - PLACES.tower.z)) * 2.3
   // Hills close the valley in, and mountains stand behind them.
   const hills = smoothstep(52, 240, far)
   h += hills * hills * (26 + wander(x, z, 70, 2) * 34)
@@ -71,9 +71,9 @@ const source: LandSource = {
         const wz = z + (j / cells) * size
         const h = groundHeight(wx, wz)
         t.heights[k] = h
-        const near = Math.hypot(wx - PLACES.lake.x, wz - PLACES.lake.z) < 60
+        const near = hypot(wx - PLACES.lake.x, wz - PLACES.lake.z) < 60
         t.water[k] = near && h < WATER + 1.5 ? WATER : DRY
-        const wood = smoothstep(17, 9, Math.hypot((wx - PLACES.wood.x) / 1.1, (wz - PLACES.wood.z) / 1.9))
+        const wood = smoothstep(17, 9, hypot((wx - PLACES.wood.x) / 1.1, (wz - PLACES.wood.z) / 1.9))
         const patch = wander(wx, wz, 5, 12)
         t.kinds[k] =
           near && h < WATER + 0.32
@@ -87,7 +87,7 @@ const source: LandSource = {
                   : patch > 0.1
                     ? kind('meadow')
                     : kind('grass')
-        t.trees[k] = Math.hypot(wx, wz) > 150 && h < 330 ? 150 : 0
+        t.trees[k] = hypot(wx, wz) > 150 && h < 330 ? 150 : 0
         t.moisture[k] = 90
       }
     return t
@@ -418,9 +418,9 @@ function wood(render: RenderService) {
   spots.push([-15, -27], [-17.5, -31], [3.5, -43], [7, -40], [-19, 6], [-22, 2], [13, -48])
   spots.forEach(([x, z], i) => {
     const h = groundHeight(x, z)
-    if (h < WATER + 0.6 || Math.hypot(x - PLACES.tower.x, z - PLACES.tower.z) < 6) return
+    if (h < WATER + 0.6 || hypot(x - PLACES.tower.x, z - PLACES.tower.z) < 6) return
     const p = kinds[Math.floor(hash01(i, 7) * kinds.length)]
-    const m = p.mesh(Math.min(Math.hypot(x, z) > 45 ? 2 : 1, p.lods.length - 1))
+    const m = p.mesh(Math.min(hypot(x, z) > 45 ? 2 : 1, p.lods.length - 1))
     m.position.set(x, h - 0.1, z)
     m.rotation.y = hash01(i, 8) * 6.28
     m.scale.setScalar(lerp(0.75, 1.15, hash01(i, 9)))

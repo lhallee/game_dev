@@ -1,4 +1,4 @@
-import { clamp, simplex2, smoothstep } from '@gf/core'
+import { clamp, hypot, simplex2, smoothstep } from '@gf/core'
 import type { CleanElevation } from './clean.ts'
 import type { Position } from './era.ts'
 import { geoDistance } from './geodesy.ts'
@@ -85,7 +85,7 @@ export async function riverLevels(elevation: CleanElevation, path: Position[]): 
   )
   const lengths = path
     .slice(1)
-    .map((p, i) => Math.hypot(mercU(p[1]) - mercU(path[i][1]), mercV(p[0]) - mercV(path[i][0])) * world * pixelSize(Z, p[0]))
+    .map((p, i) => hypot(mercU(p[1]) - mercU(path[i][1]), mercV(p[0]) - mercV(path[i][0])) * world * pixelSize(Z, p[0]))
   // The end that lies lower is downstream.
   const down = levels[levels.length - 1] <= levels[0]
   if (!down) {
@@ -117,7 +117,7 @@ export function winding(path: Position[], width: number): { points: Position[]; 
   /** Where the river heads as it passes a known point. */
   const heading = (k: number) => {
     const [a, b] = [ways[Math.max(0, k - 1)], ways[Math.min(ways.length - 1, k)]]
-    const l = Math.hypot(a.x + b.x, a.y + b.y) || 1
+    const l = hypot(a.x + b.x, a.y + b.y) || 1
     return { x: (a.x + b.x) / l, y: (a.y + b.y) / l }
   }
   const points: Position[] = []

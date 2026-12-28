@@ -1,4 +1,4 @@
-import { Rng } from '@gf/core'
+import { hypot, Rng } from '@gf/core'
 
 /**
  * A small toolkit for drawing ornament in code. The idea behind all of it is
@@ -42,7 +42,7 @@ export function brush(pts: readonly Pt[], width: (t: number) => number): string 
     const b = pts[Math.min(pts.length - 1, i + 1)]
     const dx = b[0] - a[0]
     const dy = b[1] - a[1]
-    const len = Math.hypot(dx, dy) || 1
+    const len = hypot(dx, dy) || 1
     const w = width(i / Math.max(1, pts.length - 1)) / 2
     left.push([pts[i][0] - (dy / len) * w, pts[i][1] + (dx / len) * w])
     right.push([pts[i][0] + (dy / len) * w, pts[i][1] - (dx / len) * w])
@@ -125,7 +125,7 @@ export function rough(pts: readonly Pt[], width: (t: number) => number, seed: nu
   for (let i = 0; i < pts.length; i++) {
     const a = pts[Math.max(0, i - 1)]
     const b = pts[Math.min(pts.length - 1, i + 1)]
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const len = hypot(b[0] - a[0], b[1] - a[1]) || 1
     const nx = -(b[1] - a[1]) / len
     const ny = (b[0] - a[0]) / len
     const w = width(i / Math.max(1, pts.length - 1)) / 2

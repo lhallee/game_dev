@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import { type Clip, findClip } from '../clip/clip.ts'
 import { swingClip } from '../clip/swing.ts'
@@ -294,7 +294,7 @@ export class Actor extends Puppet implements Performer {
   moved(kind: string, speed: number) {
     if (this.dead) return
     const m = this.moving
-    const flat = Math.hypot(m.velocity.x, m.velocity.z)
+    const flat = hypot(m.velocity.x, m.velocity.z)
     const busy = this.busy
     switch (kind) {
       case 'jump':
@@ -363,7 +363,7 @@ export class Actor extends Puppet implements Performer {
 
   private get travelling() {
     const m = this.moving
-    return !m.grounded || Math.hypot(m.velocity.x, m.velocity.z) > 0.5
+    return !m.grounded || hypot(m.velocity.x, m.velocity.z) > 0.5
   }
 
   override update(dt: number, around: Surroundings = {}) {

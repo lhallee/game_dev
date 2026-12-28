@@ -1,4 +1,4 @@
-import { hash01 } from '@gf/core'
+import { hash01, hypot } from '@gf/core'
 import type { Mechanics, Rope } from '@gf/physics'
 import { noiseAt, type RenderService, SurfaceMaterial } from '@gf/render'
 import {
@@ -110,7 +110,7 @@ export class Lines {
     if (this.changed) this.arrange()
     let first = true
     for (const l of this.lines.values()) {
-      if (first && Math.hypot(l.rope.points[0] - this.anchor.x, l.rope.points[2] - this.anchor.z) > 1500)
+      if (first && hypot(l.rope.points[0] - this.anchor.x, l.rope.points[2] - this.anchor.z) > 1500)
         this.move(new Vector3().fromArray(l.rope.points))
       first = false
       this.write(l, alpha)

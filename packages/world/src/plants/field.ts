@@ -1,4 +1,4 @@
-import { clamp, type Entity, type Game, hash01, type Impact, Order, Player, simplex2, Transform, tune } from '@gf/core'
+import { clamp, type Entity, type Game, hash01, hypot, type Impact, Order, Player, simplex2, Transform, tune } from '@gf/core'
 import { Layer, type StaticHandle } from '@gf/physics'
 import { Flora, type Plant } from '@gf/procgen/flora/flora'
 import { buildPlant, type PlantBody, plantBody } from '@gf/procgen/flora/grow'
@@ -487,7 +487,7 @@ export class PlantField {
     const out: Eye[] = []
     const add = (x: number, z: number, tall: number, low: number) => {
       // Most of the time a player stands right in front of the camera.
-      for (const e of out) if (Math.hypot(e.x - x, e.z - z) <= Math.min(e.tall - tall, e.low - low)) return
+      for (const e of out) if (hypot(e.x - x, e.z - z) <= Math.min(e.tall - tall, e.low - low)) return
       out.push({ x, z, tall, low })
     }
     const { reach, lowReach } = this
@@ -911,7 +911,7 @@ export class PlantField {
       if (stump) chunk.extras.push(stump)
     }
     const { events } = this.game
-    const length = Math.hypot(toward.x, toward.z) || 1
+    const length = hypot(toward.x, toward.z) || 1
     events.emit('sound', { name: 'branch/creak', at: p.position.clone() })
     this.falls.add({
       group,
@@ -953,7 +953,7 @@ export class PlantField {
     for (const p of this.near(x, z, reach)) {
       const dx = p.position.x - x
       const dz = p.position.z - z
-      const force = i.power * (1.15 - Math.hypot(dx, dz) / reach)
+      const force = i.power * (1.15 - hypot(dx, dz) / reach)
       const spare = force - feel.topple - p.girth * feel.sturdy
       if (spare < 0 || p.height < 1.5) continue
       if (this.falls.count < feel.falling)
@@ -1000,7 +1000,7 @@ export class PlantField {
   private burnAt(x: number, z: number, seed: number): number {
     let most = 0
     for (const b of this.burns) {
-      const d = Math.hypot(b.x - x, b.z - z) / b.radius
+      const d = hypot(b.x - x, b.z - z) / b.radius
       if (d < 1) most = Math.max(most, b.amount * clamp((1 - d) * 2.2 + (seed - 0.5) * 0.3, 0, 1))
     }
     return most
@@ -1012,14 +1012,19 @@ export class PlantField {
     return () => this.tracked.delete(target)
   }
 
-  private *points(): Generator<{ x: number; z: number }> {
+  /** Where the players and everyone tracked are. The list is used again, so don't keep it. */
+  private points(): readonly Vector3[] {
     const { world } = this.game
-    for (const e of world.query(Player, Transform)) yield world.need(e, Transform).position
+    const { bodies } = this
+    bodies.length = 0
+    world.each([Player, Transform], (_e, _p, t) => bodies.push(t.position))
     for (const t of this.tracked) {
       const at = t instanceof Vector3 ? t : world.get(t, Transform)?.position
-      if (at) yield at
+      if (at) bodies.push(at)
     }
+    return bodies
   }
+  private readonly bodies: Vector3[] = []
 
   /** Give trunks near the players a collider, and take it away again behind them. */
   private solidify() {
@@ -1106,11 +1111,10 @@ const bodyOf = (species: string, how: { seed: number; season: PlantSeason; snow:
 }
 
 /** Has this place moved far enough, or its reach changed, so that other squares may be wanted? */
-const strayed = (e: Eye, was: Eye | undefined) =>
-  !was || Math.hypot(e.x - was.x, e.z - was.z) > 3 || e.tall !== was.tall || e.low !== was.low
+const strayed = (e: Eye, was: Eye | undefined) => !was || hypot(e.x - was.x, e.z - was.z) > 3 || e.tall !== was.tall || e.low !== was.low
 
 const distanceTo = (p: { x: number; z: number }, x: number, z: number, size: number) =>
-  Math.hypot(Math.max(x - p.x, 0, p.x - x - size), Math.max(z - p.z, 0, p.z - z - size))
+  hypot(Math.max(x - p.x, 0, p.x - x - size), Math.max(z - p.z, 0, p.z - z - size))
 
 function touches(e: LandEdit, x: number, z: number, size: number): boolean {
   const [x0, z0, x1, z1] = editBounds(e)

@@ -1,5 +1,5 @@
 import { hitSpec } from '@gf/combat'
-import { angleDelta, approachAngle, clamp, DEG, type Entity, yawOf, yawToDir } from '@gf/core'
+import { angleDelta, approachAngle, clamp, DEG, type Entity, hypot, yawOf, yawToDir } from '@gf/core'
 import { launch } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -289,7 +289,7 @@ function* shoot(me: Mind, s: Of<'shoot'>): Script {
 function landing(me: Mind, goal: Vector3, max: number, short: number): Vector3 {
   const dx = goal.x - me.at.x
   const dz = goal.z - me.at.z
-  const d = Math.hypot(dx, dz) || 1e-6
+  const d = hypot(dx, dz) || 1e-6
   let go = clamp(d - short, 0, max)
   const out = new Vector3()
   const { grid } = me.ai
@@ -431,7 +431,7 @@ function* hop(me: Mind, s: Of<'hop'>): Script {
   me.legs.lookAt(p.entity)
   const x = p.at.x - me.at.x
   const z = p.at.z - me.at.z
-  const d = Math.hypot(x, z) || 1
+  const d = hypot(x, z) || 1
   const side = s.direction === 'left' ? 1 : s.direction === 'right' ? -1 : me.rng.sign()
   const [gx, gz] = s.direction === 'back' ? [-x, -z] : s.direction === 'forward' ? [x, z] : [z * side, -x * side]
   const reach = s.direction === 'forward' ? Math.min(s.distance, Math.max(0, me.gap(p) - 0.4)) : s.distance

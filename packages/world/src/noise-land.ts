@@ -1,4 +1,4 @@
-import { clamp, hash01, hashString, lerp, Rng, saturate, smoothstep } from '@gf/core'
+import { clamp, hash01, hashString, hypot, lerp, Rng, saturate, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandFeature, type LandSource, type LandTile } from './source.ts'
 import { landPool } from './terrain/pool.ts'
 import type { GroundKind } from './types.ts'
@@ -356,7 +356,7 @@ export class NoiseField {
       const a = this.inland(px + e, pz)
       const b = this.inland(px - e * 0.5, pz + e * 0.866)
       const c = this.inland(px - e * 0.5, pz - e * 0.866)
-      const steep = Math.hypot(a - (b + c) * 0.5, (b - c) * 0.866) / (e * 1.5)
+      const steep = hypot(a - (b + c) * 0.5, (b - c) * 0.866) / (e * 1.5)
       const value = (1 + steep ** 4) ** 0.25
       this.hastes.set(key, value)
       return value
@@ -435,7 +435,7 @@ export class NoiseField {
     if (!Number.isNaN(n.level)) return n.level
     const to = this.downstream(n)
     let own = this.valley(n.x, n.z)
-    if (to) n.level = own > 0 || this.level(to) > 0 ? Math.max(own, this.level(to) + Math.hypot(to.x - n.x, to.z - n.z) * 0.0008) : 0
+    if (to) n.level = own > 0 || this.level(to) > 0 ? Math.max(own, this.level(to) + hypot(to.x - n.x, to.z - n.z) * 0.0008) : 0
     else {
       // A lake stands no higher than the lowest point of its rim.
       const r = this.lakeSize(n) * 1.1
@@ -509,7 +509,7 @@ export class NoiseField {
     // Each stream leaves along its own direction and arrives along the next one's, so tributaries join smoothly.
     const ax = b.x - a.x
     const az = b.z - a.z
-    const k1 = next ? Math.hypot(ax, az) / Math.hypot(next.x - b.x, next.z - b.z) : 1
+    const k1 = next ? hypot(ax, az) / hypot(next.x - b.x, next.z - b.z) : 1
     const bx = next ? (next.x - b.x) * k1 : ax
     const bz = next ? (next.z - b.z) * k1 : az
     const points = new Float64Array((SEGMENTS + 1) * 2)
@@ -629,7 +629,7 @@ export class NoiseField {
     const k = Math.min(s * 0.1, a * 1.2)
     hit.distance = k > 1 ? a - (Math.max(0, k - (b - a)) ** 2 / k) * 0.25 : a
     for (const l of bin.lakes) {
-      const d = Math.hypot(l.x - px, l.z - pz) - l.radius
+      const d = hypot(l.x - px, l.z - pz) - l.radius
       if (d < hit.lake) {
         hit.lake = d
         hit.lakeLevel = l.level
@@ -837,7 +837,7 @@ export class NoiseField {
     const larger = this.carve(at.x * wave, at.z * wave, o, lie.h, this.around)
     const sx = lie.x + larger.x
     const sz = lie.z + larger.z
-    const slope = Math.max(1e-6, Math.hypot(sx, sz))
+    const slope = Math.max(1e-6, hypot(sx, sz))
     // Waves travel across the slope, so their troughs run down it.
     const strength = smoothstep(0.04, 0.5, slope) * (0.25 + 0.75 * away) * rugged
     p = { ...at, wx: (-sz / slope) * 6.9, wz: (sx / slope) * 6.9, phase: this.n.pick(h, 683) * 1.7, strength }
@@ -939,7 +939,7 @@ export class NoiseField {
       const px = mid.x(k)
       const pz = mid.z(k)
       const g = wide.cubic(px, pz)
-      steepness[k] = Math.hypot(g.x, g.z)
+      steepness[k] = hypot(g.x, g.z)
       mid.v[k] = g.v
       if (erosion > 0 && g.v > 0.5) {
         const cut = this.carve(px, pz, octaves, g.v, this.here).h * smoothstep(0.5, 30, g.v)
@@ -1000,7 +1000,7 @@ export class NoiseField {
         const r = i < cells ? k + 1 : k
         const u = j > 0 ? k - n : k
         const d = j < cells ? k + n : k
-        const slope = Math.hypot((heights[r] - heights[l]) / ((r - l) * step), (heights[d] - heights[u]) / (((d - u) / n) * step))
+        const slope = hypot((heights[r] - heights[l]) / ((r - l) * step), (heights[d] - heights[u]) / (((d - u) / n) * step))
         const px = x + i * step
         const pz = z + j * step
         const mottled =

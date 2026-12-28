@@ -1,6 +1,6 @@
 import { retime } from '@gf/combat'
 import { longsword } from '@gf/combat/movesets/longsword'
-import { DEG, yawOf } from '@gf/core'
+import { DEG, hypot, yawOf } from '@gf/core'
 import { area } from '../../attacks/area.ts'
 import { type StrikeDef, step } from '../../attacks/def.ts'
 import type { Mind } from '../../brain/mind.ts'
@@ -43,7 +43,7 @@ function* lunge(me: Mind, windup: number): Script {
   )
   if (me.recall('shatters')) {
     const yaw = yawOf(x - from.x, z - from.z)
-    const length = Math.hypot(me.at.x - from.x, me.at.z - from.z) + 1
+    const length = hypot(me.at.x - from.x, me.at.z - from.z) + 1
     me.ai.strikes.warn(
       me.entity,
       {

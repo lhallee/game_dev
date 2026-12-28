@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp, Rng, smoothstep as step01 } from '@gf/core'
+import { clamp, hash01, hypot, lerp, Rng, smoothstep as step01 } from '@gf/core'
 import { noiseAt, noiseAtCpu, SurfaceMaterial } from '@gf/render'
 import {
   abs,
@@ -37,7 +37,7 @@ const ridge = (x: number, y: number) => 1 - Math.abs(noiseAtCpu(x, y, 0) * 2 - 1
 function ground(x: number, z: number): number {
   const dx = x - PEAK.x
   const dz = z - PEAK.z
-  const r = Math.hypot(dx, dz)
+  const r = hypot(dx, dz)
   const a = Math.atan2(dz, dx) / (Math.PI * 2)
   const k = clamp(1 - r / PEAK.radius, 0, 1)
   // Rain cuts gullies that run straight down the cone.
@@ -170,7 +170,7 @@ const cells = (x: number, y: number): [number, number] => {
   for (let v = -1; v <= 1; v++)
     for (let u = -1; u <= 1; u++) {
       const [cx, cy] = [i + u, j + v]
-      const d = Math.hypot(cx + hash01(cx, cy) - x, cy + hash01(cx + 57, cy + 31) - y)
+      const d = hypot(cx + hash01(cx, cy) - x, cy + hash01(cx + 57, cy + 31) - y)
       if (d < a) [a, b] = [d, a]
       else if (d < b) b = d
     }
@@ -254,7 +254,7 @@ export default demo({
         for (let j = -9; j <= 9; j++) {
           const x = (i + (j & 1) * 0.5) * R * Math.sqrt(3)
           const z = j * R * 1.5
-          const d = Math.hypot(x, z) / reach
+          const d = hypot(x, z) / reach
           if (d > 1) continue
           const h = Math.round((tall * (1 - d ** 1.6) * lerp(0.55, 1.12, hash01(i + seed, j)) + 0.1) * 5) / 5
           const y = ground(cx + x, cz + z) - 0.4
@@ -278,7 +278,7 @@ export default demo({
     causeway.frustumCulled = false
     render.add(causeway)
     const top = Math.max(
-      ...spots.map((m) => (Math.hypot(m.elements[12] + 3.6, m.elements[14] + 1.2) < 0.2 ? m.elements[13] + m.elements[5] / 2 : -9)),
+      ...spots.map((m) => (hypot(m.elements[12] + 3.6, m.elements[14] + 1.2) < 0.2 ? m.elements[13] + m.elements[5] / 2 : -9)),
     )
     render.add(place(traveler('#5b2f38', '#d8c3a4'), -3.6, top, -1.2, 1, -0.35))
     for (let i = 0; i < 16; i++) {

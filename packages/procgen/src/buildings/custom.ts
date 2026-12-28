@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder, PartOptions } from '../geo/builder.ts'
 import { hang, mix3, rect, type V2, type V3 } from '../geo/shapes.ts'
 import { nest } from '../props/civic.ts'
@@ -23,7 +24,7 @@ const vault = (w: number, h: number, straight: number) => {
       if (s > straight + arc) return { p: [r, total - s], n: [1, 0] }
       const a = Math.PI * (1 - (s - straight) / arc)
       const n: V2 = [Math.cos(a) / r, Math.sin(a) / rise]
-      const l = Math.hypot(n[0], n[1])
+      const l = hypot(n[0], n[1])
       return { p: [Math.cos(a) * r, straight + Math.sin(a) * rise], n: [n[0] / l, n[1] / l] }
     },
   }

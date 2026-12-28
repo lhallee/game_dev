@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Button, Group, Icon, Leaf, Rich, SectionHead, Spread, Tabs, useFrame, useUi } from '../components/index.tsx'
 import { Stats } from '../components/item.tsx'
@@ -69,7 +70,7 @@ export function usePan(o: { min: number; max: number; start: number }) {
     const s = at.current
     const { right, zoom } = readSticks()
     const unit = ui.size.peek().unit
-    const stick = Math.hypot(right.x, right.y) > 0 ? right : null
+    const stick = hypot(right.x, right.y) > 0 ? right : null
     if (stick) {
       s.tx -= stick.x * 1300 * unit * dt
       s.ty -= stick.y * 1300 * unit * dt
@@ -101,8 +102,8 @@ export function usePan(o: { min: number; max: number; start: number }) {
         // Two fingers: spread to zoom.
         const q = others[0]
         const r = el.getBoundingClientRect()
-        const before = Math.hypot(p.x - q.x, p.y - q.y)
-        const after = Math.hypot(e.clientX - q.x, e.clientY - q.y)
+        const before = hypot(p.x - q.x, p.y - q.y)
+        const after = hypot(e.clientX - q.x, e.clientY - q.y)
         if (before > 0) zoomBy(after / before, (e.clientX + q.x) / 2 - r.left - r.width / 2, (e.clientY + q.y) / 2 - r.top - r.height / 2)
       }
       const share = others.length ? 0.5 : 1

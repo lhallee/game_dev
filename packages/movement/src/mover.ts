@@ -1,4 +1,4 @@
-import { DEG, type Entity, type Game, type TransformData } from '@gf/core'
+import { DEG, type Entity, type Game, hypot, type TransformData } from '@gf/core'
 import type { RAPIER } from '@gf/physics'
 import { Vector3 } from 'three'
 import { along, type Collide, follow, Ground, type Hull, MoveReport, SKIN, Touch } from './collide.ts'
@@ -80,7 +80,7 @@ export class Mover {
     this.p = p
     this.dt = dt
     const w = m.intent.move
-    const len = Math.hypot(w.x, w.z)
+    const len = hypot(w.x, w.z)
     this.amount = Math.min(1, len)
     if (len > 1e-4) this.wish.set(w.x / len, 0, w.z / len)
     else this.wish.set(0, 0, 0)
@@ -91,7 +91,7 @@ export class Mover {
   }
   /** Level speed. */
   get speed() {
-    return Math.hypot(this.m.velocity.x, this.m.velocity.z)
+    return hypot(this.m.velocity.x, this.m.velocity.z)
   }
   /** Cosine of the steepest slope this character stands on. */
   get walkable() {
@@ -171,7 +171,7 @@ export class Mover {
     const walkable = sliding ? SLIDE_SLOPE : this.walkable
     const v = m.velocity
     const speed = v.length()
-    const level = Math.hypot(v.x, v.z)
+    const level = hypot(v.x, v.z)
     before.copy(v)
     back.copy(feet)
     if (speed > 1e-4) collide.move(feet, v, dt, this.raised(), true, walkable, this.report)
@@ -199,7 +199,7 @@ export class Mover {
       }
     }
 
-    let kept = level > 1e-4 ? Math.min(1, Math.hypot(v.x, v.z) / level) : 1
+    let kept = level > 1e-4 ? Math.min(1, hypot(v.x, v.z) / level) : 1
     if (this.report.wall) {
       this.touchWall(before)
       // Brushing along a wall shouldn't cost speed. Running into one should.
@@ -225,7 +225,7 @@ export class Mover {
     feet.y = ground.y
     if (ground.leaning && v.dot(ground.steep) < 0) v.addScaledVector(ground.steep, -v.dot(ground.steep))
 
-    const now = Math.hypot(v.x, v.z)
+    const now = hypot(v.x, v.z)
     if (now > 1e-4) {
       heading.set(v.x / now, 0, v.z / now)
       along(heading, ground.normal, v).multiplyScalar(speed * kept)
@@ -278,11 +278,11 @@ export class Mover {
     v.z -= s.platformVelocity.z
 
     // Going down a slope turns falling into speed. Going up one costs a little, but never most of it.
-    const level = Math.hypot(v.x, v.z)
+    const level = hypot(v.x, v.z)
     if (level > 0.05) {
       heading.set(v.x / level, 0, v.z / level)
       along(heading, ground.normal, tangent)
-      const down = level * Math.hypot(tangent.x, tangent.z) - impact * tangent.y
+      const down = level * hypot(tangent.x, tangent.z) - impact * tangent.y
       const limit = this.wantsSlide ? Number.POSITIVE_INFINITY : Math.max(level, p.run.sprint)
       v.copy(tangent).multiplyScalar(Math.max(level * 0.9, Math.min(down, limit)))
     } else v.set(0, 0, 0)

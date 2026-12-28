@@ -1,5 +1,5 @@
 import { ellipsoid, limb, type Sdf, scut, smin } from '@gf/anim/model/sdf'
-import { Rng } from '@gf/core'
+import { hypot, Rng } from '@gf/core'
 import { SurfaceMaterial } from '@gf/render'
 import { attribute, exp, mix, positionLocal, smoothstep, uniform, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
@@ -74,9 +74,9 @@ function mold(height: number, radius: number, seed: number): THREE.BufferGeometr
     r: rng.range(0.1, 0.18) * radius,
   }))
   const f: Sdf = (x, y, z) => {
-    const r = Math.hypot(x, z)
+    const r = hypot(x, z)
     let d = Math.max(r - radius * (1 + 0.05 * Math.sin(y * 40 + seed)), y - height + 0.35 * r * Math.sin(Math.atan2(z, x) + seed), -y)
-    d = scut(d, Math.hypot(r, (y - height) * 1.4) - radius * 0.78, radius * 0.25)
+    d = scut(d, hypot(r, (y - height) * 1.4) - radius * 0.78, radius * 0.25)
     for (const k of drips) {
       const x0 = Math.cos(k.a) * radius
       const z0 = Math.sin(k.a) * radius

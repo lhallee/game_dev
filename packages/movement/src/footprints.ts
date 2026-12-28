@@ -1,4 +1,4 @@
-import { type GameModule, Order, Transform } from '@gf/core'
+import { type GameModule, hypot, Order, Transform } from '@gf/core'
 import { Motor } from './motor.ts'
 import { MoveState } from './state.ts'
 
@@ -48,7 +48,7 @@ export function footprintsModule(o: { surfaces?: string[] } = {}): GameModule {
 }
 
 function heading(x: number, z: number): [number, number] {
-  const speed = Math.hypot(x, z)
+  const speed = hypot(x, z)
   // Slow feet press straight down. Fast ones drag the grass along.
   const lean = Math.min(0.9, speed * 0.1) / Math.max(speed, 1e-3)
   return [x * lean, z * lean]

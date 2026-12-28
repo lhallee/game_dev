@@ -1,5 +1,5 @@
 import { type HitEvent, type HitSpec, hitSpec } from '@gf/combat'
-import { DEG, type Entity, type Game, yawToDir } from '@gf/core'
+import { DEG, type Entity, type Game, hypot, yawToDir } from '@gf/core'
 import { Vector3 } from 'three'
 import { type Being, type Crowd, heightOf, radiusOf } from '../crowd.ts'
 import type { Answer, Telegraph } from '../types.ts'
@@ -244,7 +244,7 @@ export class Strikes {
       const p = b.t.position
       if (s.def.body !== undefined) {
         const o = source?.t.position
-        if (!o || Math.hypot(p.x - o.x, p.z - o.z) > s.def.body + radiusOf(b)) continue
+        if (!o || hypot(p.x - o.x, p.z - o.z) > s.def.body + radiusOf(b)) continue
       } else if (!inArea(t.area, t.at, t.yaw, p.x, p.z, radiusOf(b))) continue
       if (p.y > t.at.y + t.height || p.y + heightOf(b) < t.at.y - 1.5) {
         // On a slope, "above" means above the ground they're over, not above the attacker.

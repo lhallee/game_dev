@@ -1,4 +1,4 @@
-import { type Element, fbm2, Rng, ridged2, smoothstep } from '@gf/core'
+import { type Element, fbm2, hypot, Rng, ridged2, smoothstep } from '@gf/core'
 import type { AbilitySlot, ItemView, MapTerrain, StatLine } from './models/index.ts'
 import type { UiService } from './service.ts'
 
@@ -24,7 +24,7 @@ export const sampleHeight = (x: number, z: number) => {
   const across = Math.abs(u - bend) / (0.27 + 0.08 * Math.sin(v * 7 + 2))
   const along = Math.max(0, Math.abs(v) - 0.33) / 0.12
   const coast = 1 - across - along * along + fbm2(u * 9, v * 9, { octaves: 5, seed: 4 }) * 0.42
-  const isle = 0.5 - Math.hypot(u - 0.36, v + 0.26) * 7 + fbm2(u * 14, v * 14, { octaves: 4, seed: 9 }) * 0.4
+  const isle = 0.5 - hypot(u - 0.36, v + 0.26) * 7 + fbm2(u * 14, v * 14, { octaves: 4, seed: 9 }) * 0.4
   const land = Math.max(coast, isle)
   const hills = ridged2(u * 5.5, v * 5.5, { octaves: 5, seed: 2 }) ** 1.4
   return land < 0 ? land * 90 : smoothstep(0, 0.5, land) * (30 + hills * 420 * smoothstep(0.15, 0.7, coast)) + land * 26
@@ -1158,7 +1158,7 @@ export function fillSample(ui: UiService, o: SampleOptions = {}) {
   ]
   map.explored.value = (x, z) => {
     const ragged = fbm2(x / 300, z / 300, { octaves: 3, seed: 8 }) * 230
-    return seen.some((p) => Math.hypot(p.x - x, p.z - z) < 480 + ragged)
+    return seen.some((p) => hypot(p.x - x, p.z - z) < 480 + ragged)
   }
   map.actions = {
     setWaypoint: (p) => {

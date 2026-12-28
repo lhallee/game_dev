@@ -4,7 +4,7 @@
  * here draws, so the whole bout also runs in Node.
  */
 import { type Combat, Combatant, Fighter, type FighterData, movesets, Reaction, rangeOf, retime, type Threat } from '@gf/combat'
-import { at, type Entity, type Game, Order, Player, Rng, Transform, yawOf } from '@gf/core'
+import { at, type Entity, type Game, hypot, Order, Player, Rng, Transform, yawOf } from '@gf/core'
 import { Motor } from '@gf/movement'
 import * as THREE from 'three'
 
@@ -163,7 +163,7 @@ export class Bout {
   /** Meters between two bodies. */
   gap(a: Entity, b: Entity) {
     const [p, q] = [this.part(a), this.part(b)]
-    return Math.max(0, Math.hypot(p.at.x - q.at.x, p.at.z - q.at.z) - p.body.radius - q.body.radius)
+    return Math.max(0, hypot(p.at.x - q.at.x, p.at.z - q.at.z) - p.body.radius - q.body.radius)
   }
 
   private step(dt: number) {
@@ -315,7 +315,7 @@ export class Director {
   /** Push the stick in a fixed direction. */
   steer(x: number, z: number) {
     this.toward = null
-    this.strength = Math.hypot(x, z)
+    this.strength = hypot(x, z)
     this.way.set(x, 0, z)
   }
   *wait(seconds: number): Step {

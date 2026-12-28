@@ -1,4 +1,5 @@
 import type { Entity } from '@gf/core'
+import { hypot } from '@gf/core'
 import type { FieldKind, Field as StoneField } from '@gf/physics'
 import { Vector3 } from 'three'
 import type { Cast } from './cast.ts'
@@ -150,7 +151,7 @@ export class Field extends Construct {
   /** Is a point inside? */
   holds(p: { x: number; y: number; z: number }): boolean {
     const d = this.position
-    return Math.hypot(p.x - d.x, p.z - d.z) < this.radius && p.y > d.y - 2 && p.y < d.y + this.height
+    return hypot(p.x - d.x, p.z - d.z) < this.radius && p.y > d.y - 2 && p.y < d.y + this.height
   }
 
   override finish(fade = 0.5) {

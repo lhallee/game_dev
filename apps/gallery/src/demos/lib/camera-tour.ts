@@ -1,4 +1,4 @@
-import { at, type Entity, type Game, Order, Transform, yawOf } from '@gf/core'
+import { at, type Entity, type Game, hypot, Order, Transform, yawOf } from '@gf/core'
 import {
   bossIntro,
   type CameraService,
@@ -208,7 +208,7 @@ export class CameraTour {
     const b = world.need(this.cast.player, Transform).position
     const x = b.x - a.x
     const z = b.z - a.z
-    const d = Math.hypot(x, z) || 1
+    const d = hypot(x, z) || 1
     const near = Math.max(-1, Math.min(1, (d - gap) / 3))
     m.intent.move.set((x / d) * near - (z / d) * 0.45, 0, (z / d) * near + (x / d) * 0.45).clampLength(0, 1)
     m.intent.sprint = d > gap * 1.5

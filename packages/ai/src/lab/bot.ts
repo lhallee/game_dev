@@ -1,7 +1,7 @@
 import { Combatant, type CombatService, type Threat } from '@gf/combat'
 import { Projectile } from '@gf/combat/projectiles'
 import { Fighter, Reaction } from '@gf/combat/state'
-import { clamp, type Entity, type Game, Rng, Transform, yawOf } from '@gf/core'
+import { clamp, type Entity, type Game, hypot, Rng, Transform, yawOf } from '@gf/core'
 import { Motor, requestMove } from '@gf/movement'
 import { Solid } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -105,7 +105,7 @@ export class Bot {
       if (!skill.defends || a.target !== entity || !this.rng.chance(skill.reads) || this.rng.chance(skill.greed)) return
       const b = this.ai.crowd.get(a.entity)
       const at = game.world.get(entity, Transform)?.position
-      if (!b || !at || Math.hypot(b.t.position.x - at.x, b.t.position.z - at.z) > radiusOf(b) + 5) return
+      if (!b || !at || hypot(b.t.position.x - at.x, b.t.position.z - at.z) > radiusOf(b) + 5) return
       this.wary.from = this.ai.now + skill.reaction * clamp(this.rng.gauss(1, 0.2), 0.6, 1.8)
       this.wary.until = this.wary.from + 0.5
     })
@@ -247,7 +247,7 @@ export class Bot {
         const hide = this.coverFrom(g.source, at)
         if (!hide) return this.dodgeWhen(left + read.error < 0.1, v, read)
         w.subVectors(hide, at)
-        if (Math.hypot(w.x, w.z) > 0.35) this.go(w, true)
+        if (hypot(w.x, w.z) > 0.35) this.go(w, true)
         return true
       }
       case 'jump': {
@@ -330,8 +330,8 @@ export class Bot {
       if (!s || !t || s.stuck || s.owner === null) continue
       const x = at.x - t.position.x
       const z = at.z - t.position.z
-      const d = Math.hypot(x, z)
-      const speed = Math.hypot(s.velocity.x, s.velocity.z)
+      const d = hypot(x, z)
+      const speed = hypot(s.velocity.x, s.velocity.z)
       if (d > 14 || speed < 1 || !this.combat.hostile(s.owner, this.entity)) continue
       if ((s.velocity.x * x + s.velocity.z * z) / (speed * d || 1) < 0.93) continue
       const owner = s.owner
@@ -377,7 +377,7 @@ export class Bot {
     if (read.done) return this.ai.now < this.busyUntil
     if (!ready) return false
     const m = this.game.world.need(this.entity, Motor)
-    const len = Math.hypot(direction.x, direction.z) || 1
+    const len = hypot(direction.x, direction.z) || 1
     m.intent.move.set(direction.x / len, 0, direction.z / len)
     requestMove(m, 'dodge')
     read.done = true
@@ -390,7 +390,7 @@ export class Bot {
     if (!p) return w.set(1, 0, 0)
     const x = at.x - p.x
     const z = at.z - p.z
-    const d = Math.hypot(x, z) || 1
+    const d = hypot(x, z) || 1
     return w.set(-z / d + (x / d) * 0.3, 0, x / d + (z / d) * 0.3)
   }
 
@@ -403,11 +403,11 @@ export class Bot {
       if (f.risen < 0.8) return
       const x = t.position.x - p.x
       const z = t.position.z - p.z
-      const d = Math.hypot(x, z)
+      const d = hypot(x, z)
       if (d < 0.5) return
       const r = 'radius' in f.shape ? f.shape.radius : 1
       const hide = new Vector3(t.position.x + (x / d) * (r + 0.7), at.y, t.position.z + (z / d) * (r + 0.7))
-      const far = Math.hypot(hide.x - at.x, hide.z - at.z)
+      const far = hypot(hide.x - at.x, hide.z - at.z)
       if (far < near) {
         near = far
         best = hide
@@ -442,7 +442,7 @@ export class Bot {
     let d = Number.POSITIVE_INFINITY
     for (const b of this.ai.crowd.all)
       if (b.body && !b.body.dead && this.combat.hostile(b.entity, this.entity))
-        d = Math.min(d, Math.hypot(b.t.position.x - at.x, b.t.position.z - at.z) - radiusOf(b))
+        d = Math.min(d, hypot(b.t.position.x - at.x, b.t.position.z - at.z) - radiusOf(b))
     return d
   }
 
@@ -454,7 +454,7 @@ export class Bot {
       const c = b.body
       if (!c || c.dead || c.protected || !this.combat.hostile(this.entity, b.entity)) continue
       const p = b.t.position
-      let d = Math.hypot(p.x - at.x, p.z - at.z) - radiusOf(b)
+      let d = hypot(p.x - at.x, p.z - at.z) - radiusOf(b)
       if (p.y - at.y > 2.4 || this.below(b, at)) d += 30
       if (b.entity === this.target) d -= 1.5
       // Anyone who plays for a minute learns to go for whoever keeps sending more.
@@ -489,7 +489,7 @@ export class Bot {
     if (now - walk.last > 0.1) Object.assign(walk, { x: at.x, z: at.z, from: now })
     walk.last = now
     if (now - walk.from > 0.5) {
-      if (Math.hypot(at.x - walk.x, at.z - walk.z) < 0.6) {
+      if (hypot(at.x - walk.x, at.z - walk.z) < 0.6) {
         walk.around = now + 0.7
         this.strafe *= -1
       }
@@ -515,7 +515,7 @@ export class Bot {
     const p = b.t.position
     const x = p.x - at.x
     const z = p.z - at.z
-    const gap = Math.hypot(x, z) - radiusOf(b) - 0.35
+    const gap = hypot(x, z) - radiusOf(b) - 0.35
     const m = world.need(this.entity, Motor)
     const f = world.get(this.entity, Fighter)
     const r = world.get(this.entity, Reaction)
@@ -525,7 +525,7 @@ export class Bot {
       const perch = this.ai.ownerOf(e)
       const q = perch === e ? null : world.get(perch, Transform)?.position
       if (f?.attack) return
-      if (q) this.go(Math.hypot(at.x - q.x, at.z - q.z) > 0.2 ? w.set(at.x - q.x, 0, at.z - q.z) : w.set(1, 0, 0), false)
+      if (q) this.go(hypot(at.x - q.x, at.z - q.z) > 0.2 ? w.set(at.x - q.x, 0, at.z - q.z) : w.set(1, 0, 0), false)
       else this.go(w.set(x, 0, z), false)
       return
     }
@@ -555,7 +555,7 @@ export class Bot {
 
   /** Whether the next step in a direction leads onto ground it knows is about to be struck. */
   private marked(now: number, at: Vector3, x: number, z: number): boolean {
-    const d = Math.hypot(x, z) || 1
+    const d = hypot(x, z) || 1
     for (const s of this.ai.strikes.active) {
       const g = s.telegraph
       const read = this.reads.get(`s${g.id}`)
@@ -587,7 +587,7 @@ export class Bot {
 
   private go(d: { x: number; z: number }, sprint: boolean) {
     const m = this.game.world.need(this.entity, Motor)
-    const len = Math.hypot(d.x, d.z)
+    const len = hypot(d.x, d.z)
     if (len < 1e-3) return
     m.intent.move.set(d.x / len, 0, d.z / len)
     m.intent.sprint = sprint

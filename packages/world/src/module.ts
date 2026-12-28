@@ -1,4 +1,4 @@
-import { type Entity, type Game, type GameModule, lerp, Order, Player, Transform } from '@gf/core'
+import { type Entity, type Game, type GameModule, hypot, lerp, Order, Player, Transform } from '@gf/core'
 import { Vector3 } from 'three'
 import { GROUND_KINDS, type LandFeature, type LandSource } from './source.ts'
 import { LandColliders } from './terrain/colliders.ts'
@@ -121,6 +121,12 @@ function sizes(minSize: number) {
   return { minSize, levels: Math.log2(32768 / minSize) + 1 }
 }
 
+interface Point {
+  x: number
+  z: number
+  radius: number
+}
+
 interface Tracked {
   target: Vector3 | Entity
   radius: number
@@ -212,23 +218,27 @@ class LandImpl implements LandService {
     else for (const p of this.points()) this.store.hold(p.x, p.z, p.radius)
   }
 
-  /** @internal */
-  *points(): Generator<{ x: number; z: number; radius: number }> {
+  /** @internal Where ground has to be. The list is used again, so don't keep it. */
+  points(): readonly Point[] {
     const { world, time } = this.game
-    for (const e of world.query(Player, Transform)) {
-      const p = world.need(e, Transform).position
-      yield { x: p.x, z: p.z, radius: this.solid }
+    const { places } = this
+    let n = 0
+    const add = (at: Vector3, radius: number) => {
+      const p = (places[n++] ??= { x: 0, z: 0, radius: 0 })
+      p.x = at.x
+      p.z = at.z
+      p.radius = radius
     }
+    world.each([Player, Transform], (_e, _p, t) => add(t.position, this.solid))
     for (const t of this.tracked) {
-      if (t.until < time.elapsed) {
-        this.tracked.delete(t)
-        continue
-      }
       const at = t.target instanceof Vector3 ? t.target : world.get(t.target, Transform)?.position
-      if (at) yield { x: at.x, z: at.z, radius: t.radius }
+      if (at && t.until >= time.elapsed) add(at, t.radius)
       else this.tracked.delete(t)
     }
+    places.length = n
+    return places
   }
+  private readonly places: Point[] = []
 
   deform(x: number, z: number, radius: number, depth: number, o: DeformOptions = {}) {
     this.store.edit({ kind: 'crater', x, z, radius, depth, rim: o.rim ?? (depth > 0 ? 0.22 : 0) })
@@ -258,7 +268,7 @@ class LandImpl implements LandService {
     const line: number[] = []
     for (let k = 0; k < points.length - 1; k++) {
       const [a, b] = [points[k], points[k + 1]]
-      const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / step))
+      const n = Math.max(1, Math.round(hypot(b.x - a.x, b.z - a.z) / step))
       for (let i = k === 0 ? 0 : 1; i <= n; i++) line.push(lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n))
     }
     const count = line.length / 2

@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { rect, spline, type V2, type V3 } from '../geo/shapes.ts'
 import { defineWeapon, mark } from './define.ts'
 import { gem, grip, tassel } from './parts.ts'
@@ -88,7 +89,7 @@ for (const [style, s] of Object.entries(bows))
         const end = path[n]
         const before = path[n - 1]
         const d: V3 = [0, end[1] - before[1], end[2] - before[2]]
-        const l = Math.hypot(d[1], d[2])
+        const l = hypot(d[1], d[2])
         if (s.tips)
           b.tube(
             spline(

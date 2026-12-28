@@ -1,4 +1,4 @@
-import { at } from '@gf/core'
+import { at, hypot } from '@gf/core'
 import { MovementLab } from './lab.ts'
 import { requestMove } from './motor.ts'
 import { movementProfile } from './profile.ts'
@@ -320,7 +320,7 @@ export async function measureMovement(profile: string): Promise<MovementMetrics>
 /** Fly a circle around the origin, nose slightly up. */
 function circle(lab: MovementLab) {
   const { x, z } = lab.feet
-  const r = Math.max(0.5, Math.hypot(x, z))
+  const r = Math.max(0.5, hypot(x, z))
   // Along the circle, leaning inward when outside it and outward when inside.
   const pull = Math.max(-1, Math.min(1.2, (r - 6) / 5))
   const degrees = (Math.atan2(-(z / r - (x / r) * pull), -(-x / r - (z / r) * pull)) * 180) / Math.PI

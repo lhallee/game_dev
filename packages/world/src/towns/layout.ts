@@ -1,4 +1,4 @@
-import { angleDelta, clamp, hashString, lerp, Rng, simplex2, smoothstep, yawOf } from '@gf/core'
+import { angleDelta, clamp, hashString, hypot, lerp, Rng, simplex2, smoothstep, yawOf } from '@gf/core'
 import type { GroundKind } from '../types.ts'
 import { type PublicBuilding, type RoleStyle, type TownCustoms, townCustoms } from './customs.ts'
 import {
@@ -249,11 +249,11 @@ export class Layout {
     return sum / 16
   }
   away(x: number, z: number) {
-    return Math.hypot(x - this.middle.x, z - this.middle.z)
+    return hypot(x - this.middle.x, z - this.middle.z)
   }
   /** Is this too close to a house a story has put here? Until they've been turned to a street, they count as round. */
   private taken(x: number, z: number, gap: number) {
-    return this.fixed.some((f) => (f.rect ? outside(f.rect, x, z) : Math.hypot(f.spec.x - x, f.spec.z - z) - f.reach) < gap)
+    return this.fixed.some((f) => (f.rect ? outside(f.rect, x, z) : hypot(f.spec.x - x, f.spec.z - z) - f.reach) < gap)
   }
 
   /** The site's own middle, or the nearest dry and fairly level ground. */
@@ -266,7 +266,7 @@ export class Layout {
         const [a, r] = [(i / Math.max(1, ring * 6)) * Math.PI * 2, (ring * site.radius) / 14]
         const [x, z] = [site.x + Math.cos(a) * r, site.z + Math.sin(a) * r]
         const g = this.gradient(x, z, 10)
-        let cost = (this.wet(x, z, 9) ? 40 : 0) + Math.max(0, Math.hypot(g.x, g.z) - 0.12) * 60 + ring
+        let cost = (this.wet(x, z, 9) ? 40 : 0) + Math.max(0, hypot(g.x, g.z) - 0.12) * 60 + ring
         // Houses in a ring all depend on the ground around one point.
         if (this.ringed) for (const r of [18, 30, 42]) if (this.wet(x, z, r)) cost += 9
         if (cost < least) {
@@ -327,7 +327,7 @@ export class Layout {
       role,
       model,
       form,
-      reach: Math.max(...[0, 2].flatMap((i) => [1, 3].map((j) => Math.hypot(form.box[i], form.box[j])))),
+      reach: Math.max(...[0, 2].flatMap((i) => [1, 3].map((j) => hypot(form.box[i], form.box[j])))),
       rect: null,
     })
   }
@@ -404,7 +404,7 @@ export class Layout {
       const bend = 0.13 * simplex2(gone / 95, o.rank * 7.3, salt)
       const h0 = this.height(at.x, at.z)
       if (o.goal) {
-        const left = Math.hypot(o.goal.x - at.x, o.goal.z - at.z)
+        const left = hypot(o.goal.x - at.x, o.goal.z - at.z)
         if (left < STEP * 1.6) {
           points.push(o.goal)
           return { points, to: null, done: true }
@@ -439,7 +439,7 @@ export class Layout {
       const met = this.meets(at, best.at, points.length === 1 ? (o.parent ?? null) : null, o.rank === 0 ? 0 : 7)
       if (met) {
         // Turning onto a street from too close beside it would leave a sliver of land in between.
-        if (Math.hypot(met.at.x - at.x, met.at.z - at.z) < 2.5 && points.length > 1) points.pop()
+        if (hypot(met.at.x - at.x, met.at.z - at.z) < 2.5 && points.length > 1) points.pop()
         points.push(met.at)
         return { points, to: met.way, done: true }
       }
@@ -490,7 +490,7 @@ export class Layout {
         } else if (t === null && first > 1 && snap > 0) {
           const u = along(c.x, c.z, d.x, d.z, b.x, b.z)
           const at = { x: lerp(c.x, d.x, u), z: lerp(c.z, d.z, u) }
-          const gap = Math.hypot(at.x - b.x, at.z - b.z)
+          const gap = hypot(at.x - b.x, at.z - b.z)
           if (gap < snap + way.width / 2 && 1 + gap < first) {
             first = 1 + gap
             best = { way, at }
@@ -509,7 +509,7 @@ export class Layout {
     const start = this.freeSpot(middle)
     // Along the slope, along the shore, and past whatever a story has put here.
     const g = this.gradient(start.x, start.z, clamp(radius * 0.3, 12, 40))
-    const steep = Math.hypot(g.x, g.z)
+    const steep = hypot(g.x, g.z)
     const shore = this.shoreward(start, radius * 1.4)
     const chance = this.rng.fork('main').range(0, Math.PI)
     let heading = chance
@@ -582,7 +582,7 @@ export class Layout {
       for (const p of points)
         for (const f of this.fixed) {
           const [dx, dz] = [p.x - f.spec.x, p.z - f.spec.z]
-          const d = Math.hypot(dx, dz) || 1
+          const d = hypot(dx, dz) || 1
           const need = f.reach + this.manner.widths[0] / 2 + 1.2
           if (d < need) {
             p.x = f.spec.x + (dx / d) * need
@@ -735,7 +735,7 @@ export class Layout {
           (w) =>
             (w.from === b.way || w.to === b.way) &&
             [w.line.end(0), w.line.end(w.line.segments)].some(
-              (q) => Math.hypot(q.x - p.x, q.z - p.z) < manner.block[0] * 0.55 && Math.hypot(q.x - p.x, q.z - p.z) > 3,
+              (q) => hypot(q.x - p.x, q.z - p.z) < manner.block[0] * 0.55 && hypot(q.x - p.x, q.z - p.z) > 3,
             ),
         )
       )
@@ -855,7 +855,7 @@ export class Layout {
   fits(r: Rect, o: { gap?: number; street?: number; relief?: number; reach?: number } = {}): boolean {
     if (this.away(r.x, r.z) > (o.reach ?? this.radius * 1.12)) return false
     const { gap = 0.4, street = 0.4 } = o
-    const reach = Math.hypot(r.hw, r.hd)
+    const reach = hypot(r.hw, r.hd)
     if (this.square && touching(r, this.squareRect(this.square), 0.2)) return false
     if (this.solids.some(r.x, r.z, reach + gap, (s) => touching(r, s, gap))) return false
     if (this.lines.some(r.x, r.z, reach + street + 1, (s) => segmentToRect(s.a, s.b, r) < s.half + street)) return false
@@ -907,7 +907,7 @@ export class Layout {
     const front = anchors.find((a) => a.kind === 'door' && (a.dir?.[2] ?? -1) < -0.5)
     const door = turned(at.x, at.z, yaw, clamp(front?.at[0] ?? 0, box[0] + 0.6, box[2] - 0.6), box[1] - 0.7)
     const near = f.line.point(clamp(f.line.nearest(door.x, door.z).s, f.round, f.line.length - f.round))
-    const d = Math.hypot(near.x - door.x, near.z - door.z)
+    const d = hypot(near.x - door.x, near.z - door.z)
     // The path stops where the street begins.
     const t = d > f.half ? (d - f.half * 0.8) / d : 0
     return { ...at, yaw, way: { x: lerp(door.x, near.x, t), z: lerp(door.z, near.z, t) } }
@@ -971,7 +971,7 @@ export class Layout {
     })
     goals.sort((a, b) => a.cost - b.cost)
     for (const g of goals.slice(0, 16)) {
-      const length = Math.hypot(g.at.x - lot.door.x, g.at.z - lot.door.z)
+      const length = hypot(g.at.x - lot.door.x, g.at.z - lot.door.z)
       if (length > this.radius * 2 + 80) break
       const { points, to, done } = this.grow(lot.door, heading, { length: length * 1.9 + 24, rank: 2, straight: 4, goal: g.at })
       if (!done || points.some((p, i) => i && this.crossesHouse(points[i - 1], p))) continue
@@ -980,12 +980,7 @@ export class Layout {
     }
   }
   private crossesHouse(a: Spot, b: Spot): boolean {
-    return this.solids.some(
-      (a.x + b.x) / 2,
-      (a.z + b.z) / 2,
-      Math.hypot(b.x - a.x, b.z - a.z) / 2 + 1,
-      (r) => segmentToRect(a, b, r) < 0.35,
-    )
+    return this.solids.some((a.x + b.x) / 2, (a.z + b.z) / 2, hypot(b.x - a.x, b.z - a.z) / 2 + 1, (r) => segmentToRect(a, b, r) < 0.35)
   }
 
   nearestStreet(x: number, z: number): { way: Way; at: Spot; d: number } | null {
@@ -1006,7 +1001,7 @@ export class Layout {
       const { s } = w.line.nearest(door.x, door.z)
       for (const o of [0, 4, -4, 8, -8, 13, -13]) {
         const at = w.line.point(s + o)
-        goals.push({ at, d: Math.hypot(at.x - door.x, at.z - door.z) })
+        goals.push({ at, d: hypot(at.x - door.x, at.z - door.z) })
       }
     }
     if (this.square) {
@@ -1022,7 +1017,7 @@ export class Layout {
       const blocked = this.solids.some(
         (door.x + at.x) / 2,
         (door.z + at.z) / 2,
-        Math.hypot(at.x - door.x, at.z - door.z) / 2 + 1,
+        hypot(at.x - door.x, at.z - door.z) / 2 + 1,
         (r) => r !== ignore && segmentToRect(door, at, r) < 0.35,
       )
       if (!blocked && !this.wetLine(door, at)) return at
@@ -1030,7 +1025,7 @@ export class Layout {
     return null
   }
   private wetLine(a: Spot, b: Spot): boolean {
-    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3)
+    const n = Math.ceil(hypot(b.x - a.x, b.z - a.z) / 3)
     for (let i = 0; i <= n; i++) if (this.ground.waterAt(lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n)) !== null) return true
     return false
   }
@@ -1210,8 +1205,8 @@ export class Layout {
         const model = this.modelOf(this.styleOf(p.role), 1 + rng.int(0, 3))
         const r = rectOf(at.x, at.z, yaw, sketch(model).box)
         const { hw, hd } = r
-        if (this.solids.some(r.x, r.z, Math.hypot(hw, hd) + 1, (q) => touching(r, q, 0.8))) continue
-        if (this.lines.some(r.x, r.z, Math.hypot(hw, hd) + 1, (l) => segmentToRect(l.a, l.b, r) < l.half + 0.3)) continue
+        if (this.solids.some(r.x, r.z, hypot(hw, hd) + 1, (q) => touching(r, q, 0.8))) continue
+        if (this.lines.some(r.x, r.z, hypot(hw, hd) + 1, (l) => segmentToRect(l.a, l.b, r) < l.half + 0.3)) continue
         this.addLot(at, yaw, model, p.role, this.nextId(), null)
         left--
       }
@@ -1256,7 +1251,7 @@ export class Layout {
     if (site.wall?.ring && site.wall.ring.length > 2) {
       ring = site.wall.ring.map((p) => ({ x: p.x, z: p.z }))
       const [a, b] = [ring[0], ring[ring.length - 1]]
-      if (Math.hypot(a.x - b.x, a.z - b.z) < 1) ring.pop()
+      if (hypot(a.x - b.x, a.z - b.z) < 1) ring.pop()
     } else {
       // How far the houses reach in each direction, taken wide enough that corners fall inside.
       const points = this.lots.flatMap((l) => corners(rectOf(l.x, l.z, l.yaw, l.box)))
@@ -1280,7 +1275,7 @@ export class Layout {
           const t = crossing(a, b, c, d)
           if (t === null) continue
           const at = { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) }
-          if (gates.some((g) => Math.hypot(g.x - at.x, g.z - at.z) < 9)) continue
+          if (gates.some((g) => hypot(g.x - at.x, g.z - at.z) < 9)) continue
           const out = turned(0, 0, 0, d.z - c.z, c.x - d.x)
           const sign = (at.x - middle.x) * out.x + (at.z - middle.z) * out.z > 0 ? 1 : -1
           gates.push({ ...at, yaw: yawOf(out.x * sign, out.z * sign), width: w.width + 1.4 })
@@ -1298,8 +1293,8 @@ export class Layout {
     const add = (at: Spot, yaw: number, seed: number) => {
       const model = this.modelOf(style, seed)
       const r = rectOf(at.x, at.z, yaw, sketch(model).box)
-      if (this.relief(r) > 4 || this.solids.some(r.x, r.z, Math.hypot(r.hw, r.hd) + 1, (q) => touching(r, q, 0.3))) return
-      if (this.lines.some(r.x, r.z, Math.hypot(r.hw, r.hd) + 1, (l) => segmentToRect(l.a, l.b, r) < l.half + 0.2)) return
+      if (this.relief(r) > 4 || this.solids.some(r.x, r.z, hypot(r.hw, r.hd) + 1, (q) => touching(r, q, 0.3))) return
+      if (this.lines.some(r.x, r.z, hypot(r.hw, r.hd) + 1, (l) => segmentToRect(l.a, l.b, r) < l.half + 0.2)) return
       this.addLot(at, yaw, model, 'tower', this.nextId(), null)
     }
     for (const g of gates.slice(0, strong ? 8 : 1))
@@ -1310,7 +1305,7 @@ export class Layout {
     for (let i = 0; i < n; i++) {
       const p = line.pose(((i + 0.5) / n) * line.length)
       const inward = yawOf(this.middle.x - p.x, this.middle.z - p.z)
-      if (!gates.some((g) => Math.hypot(g.x - p.x, g.z - p.z) < 14)) add(p, inward, 1 + (i % 2))
+      if (!gates.some((g) => hypot(g.x - p.x, g.z - p.z) < 14)) add(p, inward, 1 + (i % 2))
     }
   }
 
@@ -1333,7 +1328,7 @@ export class Layout {
       const lane = this.ways.find((w) => w.door === l)
       const near = this.nearestStreet(l.way.x, l.way.z)
       if (!lane && near) {
-        const walk = Math.hypot(l.door.x - l.way.x, l.door.z - l.way.z)
+        const walk = hypot(l.door.x - l.way.x, l.door.z - l.way.z)
         const onSquare = this.square && outside(this.squareRect(this.square), l.way.x, l.way.z) < near.d - near.way.width / 2
         const street = onSquare && this.square ? heightOfSquare(this.square, l.way.x, l.way.z) : this.heightOn(near.way, l.way.x, l.way.z)
         const rise = 0.14 + walk * 0.28
@@ -1407,7 +1402,7 @@ export class Layout {
     const e = (this.height(r.x + r.hw * r.cos, r.z - r.hw * r.sin) - this.height(r.x - r.hw * r.cos, r.z + r.hw * r.sin)) / (2 * r.hw)
     const n = (this.height(r.x + r.hd * r.sin, r.z + r.hd * r.cos) - this.height(r.x - r.hd * r.sin, r.z - r.hd * r.cos)) / (2 * r.hd)
     // Any steeper and a market couldn't stand on it.
-    const k = Math.min(1, 0.06 / Math.max(1e-6, Math.hypot(e, n)))
+    const k = Math.min(1, 0.06 / Math.max(1e-6, hypot(e, n)))
     s.tilt = turned(0, 0, s.yaw, e * k, n * k)
     let [sum, count] = [0, 0]
     for (const [i, p] of main.line.points.entries())

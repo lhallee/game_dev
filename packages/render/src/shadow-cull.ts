@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import * as THREE from 'three/webgpu'
 
@@ -96,7 +97,7 @@ export class ShadowCuller {
       }
       plane(0, 0, 0, -1, -from)
       plane(1, 0, 0, 1, to)
-      const [lx, ly] = [Math.hypot(1, tanX), Math.hypot(1, tanY)]
+      const [lx, ly] = [hypot(1, tanX), hypot(1, tanY)]
       plane(2, 1 / lx, 0, -tanX / lx, 0)
       plane(3, -1 / lx, 0, -tanX / lx, 0)
       plane(4, 0, 1 / ly, -tanY / ly, 0)

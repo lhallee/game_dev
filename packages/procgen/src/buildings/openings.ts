@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder, PartOptions } from '../geo/builder.ts'
 import { arch, rect, type V2, type V3 } from '../geo/shapes.ts'
 import type { BuildContext } from './define.ts'
@@ -417,7 +418,7 @@ export function railing(b: Builder, path: V3[], h: number, look: PartOptions, ga
     const up = (p: V3, y: number): V3 => [p[0], p[1] + y, p[2]]
     b.beam(up(a, h - 0.02), up(d, h - 0.02), 0.09, 0.05, { front: [0, 1, 0], ...look })
     b.beam(up(a, 0.12), up(d, 0.12), 0.05, 0.05, { front: [0, 1, 0], ...look })
-    const l = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2])
+    const l = hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2])
     const n = Math.max(1, Math.round(l / gap))
     for (let k = 1; k < n; k++) {
       const t = k / n

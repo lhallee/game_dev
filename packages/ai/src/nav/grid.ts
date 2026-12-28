@@ -1,4 +1,5 @@
 import type { Entity, Game } from '@gf/core'
+import { hypot } from '@gf/core'
 import { Layer, type PhysicsService } from '@gf/physics'
 import type { Land } from '@gf/world'
 import { Vector3 } from 'three'
@@ -137,6 +138,7 @@ export class NavGrid {
         if (!t) {
           t = new NavTile(tx, tz, y)
           this.tiles.set(key(tx, tz), t)
+          this.last = null
           this.queue.push(t)
         }
         if (!t.ready) all = false
@@ -163,6 +165,7 @@ export class NavGrid {
     for (const [k, t] of this.tiles) {
       if (keep((t.tx + 0.5) * TILE_SIZE, (t.tz + 0.5) * TILE_SIZE)) continue
       this.tiles.delete(k)
+      this.last = null
       const i = this.queue.indexOf(t)
       if (i >= 0) this.queue.splice(i, 1)
     }
@@ -173,9 +176,14 @@ export class NavGrid {
 
   /** The measured tile at a position, or null while it's unknown. */
   tileAt(x: number, z: number): NavTile | null {
-    const t = this.tiles.get(key(Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)))
+    const tx = Math.floor(x / TILE_SIZE)
+    const tz = Math.floor(z / TILE_SIZE)
+    // A search asks about neighbors all the time, and nearly all of them are on the same tile.
+    let t = this.last
+    if (!t || t.tx !== tx || t.tz !== tz) t = this.last = this.tiles.get(key(tx, tz)) ?? null
     return t?.ready ? t : null
   }
+  private last: NavTile | null = null
 
   /**
    * Find the floor at a spot whose height is between `y - down` and `y + up`,
@@ -235,7 +243,7 @@ export class NavGrid {
           if (!t) continue
           const k = this.find(t, x, z, at.y, 2.5, 4)
           if (k < 0 || !this.allows(t, k, a)) continue
-          const d = Math.hypot(x - at.x, z - at.z) + Math.abs(t.heights[k] - at.y) * 0.5
+          const d = hypot(x - at.x, z - at.z) + Math.abs(t.heights[k] - at.y) * 0.5
           if (d < best) {
             best = d
             out.set(x, t.heights[k], z)
@@ -307,7 +315,7 @@ export class NavGrid {
     const k = c * LEVELS
     const h = land.heightAt(x, z)
     const e = CELL
-    const slope = Math.hypot(land.heightAt(x + e, z) - land.heightAt(x - e, z), land.heightAt(x, z + e) - land.heightAt(x, z - e)) / (2 * e)
+    const slope = hypot(land.heightAt(x + e, z) - land.heightAt(x - e, z), land.heightAt(x, z + e) - land.heightAt(x, z - e)) / (2 * e)
     const water = land.waterAt(x, z)
     const deep = water !== null && water - h > WADE
     t.heights.fill(Number.NaN, k, k + LEVELS)

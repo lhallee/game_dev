@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useAction, useFrame, useUi } from '../context.tsx'
@@ -311,7 +312,7 @@ export function SlotGrid({
     const move = (e: PointerEvent) => {
       const s = start.current
       if (!s || e.pointerId !== s.pointer) return
-      if (!moving.current && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) {
+      if (!moving.current && hypot(e.clientX - s.x, e.clientY - s.y) > 8) {
         moving.current = true
         setLifted(s.id)
       }
@@ -434,8 +435,8 @@ export function Radial<T extends { id: string; icon: string; label: string; dim?
   }
   useFrame(() => {
     const { right, left } = readSticks()
-    const s = Math.hypot(right.x, right.y) > 0.3 ? right : left
-    if (Math.hypot(s.x, s.y) > 0.3) pick(s.x, s.y)
+    const s = hypot(right.x, right.y) > 0.3 ? right : left
+    if (hypot(s.x, s.y) > 0.3) pick(s.x, s.y)
   })
   useEffect(() => {
     // The pointer is locked during play, so movement adds up into a direction instead of a position.
@@ -444,7 +445,7 @@ export function Radial<T extends { id: string; icon: string; label: string; dim?
         const a = aim.current
         a.x += e.movementX
         a.y += e.movementY
-        const len = Math.hypot(a.x, a.y)
+        const len = hypot(a.x, a.y)
         if (len > 90) {
           a.x *= 90 / len
           a.y *= 90 / len
@@ -456,7 +457,7 @@ export function Radial<T extends { id: string; icon: string; label: string; dim?
       if (!r) return
       const x = e.clientX - (r.left + r.width / 2)
       const y = e.clientY - (r.top + r.height / 2)
-      if (Math.hypot(x, y) > r.width * 0.12) pick(x, y)
+      if (hypot(x, y) > r.width * 0.12) pick(x, y)
     }
     window.addEventListener('pointermove', move)
     return () => window.removeEventListener('pointermove', move)

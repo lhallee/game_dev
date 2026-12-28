@@ -1,5 +1,5 @@
 import { Combatant } from '@gf/combat'
-import { at, type Element, type Entity, Order, Transform } from '@gf/core'
+import { at, type Element, type Entity, hypot, Order, Transform } from '@gf/core'
 import { Caster, type SpellDef, SpellHand, spellsIn } from '@gf/magic'
 import { spellbook } from '@gf/magic/book/index'
 import { leadOf, momentsOf, type SpellScene, sceneLength, sceneOf } from '@gf/magic/book/scenes'
@@ -228,7 +228,7 @@ class Projector {
     const spell = magic.spell(scene.incoming as string)
     const speed = spell.deliver?.find((d) => d.kind === 'bolt')?.speed ?? 60
     const from = world.need(hero, Transform).position
-    const flight = Math.hypot(from.x - x, from.z - z) / speed
+    const flight = hypot(from.x - x, from.z - z) / speed
     if (this.t < go + 0.1 - flight - spell.timing.gather - (spell.timing.hold ?? 0)) return
     this.done.thrown = true
     magic.cast(this.foe, spell.id, { target: hero })

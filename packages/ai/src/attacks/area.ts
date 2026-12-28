@@ -1,4 +1,4 @@
-import { DEG, TAU } from '@gf/core'
+import { DEG, hypot, TAU } from '@gf/core'
 import type { Vector3 } from 'three'
 import type { Area } from '../types.ts'
 
@@ -24,7 +24,7 @@ export function reachOf(a: Area): number {
       return a.outer
     case 'line':
     case 'star':
-      return Math.hypot(a.length, a.width / 2)
+      return hypot(a.length, a.width / 2)
   }
 }
 
@@ -43,13 +43,13 @@ export function areaDistance(a: Area, at: { x: number; z: number }, yaw: number,
   const s = -dx * cos + dz * sin
   switch (a.kind) {
     case 'circle':
-      return Math.hypot(f, s) - a.radius
+      return hypot(f, s) - a.radius
     case 'ring': {
-      const d = Math.hypot(f, s)
+      const d = hypot(f, s)
       return Math.max(d - a.outer, a.inner - d)
     }
     case 'cone': {
-      const d = Math.hypot(f, s)
+      const d = hypot(f, s)
       const edge = d - a.radius
       if (a.angle >= 359) return Math.max(edge, a.inner - d)
       const half = (a.angle / 2) * DEG
@@ -63,7 +63,7 @@ export function areaDistance(a: Area, at: { x: number; z: number }, yaw: number,
       return box(f - a.length / 2, s, a.length / 2, a.width / 2)
     case 'star': {
       // Fold every arm onto one.
-      const d = Math.hypot(f, s)
+      const d = hypot(f, s)
       const step = TAU / a.arms
       const ang = Math.atan2(s, f)
       const folded = ang - Math.round(ang / step) * step
@@ -73,9 +73,9 @@ export function areaDistance(a: Area, at: { x: number; z: number }, yaw: number,
       let safe = Number.POSITIVE_INFINITY
       for (const c of a.safe) {
         // Offsets are given as x to the right and z backward, like the world at yaw 0.
-        safe = Math.min(safe, Math.hypot(f + c.z, s + c.x) - c.radius)
+        safe = Math.min(safe, hypot(f + c.z, s + c.x) - c.radius)
       }
-      return Math.max(Math.hypot(f, s) - a.radius, -safe)
+      return Math.max(hypot(f, s) - a.radius, -safe)
     }
   }
 }
@@ -83,7 +83,7 @@ export function areaDistance(a: Area, at: { x: number; z: number }, yaw: number,
 const box = (x: number, y: number, hx: number, hy: number) => {
   const dx = Math.abs(x) - hx
   const dy = Math.abs(y) - hy
-  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0)
+  return hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0)
 }
 
 /** Is a body standing inside? Someone whose middle is outside the drawn edge is safe. */
@@ -101,7 +101,7 @@ export function wayOut(a: Area, at: { x: number; z: number }, yaw: number, x: nu
   const e = 0.05
   const gx = areaDistance(a, at, yaw, x + e, z) - areaDistance(a, at, yaw, x - e, z)
   const gz = areaDistance(a, at, yaw, x, z + e) - areaDistance(a, at, yaw, x, z - e)
-  const len = Math.hypot(gx, gz)
+  const len = hypot(gx, gz)
   // Dead center has no best way out, so any will do.
   if (len < 1e-6) out.set(1, 0, 0)
   else out.set(gx / len, 0, gz / len)

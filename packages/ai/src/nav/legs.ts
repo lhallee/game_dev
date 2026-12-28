@@ -1,4 +1,4 @@
-import { angleDelta, clamp, damp, type Entity, hashInt, tune, yawOf, yawToDir } from '@gf/core'
+import { angleDelta, clamp, damp, type Entity, hashInt, hypot, tune, yawOf, yawToDir } from '@gf/core'
 import { launch, type MotorData, type MovementProfile, movementProfile, requestMove } from '@gf/movement'
 import { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
@@ -203,7 +203,7 @@ export class Legs {
   /** Straight-line distance to the goal along the ground. */
   distance(): number {
     const p = this.me.at
-    const flat = Math.hypot(this.at.x - p.x, this.at.z - p.z)
+    const flat = hypot(this.at.x - p.x, this.at.z - p.z)
     // Directly above or below is not there yet.
     return this.flying ? flat : Math.max(flat, Math.abs(this.at.y - p.y) > 2.2 ? Math.abs(this.at.y - p.y) : 0)
   }
@@ -353,7 +353,7 @@ export class Legs {
     compass.clear()
     const dx = this.at.x - at.x
     const dz = this.at.z - at.z
-    const d = Math.hypot(dx, dz) || 1e-6
+    const d = hypot(dx, dz) || 1e-6
     switch (this.order) {
       case 'to': {
         const next = this.wayPoint()
@@ -361,7 +361,7 @@ export class Legs {
         this.openDoors(next)
         const nx = next.x - at.x
         const nz = next.z - at.z
-        const nd = Math.hypot(nx, nz) || 1e-6
+        const nd = hypot(nx, nz) || 1e-6
         compass.want(nx / nd, nz / nd, 1, 0.65)
         break
       }
@@ -380,7 +380,7 @@ export class Legs {
         if (this.heading.lengthSq() > 0.01) compass.want(this.heading.x, this.heading.z, 0.35, 0.4)
         break
       case 'drift': {
-        const len = Math.hypot(this.at.x, this.at.z) || 1
+        const len = hypot(this.at.x, this.at.z) || 1
         compass.want(this.at.x / len, this.at.z / len, 1, 0.6)
         break
       }
@@ -417,7 +417,7 @@ export class Legs {
     let goal = this.at
     if (far > 30) {
       // Plan long trips in stretches, as the ground ahead becomes known.
-      const k = 26 / Math.hypot(this.at.x - at.x, this.at.z - at.z)
+      const k = 26 / hypot(this.at.x - at.x, this.at.z - at.z)
       goal = w.set(at.x + (this.at.x - at.x) * k, at.y, at.z + (this.at.z - at.z) * k)
     }
     const p = this.path
@@ -454,7 +454,7 @@ export class Legs {
     while (this.step < pts.length - 1) {
       const here = pts[this.step]
       const next = pts[this.step + 1]
-      const d = Math.hypot(here.at.x - at.x, here.at.z - at.z)
+      const d = hypot(here.at.x - at.x, here.at.z - at.z)
       const near = Math.max(0.35, this.ability.radius)
       if (next.kind === 'jump' || next.kind === 'drop') {
         // Line up before jumping.
@@ -467,12 +467,12 @@ export class Legs {
       else break
     }
     const cur = pts[Math.min(this.step, pts.length - 1)]
-    if ((cur.kind === 'jump' || cur.kind === 'drop') && this.step === 1 && Math.hypot(pts[0].at.x - at.x, pts[0].at.z - at.z) < 0.6) {
+    if ((cur.kind === 'jump' || cur.kind === 'drop') && this.step === 1 && hypot(pts[0].at.x - at.x, pts[0].at.z - at.z) < 0.6) {
       this.step++
       this.beginLink(cur.at)
       return cur.at
     }
-    if (this.step >= pts.length - 1 && Math.hypot(cur.at.x - at.x, cur.at.z - at.z) < 0.5) {
+    if (this.step >= pts.length - 1 && hypot(cur.at.x - at.x, cur.at.z - at.z) < 0.5) {
       // As near as it gets.
       if (path.partial && far <= 30) this.failed = true
       this.sincePath = Math.max(this.sincePath, 1)
@@ -499,7 +499,7 @@ export class Legs {
     if (!this.ability.doors) return
     const { at, ai } = this.me
     for (const door of ai.paths.doors) {
-      const d = Math.hypot(door.at.x - at.x, door.at.z - at.z)
+      const d = hypot(door.at.x - at.x, door.at.z - at.z)
       if (d > door.radius + 1.2 || Math.abs(door.at.y - at.y) > 2.5 || door.isOpen()) continue
       const ahead = (door.at.x - at.x) * (toward.x - at.x) + (door.at.z - at.z) * (toward.z - at.z)
       if (ahead > 0 || d < door.radius) door.open(this.me.entity)
@@ -540,7 +540,7 @@ export class Legs {
   }
   private firm(x: number, z: number): boolean {
     const { at } = this.me
-    return !Number.isNaN(this.floorAt(x, z, at.y, Math.hypot(x - at.x, z - at.z)))
+    return !Number.isNaN(this.floorAt(x, z, at.y, hypot(x - at.x, z - at.z)))
   }
 
   private keepSpace() {
@@ -555,7 +555,7 @@ export class Legs {
       if (Math.abs(p.y - at.y) > 2.5) continue
       const x = p.x - at.x
       const z = p.z - at.z
-      const d = Math.hypot(x, z) || 1e-3
+      const d = hypot(x, z) || 1e-3
       const touch = mine + radiusOf(b)
       const foe = b.entity === quarry
       const space = touch + (foe ? 0.15 : legTuning.space)
@@ -576,7 +576,7 @@ export class Legs {
       if (t <= 0 || t > 1.4) continue
       const cx = x + rx * t
       const cz = z + rz * t
-      const miss = Math.hypot(cx, cz)
+      const miss = hypot(cx, cz)
       if (miss > space) continue
       const strength = (1 - t / 1.4) * (1 - miss / space) * 0.9
       compass.avoid(x / d, z / d, strength, 2)
@@ -594,7 +594,7 @@ export class Legs {
       if (h.team !== undefined && h.team === me.team) continue
       const x = h.at.x - at.x
       const z = h.at.z - at.z
-      const d = Math.hypot(x, z)
+      const d = hypot(x, z)
       if (d > h.radius + 3 || Math.abs(h.at.y - at.y) > 5) continue
       if (d < h.radius) {
         // Already in it: straight out is the only good idea.
@@ -617,7 +617,7 @@ export class Legs {
     const { at } = this.me
     const x = at.x - b.at.x
     const z = at.z - b.at.z
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     const room = b.radius - this.ability.radius - d
     if (room > 2.5 || d < 1e-3) return
     compass.avoid(x / d, z / d, clamp(1.15 - room / 2.5, 0, 1), 0.6)
@@ -668,7 +668,7 @@ export class Legs {
     const up = p?.jump.gravity ?? 20
     const down = p?.jump.fall ?? 26
     const rise = to.y - me.at.y
-    const flat = Math.hypot(to.x - me.at.x, to.z - me.at.z)
+    const flat = hypot(to.x - me.at.x, to.z - me.at.z)
     const top = Math.max(rise, 0) + 0.45 + flat * 0.09
     const vy = Math.sqrt(2 * up * top)
     const seconds = vy / up + Math.sqrt((2 * (top - rise)) / down)
@@ -682,7 +682,7 @@ export class Legs {
     l.time += dt
     const x = l.to.x - this.me.at.x
     const z = l.to.z - this.me.at.z
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     const run = this.profile?.air.speed ?? 3
     const left = Math.max(0.05, l.length - l.time)
     // Steer gently toward the landing spot, no faster than the jump needs.
@@ -712,7 +712,7 @@ export class Legs {
     this.markTime += dt
     if (this.markTime < 0.5) return
     const me = this.me
-    const moved = Math.hypot(me.at.x - this.mark.x, me.at.z - this.mark.z)
+    const moved = hypot(me.at.x - this.mark.x, me.at.z - this.mark.z)
     const wanted = this.speedOf(this.pace) * this.markTime
     this.mark.copy(me.at)
     const slow = !this.arrived && moved < wanted * 0.18 && me.motor.control > 0.6
@@ -756,7 +756,7 @@ export class Legs {
     compass.clear()
     const dx = this.at.x - at.x
     const dz = this.at.z - at.z
-    const d = Math.hypot(dx, dz) || 1e-6
+    const d = hypot(dx, dz) || 1e-6
     let level = this.at.y
     switch (this.order) {
       case 'to':
@@ -772,7 +772,7 @@ export class Legs {
         compass.want(-dx / d, -dz / d, 1, 0.1)
         break
       case 'drift': {
-        const len = Math.hypot(this.at.x, this.at.z) || 1
+        const len = hypot(this.at.x, this.at.z) || 1
         compass.want(this.at.x / len, this.at.z / len, 1, 0.6)
         level = at.y - this.altitude
         break

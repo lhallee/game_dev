@@ -1,4 +1,4 @@
-import { clamp, type Entity, hash01, lerp, smoothstep } from '@gf/core'
+import { clamp, type Entity, hash01, hypot, lerp, smoothstep } from '@gf/core'
 import type { StaticHandle } from '@gf/physics'
 import type { Effect } from '@gf/vfx'
 import { ash, embers, smoke } from '@gf/vfx/library/index'
@@ -86,9 +86,9 @@ export class GreatTree implements Grown {
 
   near(p: Vector3): number {
     const high = p.y - this.at.y
-    const off = Math.hypot(p.x - this.at.x, p.z - this.at.z)
+    const off = hypot(p.x - this.at.x, p.z - this.at.z)
     const thick = high < 3 * this.scale ? 4 : TREE.trunk
-    return Math.hypot(Math.max(0, off - thick * this.scale), Math.max(0, high - TREE.height * this.scale, -high))
+    return hypot(Math.max(0, off - thick * this.scale), Math.max(0, high - TREE.height * this.scale, -high))
   }
 
   /** Fire climbs it from the bottom, takes the leaves first, and brings it down. */
@@ -141,7 +141,7 @@ export class GreatTree implements Grown {
   }
 
   cut(at: Vector3, normal: Vector3, extent: number, from: Vector3): boolean {
-    if (this.falling || this.done || Math.hypot(at.x - this.at.x, at.z - this.at.z) > extent + TREE.trunk * this.scale) return false
+    if (this.falling || this.done || hypot(at.x - this.at.x, at.z - this.at.z) > extent + TREE.trunk * this.scale) return false
     if (Math.abs(normal.y) > 0.15) {
       const high = at.y - (normal.x * (this.at.x - at.x) + normal.z * (this.at.z - at.z)) / normal.y - this.at.y
       if (high < -4 || high > TREE.height * 0.6 * this.scale) return false

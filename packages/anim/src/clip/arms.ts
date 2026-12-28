@@ -1,4 +1,4 @@
-import { clamp, DEG, smoothstep } from '@gf/core'
+import { clamp, DEG, hypot, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import { B, bone, type Side } from '../bones.ts'
 import type { Pose } from '../rig/pose.ts'
@@ -123,7 +123,7 @@ function strain(s: Setup, far: number, turn: number): number {
   const bendAngle = Math.acos(clamp(f.dot(e), -1, 1))
   const py = h.dot(e)
   const pz = c.dot(e)
-  const l = Math.hypot(py, pz) || 1
+  const l = hypot(py, pz) || 1
   const flex = (-bendAngle * py) / l
   const ulnar = (bendAngle * pz) / l
   cost += 0.35 * flex * flex + 7 * over(Math.abs(flex), 0.95)
@@ -139,13 +139,13 @@ function strain(s: Setup, far: number, turn: number): number {
   const wx = 0.5 + 0.35 * high + 0.1 * across
   const wy = -0.8 + 0.75 * high + 0.25 * across
   const wz = 0.3 - 0.6 * high - 0.35 * across
-  cost += 0.9 * (1 - (nx * wx + ny * wy + nz * wz) / Math.hypot(wx, wy, wz))
+  cost += 0.9 * (1 - (nx * wx + ny * wy + nz * wz) / hypot(wx, wy, wz))
   // Not through the ribs.
   a.copy(s.shoulder).addScaledVector(u, UPPER)
   qUnrot(tv, 0, s.chest, 0, u.x, u.y, u.z)
   const ex = COLLAR.x + ARM.x + tv[0] * UPPER
   const ez = tv[2] * UPPER
-  const inside = 1 - Math.hypot(ex / 0.19, ez / 0.15)
+  const inside = 1 - hypot(ex / 0.19, ez / 0.15)
   if (inside > 0) cost += 8 * inside * inside
   cost += 60 * over(far, (UPPER + FORE) * 0.995)
   const el = s.edge.lengthSq()

@@ -1,4 +1,5 @@
-import { Layer, type PhysicsService, queryGroups, RAPIER, Solid } from '@gf/physics'
+import { hypot } from '@gf/core'
+import { Layer, lasting, type PhysicsService, queryGroups, RAPIER, Solid } from '@gf/physics'
 import { Vector3 } from 'three'
 
 /**
@@ -57,6 +58,8 @@ const UP = new Vector3(0, 1, 0)
 const at = new Vector3()
 const dir = new Vector3()
 const from = new Vector3()
+const middle = new Vector3()
+const size = new Vector3()
 const trial = new Vector3()
 const crease = new Vector3()
 const start = new Vector3()
@@ -64,6 +67,12 @@ const begin = new Vector3()
 const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
 const sweepHit = new Touch()
 const planes = Array.from({ length: 6 }, () => new Vector3())
+
+// Answers from Rapier, used again for the next question.
+const zero = () => new RAPIER.Vector3(0, 0, 0)
+const landing = new RAPIER.ColliderShapeCastHit(null as never, 0, zero(), zero(), zero(), zero())
+const under = new RAPIER.RayColliderIntersection(null as never, 0, zero())
+const beside = new RAPIER.RayColliderIntersection(null as never, 0, zero())
 
 /** Collision for characters: the few queries that every move is built from. */
 export class Collide {
@@ -82,20 +91,8 @@ export class Collide {
 
   /** How far can the body move this way? Returns true if something is in the way, with the details in `out`. */
   sweep(feet: Vector3, hull: Hull, direction: Vector3, distance: number, out: Touch, except?: RAPIER.Collider): boolean {
-    const { world } = this.physics
     this.center(feet, hull)
-    const h = world.castShape(
-      at,
-      IDENTITY,
-      direction,
-      this.capsule(hull),
-      0,
-      distance + SKIN,
-      true,
-      undefined,
-      queryGroups(this.mask),
-      except,
-    )
+    const h = this.cast(at, direction, this.capsule(hull), distance + SKIN, except)
     if (!h) return false
     out.normal.copy(h.normal1 as Vector3)
     const into = -out.normal.dot(direction)
@@ -224,14 +221,14 @@ export class Collide {
   /** When the body met the top edge of a wall, use the direction the wall faces. */
   private squareUp(hit: Touch, walkable: number): boolean {
     const n = hit.normal
-    const level = Math.hypot(n.x, n.z)
+    const level = hypot(n.x, n.z)
     from.copy(hit.point)
     from.y -= 0.03
     from.x += (n.x / level) * 0.1
     from.z += (n.z / level) * 0.1
     ray.origin = this.physics.local(from, at)
     ray.dir = { x: -n.x / level, y: 0, z: -n.z / level }
-    const face = this.physics.world.castRayAndGetNormal(ray, 0.16, false, undefined, queryGroups(this.mask))
+    const face = this.look(ray, 0.16, false, beside)
     if (!face || Math.abs(face.normal.y) >= walkable) return false
     n.set(face.normal.x, 0, face.normal.z).normalize()
     return true
@@ -252,7 +249,7 @@ export class Collide {
     this.physics.local(from, at)
     ray.origin = at
     ray.dir = trial
-    const h = this.physics.world.castRayAndGetNormal(ray, length + hull.radius * 0.5, false, undefined, queryGroups(this.mask))
+    const h = this.look(ray, length + hull.radius * 0.5, false, beside)
     if (!h) return
     const n = dir.copy(h.normal as Vector3)
     const into = -n.dot(trial)
@@ -286,17 +283,15 @@ export class Collide {
   ground(feet: Vector3, radius: number, lift: number, snap: number, walkable: number, out: Ground): boolean {
     out.found = out.leaning = false
     out.collider = null
-    const { world } = this.physics
-    const groups = queryGroups(this.mask)
     const r = radius * 0.86
     const y0 = feet.y + lift + radius
     const reach = lift + radius - r + snap
     from.set(feet.x, y0, feet.z)
     this.physics.local(from, at)
-    const ball = world.castShape(at, IDENTITY, DOWN, this.ball(r), 0, reach, true, undefined, groups)
+    const ball = this.cast(at, DOWN, this.ball(r), reach)
     ray.origin = at
     ray.dir = DOWN
-    const center = world.castRayAndGetNormal(ray, reach + r, true, undefined, groups)
+    const center = this.look(ray, reach + r, true, under)
     const centerY = center ? y0 - center.timeOfImpact : 0
     const flat = center !== null && center.normal.y >= walkable
     if (!ball) {
@@ -323,14 +318,14 @@ export class Collide {
     // The ball rests on something beside the center: a step, an edge, or a steep face. Look at that spot.
     const wx = ball.witness1.x - at.x
     const wz = ball.witness1.z - at.z
-    const d = Math.hypot(wx, wz)
+    const d = hypot(wx, wz)
     let nx = ball.normal1.x
     let ny = ball.normal1.y
     let nz = ball.normal1.z
     let level = false
     if (d > 1e-3) {
       ray.origin = { x: ball.witness1.x + (wx / d) * 0.03, y: ball.witness1.y + 0.1, z: ball.witness1.z + (wz / d) * 0.03 }
-      const face = world.castRayAndGetNormal(ray, 0.22, false, undefined, groups)
+      const face = this.look(ray, 0.22, false, beside)
       if (face) {
         nx = face.normal.x
         ny = face.normal.y
@@ -376,7 +371,7 @@ export class Collide {
   /** Lower a small ball onto whatever is below. For finding ledge tops and landing spots. */
   dropBall(center: Vector3, radius: number, reach: number, out: Touch): boolean {
     this.physics.local(center, at)
-    const h = this.physics.world.castShape(at, IDENTITY, DOWN, this.ball(radius), 0, reach, true, undefined, queryGroups(this.mask))
+    const h = this.cast(at, DOWN, this.ball(radius), reach)
     if (!h) return false
     out.distance = h.time_of_impact
     out.already = h.time_of_impact <= 1e-6
@@ -401,21 +396,67 @@ export class Collide {
     margin: number,
     visit: (distance: number, normal: Vector3, collider: RAPIER.Collider) => boolean,
   ) {
-    const { world } = this.physics
     this.center(feet, hull)
     const shape = this.capsule(hull)
     const r = hull.radius + margin
-    const center = { x: at.x, y: at.y, z: at.z }
-    const near: RAPIER.Collider[] = []
-    world.collidersWithAabbIntersectingAabb(center, { x: r, y: (hull.height - hull.lift) / 2 + margin, z: r }, (c) => {
-      const tag = this.physics.tagOf(c)
-      if (tag && (tag.layer & this.mask) !== 0) near.push(c)
-      return true
-    })
+    const { near } = this
+    middle.copy(at)
+    size.set(r, (hull.height - hull.lift) / 2 + margin, r)
+    near.length = 0
+    this.physics.world.collidersWithAabbIntersectingAabb(middle, size, this.collect)
     for (const c of near) {
-      const k = c.contactShape(shape, center, IDENTITY, margin)
+      const k = c.contactShape(shape, middle, IDENTITY, margin)
       if (k && !visit(k.distance, trial.copy(k.normal1 as Vector3), c)) return
     }
+  }
+  private readonly near: RAPIER.Collider[] = []
+  private readonly collect = (c: RAPIER.Collider) => {
+    const tag = this.physics.tagOf(c)
+    if (tag && (tag.layer & this.mask) !== 0) this.near.push(c)
+    return true
+  }
+
+  // Characters ask these thousands of times a second. The answer is only good until the next question.
+
+  /** Push a shape along until it touches something solid. */
+  private cast(from: Vector3, direction: RAPIER.Vector, shape: RAPIER.Shape, reach: number, except?: RAPIER.Collider) {
+    const { world } = this.physics
+    return world.broadPhase.castShape(
+      world.narrowPhase,
+      world.bodies,
+      world.colliders,
+      from,
+      IDENTITY,
+      direction,
+      shape,
+      0,
+      reach,
+      true,
+      undefined,
+      queryGroups(this.mask),
+      except?.handle,
+      undefined,
+      undefined,
+      landing,
+    )
+  }
+  /** Look along a ray for something solid. `inside` counts being in it already. */
+  private look(along: RAPIER.Ray, reach: number, inside: boolean, answer: RAPIER.RayColliderIntersection) {
+    const { world } = this.physics
+    return world.broadPhase.castRayAndGetNormal(
+      world.narrowPhase,
+      world.bodies,
+      world.colliders,
+      along,
+      reach,
+      inside,
+      undefined,
+      queryGroups(this.mask),
+      undefined,
+      undefined,
+      undefined,
+      answer,
+    )
   }
 
   private center(feet: Vector3, hull: Hull) {
@@ -428,13 +469,13 @@ export class Collide {
     const half = Math.max(1, Math.round(((h.height - h.lift) / 2 - h.radius) * 100))
     const key = half * 10_000 + Math.round(h.radius * 1000)
     let c = this.capsules.get(key)
-    if (!c) this.capsules.set(key, (c = new RAPIER.Capsule(half / 100, h.radius)))
+    if (!c) this.capsules.set(key, (c = lasting(new RAPIER.Capsule(half / 100, h.radius))))
     return c
   }
   private ball(r: number): RAPIER.Ball {
     const key = Math.round(r * 1000)
     let b = this.balls.get(key)
-    if (!b) this.balls.set(key, (b = new RAPIER.Ball(r)))
+    if (!b) this.balls.set(key, (b = lasting(new RAPIER.Ball(r))))
     return b
   }
 }
@@ -475,7 +516,7 @@ export function along(heading: Vector3, normal: Vector3, out: Vector3): Vector3 
 /** Turn a velocity to follow a surface without losing any speed. */
 export function follow(v: Vector3, normal: Vector3): Vector3 {
   const speed = v.length()
-  const level = Math.hypot(v.x, v.z)
+  const level = hypot(v.x, v.z)
   if (speed < 1e-5 || level < 1e-5) return v.addScaledVector(normal, -v.dot(normal))
   crease.set(v.x / level, 0, v.z / level)
   return along(crease, normal, v).multiplyScalar(speed)

@@ -1,6 +1,19 @@
 import { Combatant, type CombatantData, type PendingHit } from '@gf/combat'
 import { Reaction, type ReactionData, rules } from '@gf/combat/state'
-import { angleDelta, clamp, type Entity, type Game, hashInt, Rng, Transform, type TransformData, teleport, yawOf, yawToDir } from '@gf/core'
+import {
+  angleDelta,
+  clamp,
+  type Entity,
+  type Game,
+  hashInt,
+  hypot,
+  Rng,
+  Transform,
+  type TransformData,
+  teleport,
+  yawOf,
+  yawToDir,
+} from '@gf/core'
 import { drive, Motor, type MotorData, requestMove } from '@gf/movement'
 import { Vector3 } from 'three'
 import type { AttackDef, Step } from '../attacks/def.ts'
@@ -249,7 +262,7 @@ export class Mind {
       at = typeof to !== 'number' && !to.visible ? to.at : b.t.position
       r = radiusOf(b)
     } else at = to
-    return Math.max(0, Math.hypot(at.x - this.at.x, at.z - this.at.z) - radiusOf(this.being) - r)
+    return Math.max(0, hypot(at.x - this.at.x, at.z - this.at.z) - radiusOf(this.being) - r)
   }
 
   /** Degrees between where it faces and a point. */
@@ -411,7 +424,7 @@ export class Mind {
 
   /** Dodge in a world direction. */
   *dodge(x: number, z: number): Script {
-    const len = Math.hypot(x, z) || 1
+    const len = hypot(x, z) || 1
     this.legs.drift(x / len, z / len, 'sprint')
     this.motor.intent.move.set(x / len, 0, z / len)
     requestMove(this.motor, 'dodge', 0.12)
@@ -426,7 +439,7 @@ export class Mind {
   /** Move in a straight line for a moment, whatever the legs think: hops, lunges, and recoils. */
   *glide(x: number, z: number, meters: number, seconds: number): Script {
     this.legs.stand()
-    const len = Math.hypot(x, z) || 1
+    const len = hypot(x, z) || 1
     const speed = meters / seconds
     // Stop short of ledges and walls.
     const { grid } = this.ai

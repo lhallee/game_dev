@@ -1,4 +1,4 @@
-import { type Game, Order, Player, Transform } from '@gf/core'
+import { type Game, hypot, Order, Player, Transform } from '@gf/core'
 import { sketchProp, type TownPlan, type Towns } from '@gf/world'
 import { Every } from './bind/live.ts'
 
@@ -24,7 +24,7 @@ export class Nearby {
     game.system('fixed', Order.fixed.logic + 22, 'kit:nearby', (dt) => {
       if (!this.often.due(dt)) return
       const { here } = this
-      if (here && Math.hypot(here.x - this.asked.x, here.z - this.asked.z) > 60) void this.learn(here.x, here.z)
+      if (here && hypot(here.x - this.asked.x, here.z - this.asked.z) > 60) void this.learn(here.x, here.z)
     })
   }
   private get towns(): Towns | undefined {

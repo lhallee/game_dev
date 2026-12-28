@@ -8,7 +8,7 @@ import { characterAsset, makePerson, type PersonView } from '@gf/anim/look/perso
 import { applyExpression, EXPRESSIONS, neutral } from '@gf/anim/model/face'
 import { Cloth, type WindAt } from '@gf/anim/rig/cloth'
 import { blendPose, HAND_R, type Pose, restPose } from '@gf/anim/rig/pose'
-import { dampAngle, type Entity, type Game, smoothstep, Transform } from '@gf/core'
+import { dampAngle, type Entity, type Game, hypot, smoothstep, Transform } from '@gf/core'
 import { type ClipInfo, castBody, type Magic } from '@gf/magic'
 import { Motor } from '@gf/movement'
 import { weapons } from '@gf/procgen'
@@ -123,7 +123,7 @@ export class Mage {
       this.last = cue.key.startsWith('go') ? { clip: cue.clip, time: cue.time, key: cue.key } : null
       return { key: cue.key, blend: cue.blend, face: cue.key.startsWith('go') || cue.key.startsWith('channel') ? 'furious' : 'focused' }
     }
-    const speed = Math.hypot(m.velocity.x, m.velocity.z)
+    const speed = hypot(m.velocity.x, m.velocity.z)
     if (this.last && speed < 1 && m.grounded) {
       const { last } = this
       last.time += dt

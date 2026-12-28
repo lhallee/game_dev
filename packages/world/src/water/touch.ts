@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 
 /** Cells per side of the grid, and meters per cell. The grid wraps every 32 m. */
 export const TOUCH_CELLS = 128
@@ -90,7 +90,7 @@ export class TouchRipples {
         const wx = (ci + i + 0.5) * c
         const wz = (cj + j + 0.5) * c
         if (!this.covers(wx, wz, 0)) continue
-        const d = Math.hypot(wx - x, wz - z) / r
+        const d = hypot(wx - x, wz - z) / r
         if (d >= 1) continue
         const w = (1 - d * d) ** 2
         const k = ((cj + j) & MASK) * N + ((ci + i) & MASK)

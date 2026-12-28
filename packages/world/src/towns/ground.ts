@@ -1,4 +1,4 @@
-import { clamp, lerp, simplex2, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '../source.ts'
 import { heightIn, holds, type LandRaster, readLand, sampleAt } from '../survey/ground.ts'
 import type { GroundKind } from '../types.ts'
@@ -93,7 +93,7 @@ class Settling {
     for (const l of plan.lots) {
       const r = rectOf(l.x, l.z, l.yaw, l.box)
       const busy = l.role === 'home' ? worn : Math.max(2.4, worn)
-      this.each(r.x, r.z, Math.hypot(r.hw, r.hd) + 12, (k, x, z) => {
+      this.each(r.x, r.z, hypot(r.hw, r.hd) + 12, (k, x, z) => {
         const d = outside(r, x, z)
         // Banks no steeper than people would leave them. The floor of a house counts for more than the street beside it.
         this.lean(k, l.y, 1 - smoothstep(1.5, 1.5 + clamp(3 + 1.9 * Math.abs(l.y - from.heights[k]), 3.6, 11), d), d < 1 ? 8 : 1)
@@ -106,7 +106,7 @@ class Settling {
     if (plan.square) {
       const s = plan.square
       const r = rect(s.x, s.z, s.yaw, s.width, s.depth)
-      this.each(s.x, s.z, Math.hypot(r.hw, r.hd) + 8, (k, x, z) => {
+      this.each(s.x, s.z, hypot(r.hw, r.hd) + 8, (k, x, z) => {
         const d = outside(r, x, z, s.round)
         this.lean(k, heightOfSquare(s, x, z), 1 - smoothstep(0, 7, d))
         if (inside(d - 0.4, 0.5, x, z)) this.paint(k, K[s.ground])
@@ -164,7 +164,7 @@ class Settling {
 
   private plot(f: TownPlan['fields'][number], rough: number) {
     const r: Rect = rect(f.x, f.z, f.yaw, f.width, f.depth)
-    this.each(f.x, f.z, Math.hypot(r.hw, r.hd) + 4, (k, x, z) => {
+    this.each(f.x, f.z, hypot(r.hw, r.hd) + 4, (k, x, z) => {
       const d = outside(r, x, z)
       if (inside(d, rough, x, z)) this.paint(k, K[f.ground])
       if (d < 3) this.out.trees[k] = 0
@@ -172,7 +172,7 @@ class Settling {
   }
 
   private path(ax: number, az: number, bx: number, bz: number) {
-    const long = Math.hypot(bx - ax, bz - az)
+    const long = hypot(bx - ax, bz - az)
     this.each((ax + bx) / 2, (az + bz) / 2, long / 2 + 2, (k, x, z) => {
       const t = along(ax, az, bx, bz, x, z)
       const d = gap(lerp(ax, bx, t) - x, lerp(az, bz, t) - z)
@@ -199,7 +199,7 @@ class Settling {
     const touched = new Set<number>()
     for (const i of near) {
       const [a, b] = [s.points[i], s.points[(i + 1) % n]]
-      this.each((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + reach, (k, x, z) => {
+      this.each((a.x + b.x) / 2, (a.z + b.z) / 2, hypot(b.x - a.x, b.z - a.z) / 2 + reach, (k, x, z) => {
         const t = along(a.x, a.z, b.x, b.z, x, z)
         const d = gap(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
         if (d >= best[k] || d > reach) return
@@ -226,14 +226,14 @@ class Settling {
     const wide = w.kind === 'earth' ? 5 : w.kind === 'moat' ? 5.5 : 1.6
     for (let i = 0; i < n; i++) {
       const [a, b] = [w.ring[i], w.ring[(i + 1) % n]]
-      this.each((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + wide, (k, x, z) => {
+      this.each((a.x + b.x) / 2, (a.z + b.z) / 2, hypot(b.x - a.x, b.z - a.z) / 2 + wide, (k, x, z) => {
         const t = along(a.x, a.z, b.x, b.z, x, z)
         const d = gap(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
         if (d > wide) return
         out.trees[k] = 0
         if (w.kind !== 'earth' && w.kind !== 'moat') return
         // Streets go through on the level.
-        const gate = Math.min(...w.gates.map((g) => smoothstep(g.width / 2 + 0.5, g.width / 2 + 5, Math.hypot(g.x - x, g.z - z))), 1)
+        const gate = Math.min(...w.gates.map((g) => smoothstep(g.width / 2 + 0.5, g.width / 2 + 5, hypot(g.x - x, g.z - z))), 1)
         const target = from.heights[k] + w.height * gate * (1 - smoothstep(0.8, wide, d))
         out.heights[k] = w.height > 0 ? Math.max(out.heights[k], target) : Math.min(out.heights[k], target)
       })

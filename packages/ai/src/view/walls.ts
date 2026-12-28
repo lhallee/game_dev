@@ -1,4 +1,4 @@
-import { clamp, damp, type Game, Order } from '@gf/core'
+import { clamp, damp, type Game, hypot, Order } from '@gf/core'
 import type { Effect, Shape, VfxService } from '@gf/vfx'
 import type { Fenced } from '../bosses/fence.ts'
 import { type CurtainOptions, curtain } from './curtain.ts'
@@ -47,7 +47,7 @@ export class ArenaWalls {
         let [near, x, z] = [0, 0, 0]
         for (const p of crowd.players) {
           const [dx, dz] = [p.t.position.x - f.at.x, p.t.position.z - f.at.z]
-          const d = Math.hypot(dx, dz)
+          const d = hypot(dx, dz)
           const n = clamp(1 - (f.radius - d) / 6, 0, 1)
           if (n > near) [near, x, z] = [n, dx / d, dz / d]
         }

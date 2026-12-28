@@ -1,4 +1,5 @@
 import { type Sdf, surfaceNets } from '@gf/anim/model/sdf'
+import { hypot } from '@gf/core'
 import * as THREE from 'three/webgpu'
 
 /** Turn a carved shape into a mesh. `size` is the box it sits in: half widths, and the height from y = 0. */
@@ -23,8 +24,8 @@ export function blade(center: THREE.Vector3, along: THREE.Vector3, thin: THREE.V
     const u = (px * a.x + py * a.y + pz * a.z) / rx
     const v = (px * b.x + py * b.y + pz * b.z) / ry
     const w = (px * c.x + py * c.y + pz * c.z) / rz
-    const k0 = Math.hypot(u, v, w)
+    const k0 = hypot(u, v, w)
     if (k0 < 1e-6) return -Math.min(rx, ry, rz)
-    return (k0 * (k0 - 1)) / Math.hypot(u / rx, v / ry, w / rz)
+    return (k0 * (k0 - 1)) / hypot(u / rx, v / ry, w / rz)
   }
 }

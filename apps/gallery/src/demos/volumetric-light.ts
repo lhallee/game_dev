@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp } from '@gf/core'
+import { clamp, hash01, hypot, lerp } from '@gf/core'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
 import { mix, positionWorld, smoothstep } from '@gf/render/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -35,7 +35,7 @@ function forest({ render, look }: DemoContext) {
     const x = lerp(-46, 46, hash01(i, 1, 7))
     const z = lerp(-95, 6, hash01(i, 2, 7))
     if (Math.abs(x - Math.sin(z * 0.06) * 2.5) < 3.2 + Math.max(0, z + 14) * 0.25) continue
-    if (spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 3.6)) continue
+    if (spots.some((s) => hypot(s[0] - x, s[1] - z) < 3.6)) continue
     spots.push([x, z, lerp(0.28, 0.78, hash01(i, 3, 7) ** 1.6)])
   }
   const trunks = new THREE.InstancedMesh(trunk, bark, spots.length)

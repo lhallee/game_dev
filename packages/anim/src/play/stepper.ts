@@ -1,4 +1,4 @@
-import { clamp, lerp, TAU } from '@gf/core'
+import { clamp, hypot, lerp, TAU } from '@gf/core'
 import { Vector3 } from 'three'
 import type { LegPlan, Plan } from '../creature/plan.ts'
 import type { GroundAt, GroundHit } from '../rig/ik.ts'
@@ -181,7 +181,7 @@ export class Stepper {
   update(dt: number, w: Walk) {
     const L = this.length * w.scale
     const { now, feet } = this
-    const speed = Math.hypot(w.velocity.x, w.velocity.z)
+    const speed = hypot(w.velocity.x, w.velocity.z)
     const pace = speed / Math.sqrt(9.8 * L)
     this.pace = toward(this.pace, pace, 0.05, dt)
     const spin = (Math.abs(w.turn) * Math.abs(feet[0]?.plan.home.z ?? 0) * w.scale) / Math.sqrt(9.8 * L)
@@ -217,7 +217,7 @@ export class Stepper {
       f.contact = wrap(f.contact + clamp(gap, -2.4 * rate * dt * 0.4, 2.4 * rate * dt * 0.4))
       const p = wrap(this.phase - f.contact)
       this.home(f, w, 0, goal)
-      const off = Math.hypot(f.at.x - goal.x, f.at.z - goal.z) / L
+      const off = hypot(f.at.x - goal.x, f.at.z - goal.z) / L
       if (f.air < 0) {
         const due = moving
           ? p >= duty && p < 0.97

@@ -1,4 +1,5 @@
 import type { Game } from '@gf/core'
+import { hypot } from '@gf/core'
 
 export interface TouchButton {
   action: string
@@ -75,7 +76,7 @@ export function touchControls(game: Game, target: HTMLElement, buttons: readonly
         const box = target.getBoundingClientRect()
         const dx = e.clientX - box.left - stick.x
         const dy = e.clientY - box.top - stick.y
-        const k = Math.min(1, REACH / Math.max(1, Math.hypot(dx, dy)))
+        const k = Math.min(1, REACH / Math.max(1, hypot(dx, dy)))
         knob.style.transform = `translate(${stick.x + dx * k - 24}px,${stick.y + dy * k - 24}px)`
         input.setMove((dx * k) / REACH, (-dy * k) / REACH)
       } else if (turn?.id === e.pointerId) {

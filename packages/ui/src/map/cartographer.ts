@@ -1,4 +1,4 @@
-import { clamp, fbm2, hash01, saturate, smoothstep } from '@gf/core'
+import { clamp, fbm2, hash01, hypot, saturate, smoothstep } from '@gf/core'
 import type { MapPatch, MapTerrain } from '../models/map.ts'
 import { alpha, mixColor, type Pt, rgb } from '../theme/ornament.ts'
 import { contours, Grid, shoreDistance, soften } from './field.ts'
@@ -93,7 +93,7 @@ export class Cartographer {
     const cz = v.z / size - 0.5
     const list: [number, number][] = []
     for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) list.push([ix, iz])
-    list.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz))
+    list.sort((a, b) => hypot(a[0] - cx, a[1] - cz) - hypot(b[0] - cx, b[1] - cz))
     g.fillStyle = this.style.fog
     g.fillRect(0, 0, v.width, v.height)
     g.imageSmoothingQuality = 'high'
@@ -371,7 +371,7 @@ export class Cartographer {
         if (this.sample(o.shore, o, x, y) <= 0.4) continue
         const dx = (this.rough(o.height, x + 4, y) - this.rough(o.height, x - 4, y)) / meters
         const dy = (this.rough(o.height, x, y + 4) - this.rough(o.height, x, y - 4)) / meters
-        const slope = Math.hypot(dx, dy)
+        const slope = hypot(dx, dy)
         if (slope < 0.09) continue
         const ux = -dx / slope
         const uy = -dy / slope

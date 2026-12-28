@@ -3,7 +3,7 @@
  * and a bot that plays the line through the same input a person uses. No
  * rendering in here, so a test can run it.
  */
-import { angleDelta, at, clamp, type Entity, type Game, lerp, Order, Player, smoothstep, Transform, yawOf } from '@gf/core'
+import { angleDelta, at, clamp, type Entity, type Game, hypot, lerp, Order, Player, smoothstep, Transform, yawOf } from '@gf/core'
 import {
   type CameraService,
   GrapplePoint,
@@ -45,9 +45,9 @@ const surfaceOf: Record<Look, string> = { stone: 'stone', wood: 'wood', wall: 's
 
 /** Height of the ground: level under the course, a hill to slide down in the east, and a rim of hills around it all. */
 export function groundAt(x: number, z: number): number {
-  const hill = Math.hypot(x - HILL.x, z - HILL.z) / HILL.radius
+  const hill = hypot(x - HILL.x, z - HILL.z) / HILL.radius
   let y = HILL.height * smoothstep(1, 0.06, hill)
-  const out = Math.hypot(x * 0.95, z + 34)
+  const out = hypot(x * 0.95, z + 34)
   const roll = Math.sin(x * 0.031 + 1.3) * Math.cos(z * 0.027) * 5 + Math.sin(x * 0.011 - z * 0.017) * 9
   y += smoothstep(122, 200, out) * (11 + roll) + smoothstep(40, 110, out) * Math.sin(x * 0.09) * Math.cos(z * 0.08) * 0.5
   // The basin the pool stands in. Its stone edge hides the slope.
@@ -65,7 +65,7 @@ const from = (a: Spot, b: Spot, look: Look): Block => ({
 /** A plank from one edge to another, along Z. `high` and `low` are heights of its top. */
 function ramp(x: number, width: number, zHigh: number, high: number, zLow: number, low: number, look: Look): Block {
   const run = zHigh - zLow
-  const length = Math.hypot(run, high - low)
+  const length = hypot(run, high - low)
   const angle = Math.atan2(high - low, run)
   const thick = 0.4
   return {
@@ -290,15 +290,15 @@ export const LINE: Leg[] = [
       // Around the middle, about seven meters out.
       const x = r.feet.x - DRAFT.x
       const z = r.feet.z - DRAFT.z
-      const away = Math.max(0.5, Math.hypot(x, z))
+      const away = Math.max(0.5, hypot(x, z))
       const pull = clamp((away - 7) / 5, -1, 1.2)
       bot.yaw = yawOf(-z / away - (x / away) * pull, x / away - (z / away) * pull)
     },
   },
-  { name: 'cross to the hill', to: [HILL.x, HILL.z], pitch: -5, until: (r) => Math.hypot(r.feet.x - HILL.x, r.feet.z - HILL.z) < 9 },
+  { name: 'cross to the hill', to: [HILL.x, HILL.z], pitch: -5, until: (r) => hypot(r.feet.x - HILL.x, r.feet.z - HILL.z) < 9 },
   { name: 'fold the wing', to: [16, 14], hold: ['slide'], pitch: -14, until: landed },
   { name: 'slide the hill', to: [16, 14], hold: ['slide'], pitch: -8, until: (r) => r.feet.y < 1.5 || r.time > 7 },
-  { name: 'home', to: [9, 45], hold: ['sprint'], until: (r) => Math.hypot(r.feet.x - 9, r.feet.z - 45) < 5 || r.time > 9 },
+  { name: 'home', to: [9, 45], hold: ['sprint'], until: (r) => hypot(r.feet.x - 9, r.feet.z - 45) < 5 || r.time > 9 },
 ]
 
 /** Plays the line by turning the view, pushing the stick, and pressing buttons. */
@@ -334,7 +334,7 @@ export class LineBot {
     const r: Runner = { m, s: world.need(this.player, MoveState), feet: world.need(this.player, Transform).position, time: this.time }
     let leg = LINE[this.leg]
     if (leg.until(r)) {
-      this.log.push({ name: leg.name, seconds: this.time, mode: m.mode, speed: Math.hypot(m.velocity.x, m.velocity.z) })
+      this.log.push({ name: leg.name, seconds: this.time, mode: m.mode, speed: hypot(m.velocity.x, m.velocity.z) })
       if (++this.leg >= LINE.length) {
         this.end()
         return

@@ -2,6 +2,7 @@ import { Combatant, hitSpec } from '@gf/combat'
 import { type Entity, type Game, Transform, tune } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
+import { countDown } from '../count-down.ts'
 import type { ElementGrid } from './grid.ts'
 import { type Cell, type CellChannel, type Contact, contacts } from './table.ts'
 
@@ -63,11 +64,16 @@ export class GroundContact {
   /** Work out who stands in what, and hurt those who should be. */
   update(dt: number) {
     const combat = this.game.maybe('combat')
+    const land = this.game.maybe('land')
+    const rules = [...contacts.values()]
     this.game.world.each([Combatant, Transform], (e, c, t) => {
       if (c.dead || c.protected) return
       const p = t.position
-      if (!this.grid.read(p.x, p.z, this.cell)) return
       let s = this.bodies.get(e)
+      if (!this.grid.read(p.x, p.z, this.cell)) {
+        if (s) s.slip = 1 - (s.slow = 1)
+        return
+      }
       if (!s) {
         s = { wait: new Map(), slow: 1, slip: 0, vx: 0, vz: 0 }
         this.bodies.set(e, s)
@@ -75,14 +81,11 @@ export class GroundContact {
       s.slow = 1
       s.slip = 0
       const m = this.game.world.get(e, Motor)
-      const land = this.game.maybe('land')
       const standing = m ? m.grounded || m.waterDepth > 0.05 : p.y - (land?.heightAt(p.x, p.z) ?? p.y) < feel.reach
-      for (const [id, w] of s.wait) {
-        if (w - dt <= 0) s.wait.delete(id)
-        else s.wait.set(id, w - dt)
-      }
+      if (s.wait.size) countDown(s.wait, dt)
       if (!standing || (m && m.invulnerable > 0)) return
-      for (const r of contacts.values()) {
+      for (let i = 0; i < rules.length; i++) {
+        const r = rules[i]
         const k = strength(r, this.cell)
         if (k <= 0) continue
         if (r.slow !== undefined) s.slow = Math.min(s.slow, 1 - (1 - r.slow) * k)
@@ -104,23 +107,25 @@ export class GroundContact {
 
   /** Before anyone moves: roots slow the legs. */
   before() {
-    for (const [e, s] of this.bodies) {
-      const m = this.game.world.get(e, Motor)
-      if (!m) continue
-      s.vx = m.velocity.x
-      s.vz = m.velocity.z
-      if (s.slow < 1 && m.grounded) m.intent.move.multiplyScalar(s.slow)
-    }
+    this.bodies.forEach(this.hold)
+  }
+  private readonly hold = (s: Standing, e: Entity) => {
+    const m = this.game.world.get(e, Motor)
+    if (!m) return
+    s.vx = m.velocity.x
+    s.vz = m.velocity.z
+    if (s.slow < 1 && m.grounded) m.intent.move.multiplyScalar(s.slow)
   }
   /** After everyone moved: on ice, most of the change in speed didn't take. */
   after() {
-    for (const [e, s] of this.bodies) {
-      if (s.slip <= 0) continue
-      const m = this.game.world.get(e, Motor)
-      if (!m?.grounded || m.drive || m.mode !== 'ground') continue
-      m.velocity.x = s.vx + (m.velocity.x - s.vx) * (1 - s.slip)
-      m.velocity.z = s.vz + (m.velocity.z - s.vz) * (1 - s.slip)
-    }
+    this.bodies.forEach(this.glide)
+  }
+  private readonly glide = (s: Standing, e: Entity) => {
+    if (s.slip <= 0) return
+    const m = this.game.world.get(e, Motor)
+    if (!m?.grounded || m.drive || m.mode !== 'ground') return
+    m.velocity.x = s.vx + (m.velocity.x - s.vx) * (1 - s.slip)
+    m.velocity.z = s.vz + (m.velocity.z - s.vz) * (1 - s.slip)
   }
 }
 

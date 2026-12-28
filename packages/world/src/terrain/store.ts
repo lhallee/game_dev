@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Vector2, Vector3 } from 'three'
 import { GROUND_KINDS, type LandSource } from '../source.ts'
 import type { GroundSample } from '../types.ts'
@@ -111,7 +112,7 @@ export class LandStore {
       water: this.waterAt(x, z),
       kind: GROUND_KINDS[n.data.cover[k]],
       treeCover: n.data.cover[k + 1] / 255,
-      slope: Math.hypot(normal.x, normal.z) / Math.max(1e-4, normal.y),
+      slope: hypot(normal.x, normal.z) / Math.max(1e-4, normal.y),
     }
   }
 

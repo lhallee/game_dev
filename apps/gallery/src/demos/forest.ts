@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp, simplex2, smoothstep } from '@gf/core'
+import { clamp, hash01, hypot, lerp, simplex2, smoothstep } from '@gf/core'
 import { Flora, type PlantSeason } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
 import { attribute, mix, positionGeometry, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
@@ -21,7 +21,7 @@ const height = (x: number, z: number) => {
   return rolling(x, z, 30, 3) * 1.5 + banks + smoothstep(-60, -150, z) * 42
 }
 /** 1 in the glade ahead, where the light comes from. */
-const glade = (x: number, z: number) => smoothstep(19, 10, Math.hypot((x - lane(-47)) * 0.85, z + 47))
+const glade = (x: number, z: number) => smoothstep(19, 10, hypot((x - lane(-47)) * 0.85, z + 47))
 
 /** Trees that frame the picture. The rest follow from the biome. */
 const HEROES: [string, number, number, number, number][] = [
@@ -79,7 +79,7 @@ const shades = (x: number, z: number, height: number) =>
     // Follow the light up through the heights at which this tree has leaves.
     for (let h = height * 0.3; h < height; h++) {
       const k = h / sun.y
-      if (Math.hypot(lane(bz) + side + sun.x * k - x, bz + sun.z * k - z) < height * 0.34 + r) return true
+      if (hypot(lane(bz) + side + sun.x * k - x, bz + sun.z * k - z) < height * 0.34 + r) return true
     }
     return false
   })

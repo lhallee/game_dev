@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import { SKIN, Touch, UP } from '../collide.ts'
 import type { Move, Mover } from '../mover.ts'
@@ -35,7 +36,7 @@ export const mantle: Move = {
     const wants = assist.autoMantle || m.intent.jumpHeld || c.asked('jump')
     if (!wants) return false
     const grounded = m.mode === 'ground' || m.mode === 'slide'
-    const speed = overhead ? c.speed : Math.max(Math.hypot(s.wallVelocity.x, s.wallVelocity.z), c.speed)
+    const speed = overhead ? c.speed : Math.max(hypot(s.wallVelocity.x, s.wallVelocity.z), c.speed)
     // On foot, walking into a crate isn't a wish to be on top of it. Running or jumping at it is.
     if (grounded && speed < 3.5 && !c.asked('jump')) return false
     // Loose crates get pushed, not hopped over, unless asked.
@@ -51,7 +52,7 @@ export const mantle: Move = {
     const seconds = (k.base + k.perMeter * Math.max(0, height)) * (vault ? 0.8 : 1)
     if (vault) {
       // Carry straight on over the wall at full speed, as far as there's room.
-      const reach = Math.hypot(over.x - c.feet.x, over.z - c.feet.z)
+      const reach = hypot(over.x - c.feet.x, over.z - c.feet.z)
       const extra = speed * seconds - reach
       if (extra > 0) {
         const blocked = c.collide.sweep(over, c.slim(p.body.slide), forward, extra, c.touch)

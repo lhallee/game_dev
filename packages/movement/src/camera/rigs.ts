@@ -1,4 +1,4 @@
-import { clamp, DEG, damp, Transform } from '@gf/core'
+import { clamp, DEG, damp, hypot, Transform } from '@gf/core'
 import { Layer } from '@gf/physics'
 import { CatmullRomCurve3, type Quaternion, Vector3 } from 'three'
 import { Motor } from '../motor.ts'
@@ -30,7 +30,7 @@ export class FirstPersonRig implements Rig {
     // Steps are smoothed. Falls are not.
     const y = t.viewPosition.y
     this.y = Number.isNaN(this.y) || Math.abs(this.y - y) > 0.8 ? y : damp(this.y, y, m?.grounded ? 16 : 60, dt)
-    const speed = m ? Math.hypot(m.velocity.x, m.velocity.z) : 0
+    const speed = m ? hypot(m.velocity.x, m.velocity.z) : 0
     const walking = m?.mode === 'ground' ? Math.min(1, speed / 8) : 0
     this.bob += speed * dt * 1.15
     const k = comfort.motion * walking

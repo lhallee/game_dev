@@ -1,5 +1,5 @@
 /** Stand-in scenery made from primitives, so pages about light have something worth lighting. */
-import { clamp, hash01, lerp, smoothstep } from '@gf/core'
+import { clamp, hash01, hypot, lerp, smoothstep } from '@gf/core'
 import { noiseAt, noiseAtCpu, SurfaceMaterial } from '@gf/render'
 import {
   attribute,
@@ -184,7 +184,7 @@ export function pine(height: number, seed: number, dark = '#23402f', light = '#5
           pos.push(cx * out - cz * across, y + h - Math.abs(side) * w * 0.5, cz * out + cx * across)
           // Mostly the direction of the whole tree, so the light wraps around it instead of flickering on every blade.
           const n = [cx * 0.75 - cz * side * 0.5, 0.62 - s * 0.12, cz * 0.75 + cx * side * 0.5]
-          const l = Math.hypot(n[0], n[1], n[2])
+          const l = hypot(n[0], n[1], n[2])
           nor.push(n[0] / l, n[1] / l, n[2] / l)
           shade.push(clamp(s * 0.8 - Math.abs(side) * 0.12 + k * 0.18 + (r(id, 5) - 0.5) * 0.22, 0, 1))
         }
@@ -276,7 +276,7 @@ export function oak(height: number, seed: number, dark = '#2f5a30', light = '#93
       at.y += c.y
       at.z += c.z
       // Leaves buried in the next puff would never be seen.
-      if (puffs.some((q, k) => k !== n && Math.hypot(at.x - q.x, at.y - q.y, at.z - q.z) < q.w * 0.86)) continue
+      if (puffs.some((q, k) => k !== n && hypot(at.x - q.x, at.y - q.y, at.z - q.z) < q.w * 0.86)) continue
       const size = height * lerp(0.021, 0.036, r(id, 5))
       face
         .copy(out)

@@ -1,4 +1,4 @@
-import { hash01, Rng } from '@gf/core'
+import { hash01, hypot, Rng } from '@gf/core'
 import { noiseAt } from '@gf/render'
 import {
   attribute,
@@ -445,7 +445,7 @@ function rollGeometry(): THREE.BufferGeometry {
   const height = (list: typeof bumps, u: number, v: number) => {
     let h = 0
     for (const b of list) {
-      const t = Math.hypot(wrap(u - b.u, Math.PI * 2 * R), wrap(v - b.v, Math.PI * 2)) / b.w
+      const t = hypot(wrap(u - b.u, Math.PI * 2 * R), wrap(v - b.v, Math.PI * 2)) / b.w
       if (t < 1) h = Math.max(h, b.h * Math.sqrt(1 - t * t))
     }
     return h

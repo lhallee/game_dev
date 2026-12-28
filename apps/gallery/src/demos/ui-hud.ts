@@ -1,11 +1,12 @@
 import type { Element } from '@gf/core'
+import { hypot } from '@gf/core'
 import type { DamageNumber, EnemyPlate, StatusEffect, UiService } from '@gf/ui'
 import { Vector3 } from 'three'
 import { type DemoContext, demo } from '../demo.ts'
 import { land, meadow, pine, place, rock, rolling, stoneMaterial, traveler } from './lib/props.ts'
 import { uiStage } from './lib/ui-stage.ts'
 
-const height = (x: number, z: number) => rolling(x, z, 38, 4) * 1.6 * Math.min(1, Math.hypot(x, z + 3) / 16)
+const height = (x: number, z: number) => rolling(x, z, 38, 4) * 1.6 * Math.min(1, hypot(x, z + 3) / 16)
 
 /** A clearing with three figures in it. Kept small, because the picture on top is the point. */
 function clearing({ render, look }: DemoContext) {

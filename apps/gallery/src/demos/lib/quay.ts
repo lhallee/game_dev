@@ -1,5 +1,5 @@
 /** A small stone quay on a lake, with a crane. A place where heavy things get dropped, swung, and lost overboard. */
-import { hash01, smoothstep } from '@gf/core'
+import { hash01, hypot, smoothstep } from '@gf/core'
 import { type Model, makeModel } from '@gf/procgen'
 import { noiseAtCpu } from '@gf/render'
 import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '@gf/world'
@@ -18,7 +18,7 @@ export function shoreHeight(x: number, z: number): number {
   const edge = EDGE - 1.2 - along * 2.5 + wander(x, z, 14, 3) * 1.6 * along
   h -= smoothstep(edge, edge + 3 + along * 9, x) * 5.4
   // The far shore.
-  const far = Math.hypot(x - 60, z)
+  const far = hypot(x - 60, z)
   h += smoothstep(78, 240, far) * (9 + wander(x, z, 90, 5) * 6)
   h += smoothstep(170, 1400, far) * (120 + wander(x, z, 380, 6) * 90 + Math.abs(wander(x, z, 140, 7)) * 60)
   // The land behind the quay rises gently.
@@ -55,7 +55,7 @@ export const shore: LandSource = {
         t.kinds[k] = kind(
           h < 0.45 ? (h < -1.5 ? 'mud' : 'pebbles') : worn ? 'dirt' : h > 60 ? 'forest' : wander(wx, wz, 7, 9) > 0.35 ? 'meadow' : 'grass',
         )
-        t.trees[k] = h > 3.4 && Math.hypot(wx, wz) > 40 ? 190 : 0
+        t.trees[k] = h > 3.4 && hypot(wx, wz) > 40 ? 190 : 0
         t.moisture[k] = 120
       }
     return t

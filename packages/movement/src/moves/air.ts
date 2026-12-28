@@ -1,4 +1,4 @@
-import { smoothstep } from '@gf/core'
+import { hypot, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Move, Mover } from '../mover.ts'
 import { airJump, groundJump, jumpGravity, wallJump } from './jump.ts'
@@ -37,7 +37,7 @@ export function steer(c: Mover, strength = 1) {
   const a = p.air
   const v = m.velocity
   const grip = m.control * strength
-  let speed = Math.hypot(v.x, v.z)
+  let speed = hypot(v.x, v.z)
 
   const along = v.x * wish.x + v.z * wish.z
   if (a.strafe > 0 && speed > 3 && Math.abs(along) < Math.max(a.strafe, speed * 0.2)) {
@@ -45,7 +45,7 @@ export function steer(c: Mover, strength = 1) {
     if (add > 0) {
       v.x += wish.x * add
       v.z += wish.z * add
-      speed = Math.hypot(v.x, v.z)
+      speed = hypot(v.x, v.z)
     }
   }
 
@@ -62,7 +62,7 @@ export function steer(c: Mover, strength = 1) {
   const oz = v.z
   v.x += wish.x * add
   v.z += wish.z * add
-  const now = Math.hypot(v.x, v.z)
+  const now = hypot(v.x, v.z)
   if (now > top) {
     v.x *= top / now
     v.z *= top / now

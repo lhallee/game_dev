@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { useComputed } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
@@ -205,7 +206,7 @@ function Stick({ held }: { held: Held }) {
           const r = RADIUS * ui.playUnit.peek()
           let dx = e.clientX - g.x
           let dy = e.clientY - g.y
-          const len = Math.hypot(dx, dy)
+          const len = hypot(dx, dy)
           // The stick follows a thumb that drifts far out, so turning back is instant.
           if (len > r * 1.8) {
             const k = 1 - (r * 1.8) / len
@@ -218,7 +219,7 @@ function Stick({ held }: { held: Held }) {
           input.setMove(p.x, p.y)
           // Past the rim and mostly forward means run.
           sprint(p.far > 1.3 && p.y > 0.5)
-          const shown = Math.min(1, r / Math.max(1, Math.hypot(dx, dy)))
+          const shown = Math.min(1, r / Math.max(1, hypot(dx, dy)))
           if (knob.current) knob.current.style.transform = `translate(${(dx * shown).toFixed(1)}px,${(dy * shown).toFixed(1)}px)`
         }}
         onPointerUp={end}
@@ -306,7 +307,7 @@ function Press({ held, action, label, class: cls, style, disabled, children, dat
         if (l?.id !== e.pointerId) return
         const dx = e.clientX - l.x
         const dy = e.clientY - l.y
-        l.moved += Math.hypot(dx, dy)
+        l.moved += hypot(dx, dy)
         l.x = e.clientX
         l.y = e.clientY
         // Ignore the wobble of an ordinary tap.

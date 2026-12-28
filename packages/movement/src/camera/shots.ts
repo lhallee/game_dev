@@ -1,4 +1,4 @@
-import { clamp, DEG, type Entity, lerp, simplex2, Transform, type TransformData, yawOf } from '@gf/core'
+import { clamp, DEG, type Entity, hypot, lerp, simplex2, Transform, type TransformData, yawOf } from '@gf/core'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
 import { comfort } from './comfort.ts'
@@ -258,10 +258,10 @@ export function bossIntro(
     )
     // Fit the player's feet at the bottom of the frame and the top of the boss at the top.
     const eye = clear(behind)
-    const low = Math.atan2(p.y - 0.15 - eye.y, Math.hypot(p.x - eye.x, p.z - eye.z))
-    const high = Math.atan2(center.y + half * 1.05 - eye.y, Math.hypot(center.x - eye.x, center.z - eye.z))
+    const low = Math.atan2(p.y - 0.15 - eye.y, hypot(p.x - eye.x, p.z - eye.z))
+    const high = Math.atan2(center.y + half * 1.05 - eye.y, hypot(center.x - eye.x, center.z - eye.z))
     const middle = center.clone().lerp(p, 0.25)
-    middle.y = eye.y + Math.tan((low + high) / 2) * Math.hypot(middle.x - eye.x, middle.z - eye.z)
+    middle.y = eye.y + Math.tan((low + high) / 2) * hypot(middle.x - eye.x, middle.z - eye.z)
     // The player's own camera waits behind the cut, already facing it.
     const face = () => cam.face(yawOf(t.viewPosition.x - p.x, t.viewPosition.z - p.z), 2 * DEG)
     shots.push({

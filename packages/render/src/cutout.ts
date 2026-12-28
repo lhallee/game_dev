@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp, type Rng, smoothstep } from '@gf/core'
+import { clamp, hash01, hypot, lerp, type Rng, smoothstep } from '@gf/core'
 import * as THREE from 'three/webgpu'
 
 /** The top edge of a hill or mountain range, as evenly spaced heights, and the peak that each point belongs to. */
@@ -103,7 +103,7 @@ export class Cutout {
   ): number {
     const { bend = 0, rise = 0.25, edge = 1e6, facet = [0, 0], sway = 0, flap = 0, z = 0 } = o
     const out = Math.sqrt(Math.max(0.05, 1 - bend * bend - rise * rise))
-    const l = Math.hypot(bend, rise, out)
+    const l = hypot(bend, rise, out)
     this.position.push(x, y, z)
     this.normal.push(bend / l, rise / l, out / l)
     this.edge.push(edge)
@@ -178,7 +178,7 @@ export class Cutout {
   taper(x0: number, y0: number, w0: number, x1: number, y1: number, w1: number, sway0 = 0, sway1 = 0) {
     const dx = x1 - x0
     const dy = y1 - y0
-    const l = Math.hypot(dx, dy) || 1
+    const l = hypot(dx, dy) || 1
     const nx = -dy / l
     const ny = dx / l
     const p = (x: number, y: number, w: number, s: number, sway: number) =>

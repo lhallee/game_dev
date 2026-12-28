@@ -1,4 +1,4 @@
-import { Order } from '@gf/core'
+import { hypot, Order } from '@gf/core'
 import * as THREE from 'three/webgpu'
 import {
   apparentDistance,
@@ -391,7 +391,7 @@ export class Scatter {
     for (const chunk of this.chunks) {
       const cx = chunk.anchor.x + chunk.center.x - x
       const cz = chunk.anchor.z + chunk.center.z - z
-      if (Math.hypot(cx, cz) > chunk.radius + radius) continue
+      if (hypot(cx, cz) > chunk.radius + radius) continue
       for (let i = chunk.start; i < chunk.start + chunk.count; i++) {
         const o = i * WORDS
         if (this.words[o + 5] === DEAD) continue
@@ -520,7 +520,7 @@ export class Scatter {
       const x = c.anchor.x - o.x + c.center.x
       const y = c.anchor.y - o.y + c.center.y
       const z = c.anchor.z - o.z + c.center.z
-      const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z)
+      const d = hypot(x - eye.x, y - eye.y, z - eye.z)
       // Meters by which the chunk's middle is inside the view. The rest depends on how far each model reaches.
       let inside = Infinity
       for (let i = 0; i < 20; i += 4) inside = Math.min(inside, planes[i] * x + planes[i + 1] * y + planes[i + 2] * z + planes[i + 3])
@@ -909,7 +909,7 @@ export class Scatter {
     const e = this.uEye.value
     const forward = tmpVector.set(0, 0, -1).applyQuaternion(this.render.camera.quaternion)
     const light = this.uLight.value
-    const still = Math.hypot(e.x - this.cpuEye.x, e.y - this.cpuEye.y, e.z - this.cpuEye.z) < 0.5 && forward.dot(this.cpuForward) > 0.9995
+    const still = hypot(e.x - this.cpuEye.x, e.y - this.cpuEye.y, e.z - this.cpuEye.z) < 0.5 && forward.dot(this.cpuForward) > 0.9995
     if (still && !this.cpuDirty && lens === this.cpuEye.w && tmpLight.subVectors(light, this.cpuLight).length() < 0.01) return
     this.cpuDirty = false
     this.cpuEye.copy(e)
@@ -941,8 +941,8 @@ export class Scatter {
         const z = this.floats[w + 2] + oz
         const [bx, by, bz] = m.def.center
         // Slightly generous, because the result is reused for a few frames.
-        const r = (m.def.radius + Math.hypot(bx, bz)) * scale + 1
-        const distance = Math.hypot(x - e.x, y - e.y, z - e.z)
+        const r = (m.def.radius + hypot(bx, bz)) * scale + 1
+        const distance = hypot(x - e.x, y - e.y, z - e.z)
         const d = apparentDistance(distance, scale, lens)
         const seed = (this.words[w + 4] >>> 16) / 65536
         const share = survivors(m.rule, d) * (m.rule.keep < 1 ? this.uDensity.value : 1)

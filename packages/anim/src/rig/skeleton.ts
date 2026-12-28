@@ -3,7 +3,7 @@ import { B, BODY_BONES, HUMAN_BONES, PARENT, SIDES, sideSign } from '../bones.ts
 import type { Body } from '../model/body.ts'
 import type { Sheet } from '../model/sheet.ts'
 import { HAND_L, HAND_R, HIPS, type Pose } from './pose.ts'
-import { qInvMul, qMul, qRot, qUnrot } from './quat.ts'
+import { qInvMul, qMul, qRot, qRotV, qUnrot } from './quat.ts'
 
 /** The bones of a model and where they rest. Shared by everyone with the same body. */
 export interface SkeletonShape {
@@ -197,7 +197,7 @@ export class Rig {
         continue
       }
       qMul(q, i * 4, q, a * 4, local, i * 4)
-      qRot(tv, 0, q, a * 4, offset[i * 3], offset[i * 3 + 1], offset[i * 3 + 2])
+      qRotV(tv, 0, q, a * 4, offset, i * 3)
       p[i * 3] = p[a * 3] + tv[0]
       p[i * 3 + 1] = p[a * 3 + 1] + tv[1]
       p[i * 3 + 2] = p[a * 3 + 2] + tv[2]
@@ -212,7 +212,7 @@ export class Rig {
       const a = parent[i]
       if (a < 0) continue
       qMul(q, i * 4, q, a * 4, local, i * 4)
-      qRot(tv, 0, q, a * 4, offset[i * 3], offset[i * 3 + 1], offset[i * 3 + 2])
+      qRotV(tv, 0, q, a * 4, offset, i * 3)
       p[i * 3] = p[a * 3] + tv[0]
       p[i * 3 + 1] = p[a * 3 + 1] + tv[1]
       p[i * 3 + 2] = p[a * 3 + 2] + tv[2]
@@ -272,7 +272,7 @@ export class Rig {
       tq[2] = -bindQ[i * 4 + 2]
       tq[3] = bindQ[i * 4 + 3]
       qMul(tq, 0, q, i * 4, tq, 0)
-      writeMatrix(matrices, i * 16, tq, 0, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], bindP[i * 3], bindP[i * 3 + 1], bindP[i * 3 + 2])
+      writeMatrix(matrices, i * 16, tq, 0, p, i * 3, bindP, i * 3)
     }
     this.object.matrixWorldNeedsUpdate = true
     for (const [o, s] of this.held) {
@@ -313,19 +313,20 @@ const v = new Vector3()
 const r = new Quaternion()
 const ONE = new Vector3(1, 1, 1)
 
-/** Matrix that rotates about the point `b` and moves it to `p`. */
+/** Matrix that rotates about the point `b[bi]` and moves it to `p[pi]`. */
 export function writeMatrix(
   m: Float32Array,
   i: number,
   q: ArrayLike<number>,
   qi: number,
-  px: number,
-  py: number,
-  pz: number,
-  bx: number,
-  by: number,
-  bz: number,
+  p: ArrayLike<number>,
+  pi: number,
+  b: ArrayLike<number>,
+  bi: number,
 ) {
+  const bx = b[bi]
+  const by = b[bi + 1]
+  const bz = b[bi + 2]
   const x = q[qi]
   const y = q[qi + 1]
   const z = q[qi + 2]
@@ -351,9 +352,9 @@ export function writeMatrix(
   m[i + 9] = m9
   m[i + 10] = m10
   m[i + 11] = 0
-  m[i + 12] = px - (m0 * bx + m4 * by + m8 * bz)
-  m[i + 13] = py - (m1 * bx + m5 * by + m9 * bz)
-  m[i + 14] = pz - (m2 * bx + m6 * by + m10 * bz)
+  m[i + 12] = p[pi] - (m0 * bx + m4 * by + m8 * bz)
+  m[i + 13] = p[pi + 1] - (m1 * bx + m5 * by + m9 * bz)
+  m[i + 14] = p[pi + 2] - (m2 * bx + m6 * by + m10 * bz)
   m[i + 15] = 1
 }
 

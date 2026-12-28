@@ -1,4 +1,4 @@
-import { Rng } from '@gf/core'
+import { hypot, Rng } from '@gf/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { boxSolid, type ConvexSolid, clip, INNER, solidPoints } from './fracture.ts'
 import { planFrom } from './structure-geometry.ts'
@@ -422,7 +422,7 @@ export function housePlan(o: HouseOptions = {}): StructurePlan {
       const z = -Z + 0.2 + (i + 0.5) * w
       const foot = eave + 0.2
       let solid: ConvexSolid | null = shift(boxSolid(0.035, (ridge - foot) / 2, w / 2 - 0.006), s * X, (foot + ridge) / 2, z)
-      const n = Math.hypot(1, pitch)
+      const n = hypot(1, pitch)
       for (const t of [-1, 1]) if (solid) solid = clip(solid, 0, 1 / n, (t * pitch) / n, (ridge - 0.12) / n, INNER)
       if (solid) b.solid('wood', solid)
     }

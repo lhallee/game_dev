@@ -1,4 +1,4 @@
-import { clamp, DEG, type EaseName, ease, lerp, smoothstep } from '@gf/core'
+import { clamp, DEG, type EaseName, ease, hypot, lerp, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import { STANCES } from '../clips/stances.ts'
 import { blendPose, PLANT, type Pose } from '../rig/pose.ts'
@@ -131,7 +131,7 @@ interface Beat {
 }
 
 const norm = (v: V3): V3 => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1
+  const l = hypot(v[0], v[1], v[2]) || 1
   return [v[0] / l, v[1] / l, v[2] / l]
 }
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]

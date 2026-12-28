@@ -1,5 +1,5 @@
 import { Combatant } from '@gf/combat'
-import { clamp, type Entity } from '@gf/core'
+import { clamp, type Entity, hypot } from '@gf/core'
 import { drive, launch, Motor, type MotorData } from '@gf/movement'
 import { Body, Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -144,7 +144,7 @@ export class Forces {
     const { pull: inward = 0, swirl = 0, lift = 0 } = f.o.force ?? {}
     const dx = f.position.x - p.x
     const dz = f.position.z - p.z
-    const d = Math.max(0.4, Math.hypot(dx, dz))
+    const d = Math.max(0.4, hypot(dx, dz))
     const edge = clamp(1.25 - d / f.radius, 0.15, 1)
     pull.x = ((dx / d) * inward * edge - (dz / d) * swirl * edge) * k
     pull.z = ((dz / d) * inward * edge + (dx / d) * swirl * edge) * k

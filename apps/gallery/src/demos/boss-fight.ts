@@ -9,7 +9,7 @@ import { reachOf } from '@gf/ai/attacks/area'
 import { animModule } from '@gf/anim'
 import { audioModule } from '@gf/audio'
 import { Combatant, combatModule, Fighter } from '@gf/combat'
-import { at, clamp, DEG, damp, dampAngle, type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
+import { at, clamp, DEG, damp, dampAngle, type Entity, type Game, hypot, Order, Player, Transform, yawOf } from '@gf/core'
 import { cameraModule, lookFrom, Motor, movementModule, type Pose, playerModule, type Rig } from '@gf/movement'
 import { Layer, physicsModule } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
@@ -172,7 +172,7 @@ class HeroRig implements Rig {
     const b = world.exists(foe.entity) ? foe.t.viewPosition : fight.at
     const tall = foe.def.height ?? 3
     const [dx, dz] = [b.x - h.x, b.z - h.z]
-    const apart = Math.hypot(dx, dz)
+    const apart = hypot(dx, dz)
     let far = 0
     for (const s of game.service('ai').strikes.active) if (reachOf(s.telegraph.area) > 13) far = 1
     const snap = this.fresh
@@ -206,11 +206,11 @@ class HeroRig implements Rig {
     // The boss's head belongs just under its name, and the hero's feet inside the frame.
     const half = (out.fov / 2) * DEG
     const top = b.y + tall * (0.95 + big * 0.2 + huge * 0.15) - eye.y
-    const head = Math.atan2(top, Math.max(2, Math.hypot(b.x - eye.x, b.z - eye.z) - huge * girth * 0.8))
-    const feet = Math.atan2(h.y - eye.y, Math.hypot(h.x - eye.x, h.z - eye.z))
+    const head = Math.atan2(top, Math.max(2, hypot(b.x - eye.x, b.z - eye.z) - huge * girth * 0.8))
+    const feet = Math.atan2(h.y - eye.y, hypot(h.x - eye.x, h.z - eye.z))
     const pitch = Math.min(head - half * 0.28, feet + half * 0.88)
     this.pitch = snap ? pitch : damp(this.pitch, pitch, 3, dt)
-    const off = Math.hypot(this.at.x - eye.x, this.at.z - eye.z)
+    const off = hypot(this.at.x - eye.x, this.at.z - eye.z)
     lookFrom(out.position, mid.set(this.at.x, eye.y + Math.tan(this.pitch) * off, this.at.z), 0, out.quaternion)
   }
 }

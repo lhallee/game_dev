@@ -1,4 +1,4 @@
-import { hashInt, Rng } from '@gf/core'
+import { hashInt, hypot, Rng } from '@gf/core'
 import type { Shape, StructureMaterial, StructurePlan } from '@gf/physics'
 import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import { surfaceFit } from '../surfaces/layout.ts'
@@ -502,7 +502,7 @@ export class Builder {
       const s = o.size?.(t) ?? 1
       return typeof s === 'number' ? [s, s] : s
     }
-    const reach = Math.max(...section.map((p) => Math.hypot(p[0] * size(0.5)[0], p[1] * size(0.5)[1]))) * 2
+    const reach = Math.max(...section.map((p) => hypot(p[0] * size(0.5)[0], p[1] * size(0.5)[1]))) * 2
     const box = mul(bounds(path).half, 2)
     return this.part([Math.max(box[0], reach), Math.max(box[1], reach), Math.max(box[2], reach)], o, () => {
       const fine = this.level === 0 ? this.finish.bevel : 0

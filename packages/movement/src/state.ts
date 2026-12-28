@@ -86,6 +86,9 @@ export interface MoveStateData {
   sinking: number
   /** Swimming with the head under water. */
   diving: boolean
+  /** Steps spent standing still, and where. */
+  still: number
+  stillAt: Vector3
 }
 
 export const MoveState = defineComponent<MoveStateData>('MoveState', () => ({
@@ -133,4 +136,6 @@ export const MoveState = defineComponent<MoveStateData>('MoveState', () => ({
   stuck: 0,
   sinking: 0,
   diving: false,
+  still: 0,
+  stillAt: new Vector3(),
 }))

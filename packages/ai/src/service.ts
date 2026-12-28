@@ -1,6 +1,6 @@
 import { Combatant, hitSpec } from '@gf/combat'
 import { defineProjectile, Projectile } from '@gf/combat/projectiles'
-import { type Entity, type Game, hashString, Transform, tune, yawToDir } from '@gf/core'
+import { type Entity, type Game, hashString, hypot, Transform, tune, yawToDir } from '@gf/core'
 import { Caster } from '@gf/magic/types'
 import { Layer, type PhysicsService } from '@gf/physics'
 import type { Land } from '@gf/world'
@@ -383,7 +383,7 @@ export class Ai {
   }
   inBounds(me: Mind, x: number, z: number): boolean {
     const b = me.bounds
-    return !b || Math.hypot(x - b.at.x, z - b.at.z) <= b.radius - radiusOf(me.being) * 0.5
+    return !b || hypot(x - b.at.x, z - b.at.z) <= b.radius - radiusOf(me.being) * 0.5
   }
   /** Pull a point back inside a character's bounds. */
   clampTo(me: Mind, p: Vector3): Vector3 {
@@ -391,7 +391,7 @@ export class Ai {
     if (!b) return p
     const x = p.x - b.at.x
     const z = p.z - b.at.z
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     const most = Math.max(0.5, b.radius - radiusOf(me.being) - 0.6)
     if (d > most) p.set(b.at.x + (x / d) * most, p.y, b.at.z + (z / d) * most)
     return p
@@ -566,7 +566,7 @@ export class Ai {
     const { players } = this.crowd
     if (players.length === 0) return 0
     let best = Number.POSITIVE_INFINITY
-    for (const p of players) best = Math.min(best, Math.hypot(p.t.position.x - at.x, p.t.position.z - at.z))
+    for (const p of players) best = Math.min(best, hypot(p.t.position.x - at.x, p.t.position.z - at.z))
     return best
   }
 
@@ -688,7 +688,7 @@ export class Ai {
     const p = a.t.position
     for (const m of this.minds) {
       if (m.entity === attacker || m.dead || !m.body) continue
-      const d = Math.hypot(m.at.x - p.x, m.at.z - p.z)
+      const d = hypot(m.at.x - p.x, m.at.z - p.z)
       const aimed = target === m.entity
       // Without a named target, assume it's meant for whoever stands in front.
       if (!aimed && (d > (kind === 'melee' ? 4.5 : 20) || !facing(a, m.at))) continue
@@ -714,6 +714,6 @@ const facing = (b: Being, at: Vector3) => {
   const yaw = b.motor?.yaw ?? 0
   const x = at.x - b.t.position.x
   const z = at.z - b.t.position.z
-  const d = Math.hypot(x, z) || 1
+  const d = hypot(x, z) || 1
   return (-Math.sin(yaw) * x - Math.cos(yaw) * z) / d > 0.5
 }

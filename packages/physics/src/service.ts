@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { defineComponent, type Entity, type Game, type GameModule, Order, Transform, type TransformData, tune } from '@gf/core'
 import { type Quaternion, Vector3 } from 'three'
 import { AnyLayer, groupsFor, Layer, queryGroups, Solid } from './layers.ts'
+import { poolVectors, trim } from './lean.ts'
 
 declare module '@gf/core' {
   interface ServiceMap {
@@ -150,6 +151,7 @@ export class PhysicsService {
     this.world = new RAPIER.World({ x: 0, y: -settings.gravity, z: 0 })
     this.world.timestep = game.time.fixedDt
     this.origin.copy(game.origin)
+    trim(this.world)
   }
 
   // --- queries ---
@@ -601,7 +603,7 @@ export function describe(s: Shape): RAPIER.ColliderDesc {
 /** The volume of a shape in cubic meters, close enough for mass and debris budgets. */
 /** Loaded once for every game on the page. Overlapping loads would each create a separate solver, and mixing those corrupts memory. */
 let loading: Promise<void> | undefined
-const loadRapier = () => (loading ??= RAPIER.init())
+const loadRapier = () => (loading ??= RAPIER.init().then(poolVectors))
 
 export function physicsModule(): GameModule {
   return {

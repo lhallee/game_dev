@@ -1,4 +1,4 @@
-import { clamp, DEG, hash01, lerp, smoothstep, TAU } from '@gf/core'
+import { clamp, DEG, hash01, hypot, lerp, smoothstep, TAU } from '@gf/core'
 import { Matrix4, type Object3D, Quaternion, type SkinnedMesh, Sphere, Vector3, Vector4 } from 'three'
 import type { Clip } from '../clip/clip.ts'
 import { CH, FOOT_SIZE, FOOT0, findMotion, type Motion, motionOf, POSE_SIZE } from '../creature/acts.ts'
@@ -774,7 +774,7 @@ export class Beast implements Performer {
     const { aloft } = this
     if (aloft > 0.01) {
       const { velocity } = this.moving
-      const flat = Math.hypot(velocity.x, velocity.z) / Math.sqrt(9.8 * this.size)
+      const flat = hypot(velocity.x, velocity.z) / Math.sqrt(9.8 * this.size)
       if (flying) {
         const cruise = smoothstep(0.6, 2.6, flat)
         const climb = clamp(velocity.y / 4, -1, 1)
@@ -872,7 +872,7 @@ export class Beast implements Performer {
       }
       yaw = Math.atan2(-d.x, -d.z) - this.yaw
       yaw -= Math.round(yaw / TAU) * TAU
-      up = Math.atan2(d.y, Math.hypot(d.x, d.z))
+      up = Math.atan2(d.y, hypot(d.x, d.z))
       const behind = smoothstep(2.7, 1.9, Math.abs(yaw))
       yaw = clamp(yaw * behind, -1.35, 1.35)
       up = clamp(up * behind, -0.85, 0.95)
@@ -1105,7 +1105,7 @@ export class Beast implements Performer {
     const cs = Math.cos(this.yaw)
     const L = plan.legLength * scale
     const { velocity } = this.moving
-    const speed = Math.hypot(velocity.x, velocity.z)
+    const speed = hypot(velocity.x, velocity.z)
     this.traveled += speed * dt
     const wave = Math.sin((this.traveled / (step * 9)) * TAU) * smoothstep(0, 1.2, speed)
     const thick = plan.belly * scale
@@ -1162,7 +1162,7 @@ export class Beast implements Performer {
       w.y -= sink / scale
       d.subVectors(w, a).normalize()
       // Sideways is level, or the body's own when it stands upright.
-      const flat = Math.hypot(d.x, d.z)
+      const flat = hypot(d.x, d.z)
       if (i > up || flat > 0.6) u.set(d.z, 0, -d.x).multiplyScalar(1 / Math.max(flat, 1e-3))
       else u.set(1, 0, 0)
       if (i <= up) u.lerp(v.set(1, 0, 0), plan.buried ? 1 : 0.75)
@@ -1220,7 +1220,7 @@ export class Beast implements Performer {
       // Pushed back by a change of speed, and by the air it moves through.
       u.subVectors(speed, w).multiplyScalar(this.unfelt > 0 ? 0 : 1 / (dt * 9.8))
       speed.copy(w)
-      const air = 0.03 + 0.016 * Math.hypot(gust.x - w.x, gust.z - w.z)
+      const air = 0.03 + 0.016 * hypot(gust.x - w.x, gust.z - w.z)
       u.x += (gust.x - w.x) * air
       u.y -= w.y * air * 0.6
       u.z += (gust.z - w.z) * air

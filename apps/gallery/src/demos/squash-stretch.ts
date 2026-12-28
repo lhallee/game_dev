@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { weapons } from '@gf/procgen'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -24,7 +25,7 @@ export default demo({
       level: 12,
       cover: (x, z) => {
         // A trampled ring to fight in.
-        const d = Math.hypot(x * 0.42, z) - 2.1 + Math.sin(x * 2.3) * 0.12 + Math.sin(z * 3.1 + x) * 0.1
+        const d = hypot(x * 0.42, z) - 2.1 + Math.sin(x * 2.3) * 0.12 + Math.sin(z * 3.1 + x) * 0.1
         return Math.min(1, Math.max(0, d * 1.4))
       },
       lush: '#6d9a3f',

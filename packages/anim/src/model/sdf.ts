@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 
 /** Signed distance to a surface: negative inside, in meters. */
@@ -15,7 +16,7 @@ export const scut = (a: number, b: number, k: number) => -smin(-a, b, k)
 export const sphere =
   (cx: number, cy: number, cz: number, r: number): Sdf =>
   (x, y, z) =>
-    Math.hypot(x - cx, y - cy, z - cz) - r
+    hypot(x - cx, y - cy, z - cz) - r
 
 export const ellipsoid =
   (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): Sdf =>
@@ -44,7 +45,7 @@ export function limb(a: V3, ra: number, b: V3, rb: number): Sdf {
     const px = x - a[0]
     const py = y - a[1]
     const pz = z - a[2]
-    if (a2 <= 0) return Math.min(Math.hypot(px, py, pz) - ra, Math.hypot(x - b[0], y - b[1], z - b[2]) - rb)
+    if (a2 <= 0) return Math.min(hypot(px, py, pz) - ra, hypot(x - b[0], y - b[1], z - b[2]) - rb)
     const yy = px * bx + py * by + pz * bz
     const zz = yy - l2
     const cx = px * l2 - bx * yy

@@ -12,6 +12,7 @@ import {
   floor,
   fract,
   fwidth,
+  length,
   max,
   mix,
   type N,
@@ -77,10 +78,19 @@ const ZERO = new THREE.Vector4()
 /** How much of the body is left (w), and the color its edge burns in. */
 const fading = () => perObject(new THREE.Vector4(0, 0, 0, 1), (o) => o.userData.fade ?? WHOLE)
 const WHOLE = new THREE.Vector4(0, 0, 0, 1)
+const grain = (): N => fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453))
+
+/**
+ * Bodies nearer to the camera than this many meters thin out, or someone's
+ * back fills the picture whenever the camera has no room to step away. 0 keeps
+ * them whole, as films need for a view over a shoulder.
+ */
+export const lens = uniform(0)
+const beforeLens = (): N => length(positionView).greaterThan(lens.mul(mix(0.45, 1, grain())))
+
 /** Bodies dissolve in patches with a crisp, glowing rim. `patch` is noise, 0..1. */
 function dissolve(patch: N, f: N) {
-  const grain = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453))
-  const at = patch.mul(0.86).add(grain.mul(0.14))
+  const at = patch.mul(0.86).add(grain().mul(0.14))
   const left = f.w.mul(1.06).sub(at)
   return {
     mask: left.greaterThan(0),
@@ -121,7 +131,8 @@ export function getFaceMaterial(): SurfaceMaterial {
   // The sky's reflection would turn dark skin gray and wash out the eyes, whose highlights are painted.
   m.specularIntensityNode = mix(0.3, 0.16, smoothstep(0.5, 0.3, rest.w))
   const d = dissolve(noiseAt(positionGeometry.xy.mul(2.6)).x, fading())
-  m.maskNode = d.mask
+  m.maskNode = d.mask.and(beforeLens())
+  m.maskShadowNode = d.mask
   m.emissiveNode = rest.xyz.add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12))).add(d.rim)
   m.aoNode = extra.y
   m.name = 'gf-face'
@@ -253,7 +264,8 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
   m.specularIntensityNode = mix(mix(mix(1, 0.3, skin), 0.18, hair), 0.3, eye)
   m.metalnessNode = surf.y
   const d = dissolve(noiseAt(positionGeometry.xy.mul(2.6)).x, fading())
-  m.maskNode = d.mask
+  m.maskNode = d.mask.and(beforeLens())
+  m.maskShadowNode = d.mask
   m.emissiveNode = tint
     .mul(extra.x)
     .add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12)))

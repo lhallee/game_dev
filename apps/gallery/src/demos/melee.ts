@@ -1,6 +1,6 @@
 import { audioModule } from '@gf/audio'
 import { combatModule, Fighter } from '@gf/combat'
-import { clamp, DEG, damp, type Entity, Order } from '@gf/core'
+import { clamp, DEG, damp, type Entity, hypot, Order } from '@gf/core'
 import { type CameraService, cameraModule, lookFrom, movementModule, type Pose, playerModule, type Rig } from '@gf/movement'
 import { physicsModule } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
@@ -92,7 +92,7 @@ class FilmRig implements Rig {
     const foe = this.focus()
     const f = foe === null ? h : bout.part(foe).at
     const [dx, dz] = [f.x - h.x, f.z - h.z]
-    const apart = Math.min(6, Math.hypot(dx, dz))
+    const apart = Math.min(6, hypot(dx, dz))
     const [low, high] = [Math.min(h.y, f.y), Math.max(h.y, f.y)]
     mid.set(h.x + dx * 0.46, low * 0.45 + high * 0.6 + 0.86, h.z + dz * 0.46)
     // Square to the line between them, but never far from the side with the best light.

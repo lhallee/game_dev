@@ -1,5 +1,5 @@
 import { hitSpec } from '@gf/combat'
-import { clamp, type Entity, yawToDir } from '@gf/core'
+import { clamp, type Entity, hypot, yawToDir } from '@gf/core'
 import { requestMove } from '@gf/movement'
 import { Vector3 } from 'three'
 import { wayOut } from '../attacks/area.ts'
@@ -131,7 +131,7 @@ export const runDown = (o: { damage?: number; seconds?: number } = {}): Option =
         const x = b.t.position.x + p.velocity.x * 0.22 - me.at.x
         const z = b.t.position.z + p.velocity.z * 0.22 - me.at.z
         me.pose('pounce', 0.4)
-        yield* me.glide(x, z, Math.hypot(x, z), 0.22)
+        yield* me.glide(x, z, hypot(x, z), 0.22)
         continue
       }
       // Head for where it will be, not where it is.
@@ -272,7 +272,7 @@ export const search = (): Option => ({
     me.say('lost')
     me.legs.lookAt(null)
     const from = p.at.clone()
-    const going = Math.hypot(p.velocity.x, p.velocity.z) > 0.5 ? Math.atan2(p.velocity.z, p.velocity.x) : me.rng.range(0, Math.PI * 2)
+    const going = hypot(p.velocity.x, p.velocity.z) > 0.5 ? Math.atan2(p.velocity.z, p.velocity.x) : me.rng.range(0, Math.PI * 2)
     yield* me.goTo(from, { pace: 'run', within: 1.2, seconds: 8 })
     yield* lookAround(me, 1, 0.7)
     // Everyone in a squad takes a different direction.
@@ -392,8 +392,8 @@ function* orbit(me: Mind, o: { pace?: Pace; feint?: number }): Script {
     me.legs.lookAt(p.entity)
     const crowd = me.squad !== null && me.squad.living > 1
     const place = crowd ? me.squad?.placeFor(me, w) : null
-    if (place && Math.hypot(place.x - me.at.x, place.z - me.at.z) > 1.1) {
-      me.legs.to(place, { pace: Math.hypot(place.x - me.at.x, place.z - me.at.z) > 4 ? 'run' : (o.pace ?? 'walk'), within: 0.6 })
+    if (place && hypot(place.x - me.at.x, place.z - me.at.z) > 1.1) {
+      me.legs.to(place, { pace: hypot(place.x - me.at.x, place.z - me.at.z) > 4 ? 'run' : (o.pace ?? 'walk'), within: 0.6 })
     } else {
       me.legs.circle(p.at, keep + radiusOf(me.being) + 0.4, side, crowd ? 'stroll' : (o.pace ?? 'walk'))
       side = me.legs.turningSide
@@ -541,7 +541,7 @@ export const dodge = (): Option => ({
     me.legs.lookAt(t.from)
     const x = from.x - me.at.x
     const z = from.z - me.at.z
-    const d = Math.hypot(x, z) || 1
+    const d = hypot(x, z) || 1
     // Backward out of reach, or sideways past the blade.
     const side = me.rng.sign()
     const back = t.kind === 'melee' ? me.rng.range(0.4, 1) : 0
@@ -559,7 +559,7 @@ export const dodge = (): Option => ({
 })
 
 function safeStep(me: Mind, x: number, z: number, meters: number): boolean {
-  const len = Math.hypot(x, z) || 1
+  const len = hypot(x, z) || 1
   for (let d = 0.8; d <= meters; d += 0.8) {
     const px = me.at.x + (x / len) * d
     const pz = me.at.z + (z / len) * d
@@ -594,7 +594,7 @@ export const breakAway = (o: { how?: 'dodge' | 'guard'; attack?: string; every?:
     }
     const x = me.at.x - p.x
     const z = me.at.z - p.z
-    const d = Math.hypot(x, z) || 1
+    const d = hypot(x, z) || 1
     const side = me.rng.range(-0.7, 0.7)
     const ways = [side, -side, 1.6, -1.6]
     for (const k of ways) {
@@ -693,7 +693,7 @@ export const reposition = (o: { distance?: number } = {}): Option => ({
         continue
       }
       const place = me.squad && me.squad.living > 1 ? me.squad.placeFor(me, w, want) : null
-      if (place && Math.hypot(place.x - me.at.x, place.z - me.at.z) > 2) me.legs.to(place, { pace: 'run', within: 1 })
+      if (place && hypot(place.x - me.at.x, place.z - me.at.z) > 2) me.legs.to(place, { pace: 'run', within: 1 })
       else if (Math.abs(d - want) > want * 0.3) d > want ? me.legs.to(p.at, { pace: 'walk', within: want }) : me.legs.away(p.at, 'walk')
       else {
         // Shift sideways every so often. A still archer is an easy target.
@@ -778,7 +778,7 @@ export const shield = (o: { radius?: number } = {}): Option => ({
         if (!p || !ward) return
         const x = p.at.x - ward.x
         const z = p.at.z - ward.z
-        const d = Math.hypot(x, z) || 1
+        const d = hypot(x, z) || 1
         const r = Math.min(o.radius ?? 2.4, d * 0.5)
         me.legs.lookAt(p.entity)
         me.legs.to(v.set(ward.x + (x / d) * r, ward.y, ward.z + (z / d) * r), { pace: d < 7 ? 'run' : 'walk', within: 0.5 })
@@ -988,7 +988,7 @@ export function behindness(me: Mind): number {
   yawToDir(b.motor.yaw, v)
   const x = me.at.x - p.at.x
   const z = me.at.z - p.at.z
-  const d = Math.hypot(x, z) || 1
+  const d = hypot(x, z) || 1
   return clamp(0.5 - ((v.x * x + v.z * z) / d) * 0.5, 0, 1)
 }
 

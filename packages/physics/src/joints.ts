@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { clamp, type Entity, type Game } from '@gf/core'
+import { clamp, type Entity, type Game, hypot } from '@gf/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { Body, type BodyData, type PhysicsService } from './service.ts'
 import type { Structure } from './structure.ts'
@@ -107,7 +107,7 @@ export class Grip {
     const { rigid, velocity } = this
     if (this.asleep) return 0
     const v = rigid.linvel(g) as Vector3
-    return Math.hypot(v.x - velocity.x, v.y - velocity.y + gravity * rigid.gravityScale() * dt, v.z - velocity.z) * (rigid.mass() / dt)
+    return hypot(v.x - velocity.x, v.y - velocity.y + gravity * rigid.gravityScale() * dt, v.z - velocity.z) * (rigid.mass() / dt)
   }
 
   dispose() {

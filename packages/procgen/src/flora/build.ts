@@ -1,4 +1,4 @@
-import { clamp, lerp, Rng, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, Rng, smoothstep } from '@gf/core'
 import type { BufferGeometry } from 'three'
 import { Vector3 } from 'three'
 import { type FoliageCell, foliageCell } from './atlas.ts'
@@ -271,7 +271,7 @@ function bounds(sk: Skeleton): { center: [number, number, number]; radius: numbe
   const top = Math.max(sk.height, sk.center.y + sk.spread.y)
   const cy = top / 2
   const side = Math.max(sk.spread.x + Math.abs(sk.center.x), sk.spread.z + Math.abs(sk.center.z), 0.3)
-  return { center: [0, cy, 0], radius: Math.hypot(side, cy) * 1.08 }
+  return { center: [0, cy, 0], radius: hypot(side, cy) * 1.08 }
 }
 
 /** Leaf clusters over the outside of every mass, brighter toward the top and the sun. */
@@ -418,7 +418,7 @@ function hangingCards(sk: Skeleton, sp: Species, rng: Rng): LooseCard[] {
       const room = Math.max(0.4, top - h.clear - rng.float() ** 2 * sk.height * 0.2)
       const len = Math.min(room, h.length * sk.height * rng.range(0.6, 1.1))
       const c = new Vector3(p.center.x + Math.cos(a) * r, top - len / 2, p.center.z + Math.sin(a) * r)
-      const e = clamp(Math.hypot(c.x - sk.center.x, c.z - sk.center.z) / Math.max(sk.spread.x, sk.spread.z), 0, 1)
+      const e = clamp(hypot(c.x - sk.center.x, c.z - sk.center.z) / Math.max(sk.spread.x, sk.spread.z), 0, 1)
       const out1 = new Vector3(c.x - sk.center.x, 0, c.z - sk.center.z).normalize()
       out.push({
         center: c,
@@ -678,7 +678,7 @@ export function buildConifer(sp: Species, form: ConiferForm, o: BuildOptions): B
     }
     return finish(m, leaves)
   })
-  return { lods, height, girth, clear: base, center: [0, height / 2, 0], radius: Math.hypot(width, height / 2) * 1.08 }
+  return { lods, height, girth, clear: base, center: [0, height / 2, 0], radius: hypot(width, height / 2) * 1.08 }
 }
 
 // --- palms, tree ferns, and ferns ---
@@ -781,7 +781,7 @@ export function buildFronds(sp: Species, form: FrondForm, o: BuildOptions): Buil
     girth,
     clear: stem * 0.9,
     center: [0, cy, 0],
-    radius: Math.hypot(reach, cy) * 1.05,
+    radius: hypot(reach, cy) * 1.05,
   }
 }
 
@@ -819,7 +819,7 @@ export function buildStems(sp: Species, form: StemForm, o: BuildOptions): Built 
       const side = new Vector3(Math.cos(b), r.range(-0.25, 0.35), Math.sin(b))
       const s = height * form.leafSize * r.range(0.75, 1.25) * (1.15 - t * 0.4)
       const c = at(t).addScaledVector(side, s * r.range(0.3, 0.9))
-      const e = clamp(Math.hypot(c.x, c.z) / (height * (form.spread + form.arch * 0.6) + 0.1), 0, 1)
+      const e = clamp(hypot(c.x, c.z) / (height * (form.spread + form.arch * 0.6) + 0.1), 0, 1)
       cards.push({
         center: c,
         width: s,
@@ -872,6 +872,6 @@ export function buildStems(sp: Species, form: StemForm, o: BuildOptions): Built 
     girth: form.spread * height,
     clear: height * form.bare,
     center: [0, height / 2, 0],
-    radius: Math.hypot(reach, height / 2) * 1.05,
+    radius: hypot(reach, height / 2) * 1.05,
   }
 }

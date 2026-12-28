@@ -30,6 +30,12 @@ export interface AnimService {
   /** Build meshes and shaders ahead of time, for loading screens. */
   prepare(looks: string[]): Promise<void>
   has(id: string): boolean
+  /**
+   * Thin out bodies that are nearer to the camera than this many meters. Good
+   * while playing, where the camera may be squeezed against someone's back.
+   * 0, the default, keeps them whole.
+   */
+  clearLens(meters: number): void
 }
 
 declare module '@gf/core' {
@@ -75,6 +81,7 @@ export function animModule(o: AnimOptions = {}): GameModule {
         say: (e, text, seconds) => s.of(e)?.say(text, seconds),
         prepare: (ids) => s.prepare(ids),
         has: (id) => s.has(id),
+        clearLens: (meters) => s.clearLens(meters),
       }
       game.provide('anim', service)
       bind(game, s)

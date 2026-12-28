@@ -1,5 +1,5 @@
 import type { Sdf } from '@gf/anim/model/sdf'
-import { hash01, lerp, Rng } from '@gf/core'
+import { hash01, hypot, lerp, Rng } from '@gf/core'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
 import { attribute, mix, positionLocal, positionWorld, smoothstep, vec2, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
@@ -112,7 +112,7 @@ export default demo({
         const qy = Math.max(0, Math.abs(py - h / 2) - h / 2 + 0.03)
         const qz = Math.max(0, Math.abs(pz) - d / 2 + 0.03)
         const chip = Math.sin(px * 31 + pz * 17) * Math.sin(px * 13 - pz * 29 + py * 21)
-        return Math.hypot(qx, qy, qz) - 0.03 + chip * 0.0025
+        return hypot(qx, qy, qz) - 0.03 + chip * 0.0025
       }
       const o = new THREE.Mesh(carve(round, [w / 2 + 0.05, h + 0.05, d / 2 + 0.05], 0.018), stone)
       o.castShadow = o.receiveShadow = true

@@ -1,4 +1,4 @@
-import { clamp, hash01, hashString, tune } from '@gf/core'
+import { clamp, hash01, hashString, hypot, tune } from '@gf/core'
 import { type Condition, testCondition } from './conditions.ts'
 import { type Content, contentKind, idOf, type Made, made, type Ref } from './content.ts'
 import type { PlaceDef, Point } from './places.ts'
@@ -245,7 +245,7 @@ export class People {
     const to = this.story.places.standAt(s.place)
     if (!s.from) return { ...to, moving: false }
     const from = this.story.places.standAt(s.from)
-    const meters = Math.hypot(to.x - from.x, to.z - from.z)
+    const meters = hypot(to.x - from.x, to.z - from.z)
     const hours = (meters / settings.walkSpeed) * this.story.hoursPerSecond
     const t = hours > 0 ? (this.story.clock.total - s.since) / hours : 1
     if (t >= 1) return { ...to, moving: false }
@@ -339,7 +339,7 @@ export class People {
     const { places, clock } = this.story
     const near = (p: string) => {
       const c = places.positionOf(p)
-      return places.isInside(p) || Math.hypot(c.x - places.player.x, c.z - places.player.z) < 40
+      return places.isInside(p) || hypot(c.x - places.player.x, c.z - places.player.z) < 40
     }
     const saw =
       witnesses?.map(idOf) ??
@@ -422,7 +422,7 @@ export class People {
           if (to === from || this.townNews(to.id).has(id)) continue
           const a = this.story.places.positionOf(from.id)
           const b = this.story.places.positionOf(to.id)
-          const km = Math.hypot(a.x - b.x, a.z - b.z) / 1000
+          const km = hypot(a.x - b.x, a.z - b.z) / 1000
           if (roll(from.id, to.id, id) < deed.fame * Math.exp(-km / settings.newsRange)) {
             this.townNews(to.id).set(id, { heard: hour, strength: m.strength * settings.retelling })
           }

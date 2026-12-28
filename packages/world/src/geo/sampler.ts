@@ -1,4 +1,4 @@
-import { clamp, hashInt, lerp, saturate, simplex2, smoothstep } from '@gf/core'
+import { clamp, hashInt, hypot, lerp, saturate, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
 import type { CleanElevation } from './clean.ts'
@@ -342,8 +342,7 @@ export async function sampleLand(
       const inland = Math.abs(level[i]) > 0.4
       const s = bed[i]
       // Mostly the slope of the hillside, so that every bump and ledge doesn't get its own kind of ground.
-      const slope =
-        0.75 * tilt[i] + (0.25 * Math.hypot(heights[i + 1] - heights[i - 1], heights[i + count] - heights[i - count])) / (2 * step)
+      const slope = 0.75 * tilt[i] + (0.25 * hypot(heights[i + 1] - heights[i - 1], heights[i + count] - heights[i - count])) / (2 * step)
       const band = (inland ? clamp(0.35 / Math.max(s, 0.05), 0.8, 5) : clamp(1.25 / s, 1.5, 38)) * (1 + 0.35 * patch + 0.2 * grain)
       const cold = kind === K.snow || kind === K.ice
       if (d <= 0) {
@@ -503,7 +502,7 @@ async function surveyWindow(elevation: CleanElevation, z: number, map: Lattice) 
       const i = y * w + x
       const gx = h[y * w + Math.min(w - 1, x + 1)] - h[y * w + Math.max(0, x - 1)]
       const gy = h[Math.min(height - 1, y + 1) * w + x] - h[Math.max(0, y - 1) * w + x]
-      slope[i] = Math.hypot(gx, gy) * inv
+      slope[i] = hypot(gx, gy) * inv
       steepest = Math.max(steepest, slope[i])
     }
   return { ...p, h, slope, steepest }

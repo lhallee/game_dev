@@ -1,6 +1,9 @@
 export const TAU = Math.PI * 2
 export const DEG = Math.PI / 180
 
+/** The length of (x, y, z). `Math.hypot` makes garbage each time and takes several times as long. */
+export const hypot = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z)
+
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x)
 export const saturate = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t

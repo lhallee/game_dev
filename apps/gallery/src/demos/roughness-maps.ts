@@ -1,4 +1,4 @@
-import { Order, smoothstep as ramp } from '@gf/core'
+import { hypot, Order, smoothstep as ramp } from '@gf/core'
 import { defineSurface, makeModel, procgenModule, props, type SurfaceKit, type V2 } from '@gf/procgen'
 import { SurfaceMaterial } from '@gf/render'
 import {
@@ -183,7 +183,7 @@ export default demo({
         ]
         const run = (from: V2, to: V2) => {
           const [dx, dz] = [to[0] - from[0], to[1] - from[1]]
-          const l = Math.hypot(dx, dz)
+          const l = hypot(dx, dz)
           const turn = Math.atan2(-dz, dx)
           const mid: V2 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]
           b.box([l, 0.16, 0.34], { from: 'base', at: [mid[0], 0, mid[1]], turn })
@@ -207,7 +207,7 @@ export default demo({
     pool(render, { y: -14, size: 6000, tint: '#1d3f4a', roughness: 0.12, ripple: 6, height: 0.12, mirror: false })
     // Hills on both sides, and open water wherever the low sun goes.
     const coast = (x: number, z: number) =>
-      ramp(500, 1500, Math.hypot(x, z)) * ramp(0.3, 0.75, Math.abs(x / (z || 1) - 0.2)) * (150 + rolling(x, z, 420, 3) * 190) - 30
+      ramp(500, 1500, hypot(x, z)) * ramp(0.3, 0.75, Math.abs(x / (z || 1) - 0.2)) * (150 + rolling(x, z, 420, 3) * 190) - 30
     render.add(land({ size: 5200, segments: 220, height: coast, grass: '#5b6b4a', dry: '#7f7a55', rock: '#74686a' }))
 
     // The sun swings slowly from side to side, and the shine sweeps across the floor.

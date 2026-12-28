@@ -1,4 +1,5 @@
 /** Ground as something to cross on foot: a grid, row by row from -Z to +Z. */
+import { hypot } from '@gf/core'
 export interface WayGrid {
   w: number
   h: number
@@ -69,7 +70,7 @@ export async function easiestWay(g: WayGrid, start: number, goal: number, breath
       if (next < cost[j]) {
         cost[j] = next
         back[j] = i
-        heap.push(j, next + Math.hypot(gx - nx, gy - ny))
+        heap.push(j, next + hypot(gx - nx, gy - ny))
       }
     }
   }

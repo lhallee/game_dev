@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { StructureMaterial } from '@gf/physics'
 import type { Builder, PartOptions } from '../geo/builder.ts'
 import { boxFaces, boxPoly, cut, type Poly, tidy } from '../geo/poly.ts'
@@ -350,7 +351,7 @@ const inside = (p: Poly, outline: V2[]): Poly => {
   for (let i = 0; i < outline.length && q.faces.length; i++) {
     const [a, d] = [outline[i], outline[(i + 1) % outline.length]]
     const n: V3 = [d[1] - a[1], a[0] - d[0], 0]
-    const l = Math.hypot(n[0], n[1])
+    const l = hypot(n[0], n[1])
     if (l > 1e-6) q = cut(q, n, (n[0] * a[0] + n[1] * a[1]) / l)
   }
   return q === p ? p : tidy(q, 0.008)
@@ -579,16 +580,16 @@ function panel(b: Builder, cover: Cover, s: Slope, p: Panel, tint: string, last:
     let q = boxPoly(p.x1 - p.x0, p.y1 - p.y0, thick - under, [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (thick + under) / 2])
     if (s.eave && p.y0 < Math.min(...s.outline.map((v) => v[1])) + 0.01) {
       const y = p.y0
-      q = cut(q, [0, -1, 0.7], (-y + 0.7 * (thick - 0.13)) / Math.hypot(1, 0.7))
-      q = cut(q, [0, -0.45, 1], (-0.45 * y + thick - 0.035) / Math.hypot(1, 0.45))
-      if (soft) q = cut(q, [0, -1, -0.8], (-y - 0.8 * (under + 0.08)) / Math.hypot(1, 0.8))
+      q = cut(q, [0, -1, 0.7], (-y + 0.7 * (thick - 0.13)) / hypot(1, 0.7))
+      q = cut(q, [0, -0.45, 1], (-0.45 * y + thick - 0.035) / hypot(1, 0.45))
+      if (soft) q = cut(q, [0, -1, -0.8], (-y - 0.8 * (under + 0.08)) / hypot(1, 0.8))
     }
     if (s.rake)
       for (const side of [-1, 1]) {
         const edge = side < 0 ? Math.min(...s.outline.map((v) => v[0])) : Math.max(...s.outline.map((v) => v[0]))
         if (Math.abs((side < 0 ? p.x0 : p.x1) - edge) > 0.02) continue
-        q = cut(q, [side, 0, 0.8], (side * edge + 0.8 * (thick - 0.12)) / Math.hypot(1, 0.8))
-        q = cut(q, [side * 0.4, 0, 1], (side * 0.4 * edge + thick - 0.03) / Math.hypot(1, 0.4))
+        q = cut(q, [side, 0, 0.8], (side * edge + 0.8 * (thick - 0.12)) / hypot(1, 0.8))
+        q = cut(q, [side * 0.4, 0, 1], (side * 0.4 * edge + thick - 0.03) / hypot(1, 0.4))
       }
     put(q, { even: true })
   }
@@ -599,7 +600,7 @@ export function capRidge(b: Builder, c: BuildContext, r: RoofStyle, line: RoofSh
   const cover = covers[r.cover]
   const tint = c.pick('roof', r.tint, '#ffffff')
   const { from, to, fall, hip } = line
-  const l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])
+  const l = hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])
   if (l < 0.15) return
   const n = Math.max(1, Math.round(l / 1.3))
   for (let i = 0; i < n; i++) {
@@ -646,7 +647,7 @@ export function capRidge(b: Builder, c: BuildContext, r: RoofStyle, line: RoofSh
         if (b.level) return
         const along = (t: number, x: number): V3 => {
           const p = mix3(a, d, t)
-          const flat = Math.hypot(d[0] - a[0], d[2] - a[2]) || 1
+          const flat = hypot(d[0] - a[0], d[2] - a[2]) || 1
           const [nx, nz] = [-(d[2] - a[2]) / flat, (d[0] - a[0]) / flat]
           return [p[0] + nx * x, p[1] + y - Math.abs(x) * fall + 0.15, p[2] + nz * x]
         }

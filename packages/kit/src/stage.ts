@@ -1,4 +1,4 @@
-import { type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
+import { type Entity, type Game, Order, Player, Transform, tune, yawOf } from '@gf/core'
 import { lookFrom, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
@@ -75,6 +75,11 @@ export class FilmRig implements Rig {
   }
 }
 
+export const stageTuning = tune('kit.stage', {
+  /** While playing, bodies nearer to the camera than this many meters thin out. 0 turns it off. */
+  lens: 0.95,
+})
+
 /**
  * Puts the story in front of the camera: conversations are framed and lit by
  * who is speaking, and every cue of a scene moves someone, plays something, or
@@ -112,6 +117,11 @@ export class Stage {
       this.onSet.clear()
     })
     game.system('fixed', Order.fixed.intent + 50, 'kit:stage', (dt) => this.walk(dt))
+    // While playing, the camera is sometimes squeezed against someone. Films may stand as close as they like.
+    game.system('update', Order.update.camera + 10, 'kit:lens', () => {
+      const cam = game.maybe('camera')
+      if (cam) game.maybe('anim')?.clearLens(cam.rig === cam.follow ? stageTuning.lens : 0)
+    })
   }
 
   /** Keep someone where the scene wants them, instead of wandering out of the picture. */

@@ -1,4 +1,4 @@
-import { hash01, lerp, Rng } from '@gf/core'
+import { hash01, hypot, lerp, Rng } from '@gf/core'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
 import { abs, attribute, fract, mix, positionLocal, sin, smoothstep, uv, vec3 } from '@gf/render/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -95,7 +95,7 @@ function mushroom(m: ReturnType<typeof fungus>, h: number, r: number, lean: [num
     const p = geo.attributes.position
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getZ(i), p.getX(i))
-      const q = Math.hypot(p.getX(i), p.getZ(i)) / r
+      const q = hypot(p.getX(i), p.getZ(i)) / r
       p.setY(i, p.getY(i) + r * 0.05 * q ** 3 * (Math.sin(a * 5 + seed) + 0.6 * Math.sin(a * 8 + seed * 2)))
     }
     geo.computeVertexNormals()

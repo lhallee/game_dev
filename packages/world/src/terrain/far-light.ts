@@ -1,4 +1,4 @@
-import { lerp, saturate } from '@gf/core'
+import { hypot, lerp, saturate } from '@gf/core'
 
 /**
  * Light at the scale of mountains. Shadow maps cover a few hundred meters, but
@@ -55,7 +55,7 @@ function windExposure(job: LightJob): Uint8Array {
   const major = (alongX ? wind[0] : wind[1]) || 1
   const side = (alongX ? wind[1] : wind[0]) / Math.abs(major)
   const back = -Math.sign(major)
-  const travel = s * Math.hypot(1, side)
+  const travel = s * hypot(1, side)
   const at = (a: number, b: number) => (alongX ? b * n + a : a * n + b)
   const edge = (a: number, b: number) => {
     if (!outer || !job.outer) return 40_000
@@ -112,14 +112,14 @@ function sunlight(job: LightJob): { shadow: Float32Array; soft: Float32Array } {
   const soft = new Float32Array(n * n)
   const shadow = new Float32Array(n * n)
   const reach = new Float32Array(n * n)
-  const flat = Math.hypot(dir[0], dir[2])
+  const flat = hypot(dir[0], dir[2])
   if (flat < 1e-4) return { soft: soft.fill(1), shadow: shadow.fill(-1e5) }
   const drop = Math.max(0.002, dir[1] / flat)
   const alongX = Math.abs(dir[0]) >= Math.abs(dir[2])
   const major = alongX ? dir[0] : dir[2]
   const toward = Math.sign(major)
   const side = (alongX ? dir[2] : dir[0]) / Math.abs(major)
-  const travel = s * Math.hypot(1, side)
+  const travel = s * hypot(1, side)
   const at = (a: number, b: number) => (alongX ? b * n + a : a * n + b)
   // How far the sun's own width blurs the edge, plus enough to hide the grid.
   const grain = drop * s * 0.8 + s * 0.02 + 0.5

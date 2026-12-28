@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
 import { hang, mix3, ngon, spline2, type V2, type V3 } from '../geo/shapes.ts'
 import { defineProp } from './define.ts'
@@ -124,7 +125,7 @@ defineProp({
         const [p, q] = [arc(i / n), arc((i + 1) / n)]
         const m = mix3(p, q, 0.5)
         const a = Math.atan2(q[1] - p[1], q[2] - p[2])
-        b.piece('wood', () => b.box([w, 0.03, Math.hypot(q[1] - p[1], q[2] - p[2]) + 0.006], { at: m, turn: [-a, 0, 0] }))
+        b.piece('wood', () => b.box([w, 0.03, hypot(q[1] - p[1], q[2] - p[2]) + 0.006], { at: m, turn: [-a, 0, 0] }))
       }
       const rim: V2[] = Array.from({ length: 13 }, (_, i) => {
         const p = arc(i / 12)

@@ -1,4 +1,4 @@
-import { DEG } from '@gf/core'
+import { DEG, hypot } from '@gf/core'
 import type { GeoFrame, LatLon } from '../types.ts'
 
 /** The shape of the Earth: equatorial radius in meters and flattening. */
@@ -218,7 +218,7 @@ class Frame implements EarthFrame {
     this.planetRadius = sphere.radius * REFRACTION
     // Turn the map so north is up at its center.
     const [s, t] = map.direction(map.up, compassAt(map.up).north)
-    const len = Math.hypot(s, t)
+    const len = hypot(s, t)
     this.cos = t / len
     this.sin = s / len
     const o = this.toWorld(origin.lat, origin.lon)
@@ -280,7 +280,7 @@ function geodesic(p: LatLon, q: LatLon): { distance: number; bearing: number } {
   for (let i = 0; i < 100; i++) {
     const sl = Math.sin(lambda)
     const cl = Math.cos(lambda)
-    const sinSigma = Math.hypot(c2 * sl, c1 * s2 - s1 * c2 * cl)
+    const sinSigma = hypot(c2 * sl, c1 * s2 - s1 * c2 * cl)
     const cosSigma = s1 * s2 + c1 * c2 * cl
     const sigma = Math.atan2(sinSigma, cosSigma)
     const sinAlpha = sinSigma === 0 ? 0 : (c1 * c2 * sl) / sinSigma
@@ -339,7 +339,7 @@ export function geoDestination(from: LatLon, bearing: number, distance: number):
   const ss = Math.sin(sigma)
   const cs = Math.cos(sigma)
   const t = sinU1 * ss - cosU1 * cs * Math.cos(al1)
-  const lat = Math.atan2(sinU1 * cs + cosU1 * ss * Math.cos(al1), (1 - f) * Math.hypot(sinAl, t))
+  const lat = Math.atan2(sinU1 * cs + cosU1 * ss * Math.cos(al1), (1 - f) * hypot(sinAl, t))
   const lambda = Math.atan2(ss * Math.sin(al1), cosU1 * cs - sinU1 * ss * Math.cos(al1))
   const C = (f / 16) * cos2Al * (4 + f * (4 - 3 * cos2Al))
   const L = lambda - (1 - C) * f * sinAl * (sigma + C * ss * (cos2m + C * cs * (-1 + 2 * cos2m ** 2)))
@@ -360,7 +360,7 @@ function normalize(v: Vec3): Vec3 {
 
 /** East and north on the sphere at a point. At a pole, any pair will do. */
 function compassAt(up: Vec3): { east: Vec3; north: Vec3 } {
-  const flat = Math.hypot(up[0], up[1])
+  const flat = hypot(up[0], up[1])
   const east: Vec3 = flat < 1e-12 ? [0, 1, 0] : [-up[1] / flat, up[0] / flat, 0]
   return { east, north: cross(up, east) }
 }

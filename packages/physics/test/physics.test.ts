@@ -28,6 +28,23 @@ function terrain(cx: number, cz: number) {
 }
 
 describe('queries', () => {
+  it('can be asked in the middle of one another', () => {
+    for (let i = 0; i < 4; i++) p.addStatic({ kind: 'box', half: [1, 0.5, 1] }, new Vector3(0, i * 2, 0))
+    const drops: number[] = []
+    // Every candidate asks what lies below it, which uses the same few vectors inside Rapier.
+    const top = p.raycast(new Vector3(0, 20, 0), down, 40, {
+      accept: (_e, c) => {
+        const { x, y, z } = c.translation()
+        const below = p.raycast(new Vector3(x, y - 0.6, z), down, 40)
+        drops.push(y - (below?.point.y ?? 0))
+        return y < 5
+      },
+    })
+    expect(top?.point.y).toBeCloseTo(4.5)
+    expect(top?.normal.toArray()).toEqual([0, 1, 0])
+    expect(drops.length).toBeGreaterThan(1)
+    for (const d of drops) expect(d).toBeCloseTo(1.5)
+  })
   it('reads heightfields with the documented axes', () => {
     terrain(0, 0)
     for (const [x, z] of [

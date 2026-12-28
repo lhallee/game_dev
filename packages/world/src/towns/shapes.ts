@@ -1,7 +1,15 @@
+import { hypot } from '@gf/core'
 import type { Spot, Square } from './types.ts'
 
 /** `Math.hypot` also guards against overflow, and costs several times as much for it. */
 export const gap = (dx: number, dz: number) => Math.sqrt(dx * dx + dz * dz)
+
+/** How far the nearest of some points is. Infinity if there are none. */
+export function nearest(points: readonly { x: number; z: number }[], x: number, z: number): number {
+  let d = Infinity
+  for (let i = 0; i < points.length; i++) d = Math.min(d, gap(points[i].x - x, points[i].z - z))
+  return d
+}
 
 /** A rectangle that may be turned: its middle, half its sides, and the sine and cosine of its yaw. */
 export interface Rect extends Spot {
@@ -140,7 +148,7 @@ export class Line<T extends Spot = Spot> {
     this.closed = closed
     for (let i = 1; i < points.length + (closed ? 1 : 0); i++) {
       const [a, b] = [points[i - 1], points[i % points.length]]
-      this.at.push(this.at[i - 1] + Math.hypot(b.x - a.x, b.z - a.z))
+      this.at.push(this.at[i - 1] + hypot(b.x - a.x, b.z - a.z))
     }
   }
   get length() {
@@ -168,7 +176,7 @@ export class Line<T extends Spot = Spot> {
   pose(s: number, span = 4): { x: number; z: number; tx: number; tz: number } {
     const p = this.point(s)
     const [a, b] = [this.point(s - span / 2), this.point(s + span / 2)]
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    const l = hypot(b.x - a.x, b.z - a.z) || 1
     return { ...p, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l }
   }
   point(s: number): Spot {

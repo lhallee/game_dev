@@ -133,7 +133,7 @@ describe('hair and cloth', () => {
     const rig = body()
     const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
     const at = new Vector3()
-    const way = new Float64Array(4)
+    const way = new Float64Array(5)
     let seen = 0
     let deepest = -1
     for (let i = 0; i < 120; i++) {
@@ -146,10 +146,9 @@ describe('hair and cloth', () => {
           const b = model.sheets.indexOf(sheet)
           const under = sheet.points.flatMap((_, n) => cloth.pointAt(b, n % sheet.cols, Math.floor(n / sheet.cols)))
           for (let n = s.cols; n < s.points.length; n++) {
-            const off = offSheet(sheet, under, 0, ...cloth.pointAt(k, n % s.cols, Math.floor(n / s.cols)), way)
-            if (off === Infinity) continue
+            if (!offSheet(sheet, under, 0, cloth.pointAt(k, n % s.cols, Math.floor(n / s.cols)), way)) continue
             seen++
-            deepest = Math.max(deepest, lift[Math.round(way[3])] - off)
+            deepest = Math.max(deepest, lift[Math.round(way[3])] - way[4])
           }
         }
       })

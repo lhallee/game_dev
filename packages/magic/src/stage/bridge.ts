@@ -1,4 +1,4 @@
-import { clamp, type Entity, hash01, lerp } from '@gf/core'
+import { clamp, type Entity, hash01, hypot, lerp } from '@gf/core'
 import type { StaticHandle } from '@gf/physics'
 import type { Effect } from '@gf/vfx'
 import { CatmullRomCurve3, Quaternion, Vector3 } from 'three'
@@ -37,7 +37,7 @@ export class RootBridge implements Grown {
     this.by = by
     this.from = from.clone()
     this.to = to.clone()
-    const flat = Math.hypot(to.x - from.x, to.z - from.z)
+    const flat = hypot(to.x - from.x, to.z - from.z)
     // A gentle arch that clears whatever is between, and meets the ground at both ends.
     const rise = 0.35 + flat * 0.075
     const at = (t: number, up: number) => new Vector3().lerpVectors(from, to, t).setY(lerp(from.y, to.y, t) + up)

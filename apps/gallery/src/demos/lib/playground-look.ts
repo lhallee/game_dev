@@ -1,5 +1,5 @@
 /** Dresses the training ground from `playground.ts`: stone, wood, grass, trees, water, and rising air. */
-import { type Game, hash01, Order, smoothstep } from '@gf/core'
+import { type Game, hash01, hypot, Order, smoothstep } from '@gf/core'
 import type { SurfaceLibrary } from '@gf/procgen'
 import { noiseAt, type RenderService, SurfaceMaterial, View } from '@gf/render'
 import {
@@ -44,7 +44,7 @@ const solid = (g: THREE.BufferGeometry, m: THREE.Material) => {
 
 /** Far from everything that is built or played on, so trees and rocks can stand there. */
 function open(x: number, z: number, margin: number): boolean {
-  if (Math.hypot(x - DRAFT.x, z - DRAFT.z) < DRAFT.radius + margin) return false
+  if (hypot(x - DRAFT.x, z - DRAFT.z) < DRAFT.radius + margin) return false
   // The flight to the hill and the slide down it stay clear.
   if (x > -14 && x < 84 && z > -140 && z < 60 && Math.abs(x) < 100) return x > 60 && z > -20 && z < 40
   if (Math.abs(x) < 16 + margin && z > -150 && z < 72) return false
@@ -64,7 +64,7 @@ export function dressPlayground(game: Game, render: RenderService, surfaces: Sur
   const q = far.attributes.position
   for (let i = 0; i < q.count; i++) {
     // Rings start close together and spread out toward the mountains.
-    const r0 = Math.hypot(q.getX(i), q.getZ(i))
+    const r0 = hypot(q.getX(i), q.getZ(i))
     const t = Math.max(0, (r0 - size * 0.47) / (5200 - size * 0.47))
     const r = size * 0.47 + (5200 - size * 0.47) * t ** 2.4
     const x = (q.getX(i) / r0) * r

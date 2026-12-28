@@ -1,4 +1,4 @@
-import { clamp, DEG, lerp } from '@gf/core'
+import { clamp, DEG, hypot, lerp } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Move } from '../mover.ts'
 import { wallJump } from './jump.ts'
@@ -65,7 +65,7 @@ export const glide: Move = {
       hx += -look.z * side * 0.9
       hz += look.x * side * 0.9
     }
-    const h = Math.hypot(hx, hz) || 1
+    const h = hypot(hx, hz) || 1
     hx /= h
     hz /= h
 
@@ -88,7 +88,7 @@ export const glide: Move = {
     const up = clamp(Math.min(k.gravity * level, cap) + bend, -cap, cap)
     const room = Math.sqrt(Math.max(0, most * most - up * up))
     const out = clamp(turn, -room, room)
-    const used = Math.hypot(up, out)
+    const used = hypot(up, out)
     rel.x += (-fx * rise * up - fz * out) * dt
     rel.y += (level * up - k.gravity) * dt
     rel.z += (-fz * rise * up + fx * out) * dt
@@ -98,6 +98,6 @@ export const glide: Move = {
     rel.setLength(clamp(rel.length() - drag * dt, 0.1, k.maxSpeed))
     v.copy(rel).add(s.air)
     if (c.drift(0)) return
-    if (c.report.wall && Math.hypot(v.x, v.z) < 2) c.become('air')
+    if (c.report.wall && hypot(v.x, v.z) < 2) c.become('air')
   },
 }

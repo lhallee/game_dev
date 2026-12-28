@@ -3,7 +3,7 @@
  * clips. Pages about movement and cameras use it. Real characters come from
  * `@gf/anim`.
  */
-import { angleDelta, clamp, damp, lerp, smoothstep } from '@gf/core'
+import { angleDelta, clamp, damp, hypot, lerp, smoothstep } from '@gf/core'
 import type { MotorData, MoveEvent, MoveStateData } from '@gf/movement'
 import { SurfaceMaterial } from '@gf/render'
 import { attribute, mix, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
@@ -193,7 +193,7 @@ export class RunnerFigure {
   update(dt: number, m: MotorData, s: MoveStateData, at: THREE.Vector3, anchor: THREE.Vector3 | null) {
     this.clock += dt
     // Giants take giant steps.
-    const flat = Math.hypot(m.velocity.x, m.velocity.z) / this.object.scale.x
+    const flat = hypot(m.velocity.x, m.velocity.z) / this.object.scale.x
     // The body turns quickly but never snaps.
     this.yaw += angleDelta(this.yaw, m.yaw) * (1 - Math.exp(-18 * dt))
     this.object.position.copy(at)
@@ -425,7 +425,7 @@ export class RunnerFigure {
     this.open = damp(this.open, m.mode === 'glide' ? 1 : 0, m.mode === 'glide' ? 12 : 20, dt)
     this.wing.visible = this.open > 0.03
     if (this.wing.visible) {
-      const slope = Math.atan2(m.velocity.y, Math.max(3, Math.hypot(m.velocity.x, m.velocity.z)))
+      const slope = Math.atan2(m.velocity.y, Math.max(3, hypot(m.velocity.x, m.velocity.z)))
       this.wing.rotation.set(slope * 0.7 + 0.06, 0, p.roll * 1.1, 'ZXY')
       this.wing.position.copy(v(0, 0.62, -0.1).applyEuler(this.wing.rotation).add(chest))
       this.wing.scale.set(this.open, 1, lerp(0.6, 1, this.open))

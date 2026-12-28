@@ -1,4 +1,4 @@
-import { clamp, lerp, Rng, smoothstep, TAU } from '@gf/core'
+import { clamp, hypot, lerp, Rng, smoothstep, TAU } from '@gf/core'
 import { Vector3 } from 'three'
 import { B, SIDES, type Side, sideSign } from '../bones.ts'
 import type { Body } from './body.ts'
@@ -297,7 +297,7 @@ export class Stylist {
       const x = lerp(nn[i * 3], o3.x, k)
       const y = lerp(nn[i * 3 + 1], o3.y, k)
       const z = lerp(nn[i * 3 + 2], o3.z, k)
-      const l = Math.hypot(x, y, z) || 1
+      const l = hypot(x, y, z) || 1
       nn[i * 3] = x / l
       nn[i * 3 + 1] = y / l
       nn[i * 3 + 2] = z / l

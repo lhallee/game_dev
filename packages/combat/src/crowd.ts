@@ -1,4 +1,4 @@
-import { angleDelta, approachAngle, DEG, type Entity, Player, TAU, Transform, tune, yawOf } from '@gf/core'
+import { angleDelta, approachAngle, DEG, type Entity, hypot, Player, TAU, Transform, tune, yawOf } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import type { Combat } from './combat.ts'
@@ -210,7 +210,7 @@ export class Crowd {
     if (!world.has(target, Player)) return true
     if (this.visible) return this.visible(e)
     const look = world.get(target, Motor)?.intent.look
-    if (!look || Math.hypot(look.x, look.z) < 1e-3) return true
+    if (!look || hypot(look.x, look.z) < 1e-3) return true
     return Math.abs(angleDelta(yawOf(look.x, look.z), this.bearing(target, e))) < crowdRules.view * DEG
   }
 

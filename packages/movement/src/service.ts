@@ -5,7 +5,9 @@ import {
   type Entity,
   type Game,
   type GameModule,
+  hypot,
   Order,
+  type Query,
   Transform,
   type TransformData,
   teleport,
@@ -41,6 +43,7 @@ interface Neighbor {
   x: number
   z: number
 }
+const WISHES = ['jump', 'dodge', 'grapple'] as const
 const CELL = 3
 const cell = (x: number, z: number) => Math.floor(x / CELL) * 73856093 + Math.floor(z / CELL) * 19349663
 
@@ -59,10 +62,13 @@ export class MovementService {
   /** Height of the water surface, or null where it's dry. Defaults to the land service and any `WaterVolume`. */
   waterAt: (x: number, y: number, z: number) => number | null
 
+  private readonly pools: Query
   private readonly mover: Mover
-  private readonly bodies = new Map<Entity, { handle: StaticHandle; height: number }>()
+  private readonly bodies = new Map<Entity, { handle: StaticHandle; height: number; at: Vector3 }>()
   private readonly grid = new Map<number, Neighbor[]>()
   private readonly crowd: Neighbor[] = []
+  /** The cells of the grid that have someone in them. */
+  private readonly taken: Neighbor[][] = []
 
   constructor(game: Game) {
     this.game = game
@@ -70,6 +76,7 @@ export class MovementService {
     this.collide = new Collide(physics)
     this.mover = new Mover(game, this, this.collide)
     this.collide.onPush = (c, touch, velocity) => this.shove(c, touch.normal, touch.point, velocity)
+    this.pools = game.world.query(WaterVolume, Transform)
     this.waterAt = (x, y, z) => this.findWater(x, y, z)
   }
 
@@ -105,7 +112,7 @@ export class MovementService {
     out.set(0, 0, 0)
     this.windAt?.(p.x, p.z, out)
     this.game.world.each([Updraft, Transform], (_e, u, t) => {
-      const d = Math.hypot(p.x - t.position.x, p.z - t.position.z) / u.radius
+      const d = hypot(p.x - t.position.x, p.z - t.position.z) / u.radius
       const h = (p.y - t.position.y) / u.height
       if (d >= 1 || h < 0 || h >= 1) return
       // Steady across most of its width, fading at the rim and toward the top so nobody is thrown out of it.
@@ -220,26 +227,62 @@ export class MovementService {
     // Combat threw or lunged it: the new velocity decides whether it's still on the ground.
     if (!m.grounded && (m.mode === 'ground' || m.mode === 'slide')) c.leaveGround()
 
-    this.posture(c)
-    this.unstick(c)
-    this.wet(c)
+    const resting = this.resting(c)
+    if (!resting) {
+      this.posture(c)
+      this.unstick(c)
+      this.wet(c)
 
-    if (!this.driven(c)) {
-      this.offer(c, false)
-      moves[m.mode].step(c)
-      this.offer(c, true)
+      if (!this.driven(c)) {
+        this.offer(c, false)
+        moves[m.mode].step(c)
+        this.offer(c, true)
+      }
+
+      this.carry(c)
     }
-
-    this.carry(c)
     this.face(c)
-    this.steps(c)
+    if (!resting) this.steps(c)
 
-    for (const k of ['jump', 'dodge', 'grapple'] as const) i.requests[k] = Math.max(0, i.requests[k] - dt)
+    for (const k of WISHES) i.requests[k] = Math.max(0, i.requests[k] - dt)
     m.control = Math.min(1, m.control + dt / 0.35)
     m.invulnerable = Math.max(0, m.invulnerable - dt)
     // Counts steady running, and holds through jumps and slides so that landing doesn't drop back to a jog.
     if (c.amount < 0.6 || (m.mode === 'ground' && c.speed < p.run.speed * 0.5)) s.running = 0
     else if (m.mode === 'ground' && c.amount > 0.8) s.running += dt
+  }
+
+  /**
+   * Standing still on something that stays put. Feeling for the ground ten times
+   * a second is enough then, and in a village that's nearly everyone.
+   */
+  private resting(c: Mover): boolean {
+    const { m, s, feet } = c
+    const { requests, slide } = m.intent
+    const still =
+      m.mode === 'ground' &&
+      c.amount === 0 &&
+      !m.drive &&
+      !slide &&
+      requests.jump + requests.dodge + requests.grapple === 0 &&
+      m.velocity.lengthSq() < 1e-6 &&
+      m.bodyHeight === m.height &&
+      m.waterDepth === 0 &&
+      s.stuck === 0 &&
+      feet.distanceToSquared(s.stillAt) < 1e-8 &&
+      !this.adrift(s)
+    if (!still) {
+      s.still = 0
+      s.stillAt.copy(feet)
+      return false
+    }
+    return ++s.still > 12 && (s.still + c.entity) % 6 !== 0
+  }
+  /** Has the thing underfoot moved since the last look? */
+  private adrift(s: MoveStateData): boolean {
+    if (s.platform === null) return false
+    const t = this.game.world.get(s.platform, Transform)
+    return !t?.position.equals(s.platformPosition) || !t.quaternion.equals(s.platformRotation)
   }
 
   /** Let the first willing move take over. */
@@ -402,20 +445,24 @@ export class MovementService {
   /** Characters make room for each other softly, and never into a wall. */
   private separate(dt: number) {
     const { world } = this.game
-    const { grid, crowd } = this
-    for (const list of grid.values()) list.length = 0
+    const { grid, crowd, taken } = this
+    for (let i = 0; i < taken.length; i++) taken[i].length = 0
+    taken.length = 0
     if (grid.size > 4096) grid.clear()
     let count = 0
     world.each([Motor, Transform], (e, m, t) => {
       if (!m.bumps || m.mode === 'locked' || m.mode === 'mantle' || m.mode === 'dash') return
-      let k = crowd[count]
-      if (!k) crowd.push((k = { e: 0, m, t, mass: 1, x: 0, z: 0 }))
-      Object.assign(k, { e, m, t, mass: movementProfile(m.profile).body.mass, x: 0, z: 0 })
+      const k = (crowd[count] ??= { e, m, t, mass: 1, x: 0, z: 0 })
       count++
+      k.e = e
+      k.m = m
+      k.t = t
+      k.mass = movementProfile(m.profile).body.mass
+      k.x = k.z = 0
       const c = cell(t.position.x, t.position.z)
-      const list = grid.get(c)
-      if (list) list.push(k)
-      else grid.set(c, [k])
+      let list = grid.get(c)
+      if (!list) grid.set(c, (list = []))
+      if (list.push(k) === 1) taken.push(list)
     })
     if (count < 2) return
     for (let round = 0; round < 6; round++) {
@@ -425,14 +472,17 @@ export class MovementService {
         const pa = a.t.position
         for (let gx = -1; gx <= 1; gx++) {
           for (let gz = -1; gz <= 1; gz++) {
-            for (const b of grid.get(cell(pa.x + gx * CELL, pa.z + gz * CELL)) ?? []) {
+            const near = grid.get(cell(pa.x + gx * CELL, pa.z + gz * CELL))
+            if (!near) continue
+            for (let q = 0; q < near.length; q++) {
+              const b = near[q]
               if (b.e <= a.e) continue
               const pb = b.t.position
               if (pa.y > pb.y + b.m.bodyHeight || pb.y > pa.y + a.m.bodyHeight) continue
               const dx = pa.x + a.x - pb.x - b.x
               const dz = pa.z + a.z - pb.z - b.z
               const gap = a.m.radius + b.m.radius
-              const d = Math.hypot(dx, dz)
+              const d = hypot(dx, dz)
               if (d >= gap) continue
               any = true
               // Exactly on top of each other: part ways in a fixed direction.
@@ -460,7 +510,7 @@ export class MovementService {
     }
     for (let i = 0; i < count; i++) {
       const k = crowd[i]
-      const far = Math.hypot(k.x, k.z)
+      const far = hypot(k.x, k.z)
       if (far < 1e-4) continue
       const c = this.mover
       c.begin(k.e, k.t, k.m, world.need(k.e, MoveState), movementProfile(k.m.profile), dt)
@@ -508,7 +558,7 @@ export class MovementService {
 
   /** Keep a collider on each character, so attacks, projectiles, and loose objects can find it. */
   private track(e: Entity, m: MotorData, feet: Vector3) {
-    let b = this.bodies.get(e)
+    const b = this.bodies.get(e)
     const height = Math.round(Math.max(m.bodyHeight, m.radius * 2 + 0.02) * 20) / 20
     if (!b || b.height !== height) {
       b?.handle.remove()
@@ -520,24 +570,28 @@ export class MovementService {
         entity: e,
         friction: 0.2,
       })
-      b = { handle, height }
-      this.bodies.set(e, b)
+      this.bodies.set(e, { handle, height, at: new Vector3(Number.NaN, 0, 0) })
     } else {
       this.collide.physics.local(feet, tmp)
       tmp.y += height / 2
+      if (tmp.equals(b.at)) return
+      b.at.copy(tmp)
       b.handle.collider.setTranslation(tmp)
     }
   }
 
   private findWater(x: number, y: number, z: number): number | null {
-    let best: number | null = null
-    this.game.world.each([WaterVolume, Transform], (_e, w, t) => {
-      const top = t.position.y + w.depth
-      if (Math.abs(x - t.position.x) > w.halfX || Math.abs(z - t.position.z) > w.halfZ) return
-      if (y > top || y < t.position.y - 1) return
-      if (best === null || top > best) best = top
-    })
-    if (best !== null) return best
+    const { world } = this.game
+    let best = Number.NaN
+    for (let i = 0; i < this.pools.entities.length; i++) {
+      const w = world.need(this.pools.entities[i], WaterVolume)
+      const { position } = world.need(this.pools.entities[i], Transform)
+      const top = position.y + w.depth
+      if (Math.abs(x - position.x) > w.halfX || Math.abs(z - position.z) > w.halfZ) continue
+      if (y > top || y < position.y - 1 || top <= best) continue
+      best = top
+    }
+    if (!Number.isNaN(best)) return best
     // The land package sits beside this one, so ask for it by name without depending on it.
     const land = (this.game as unknown as { maybe(n: string): unknown }).maybe('land') as
       | { waterAt(x: number, z: number): number | null }

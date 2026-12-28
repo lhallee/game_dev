@@ -1,4 +1,4 @@
-import { hash01, Rng } from '@gf/core'
+import { hash01, hypot, Rng } from '@gf/core'
 
 /** Texels per side. */
 export const PATTERN = 256
@@ -42,7 +42,7 @@ function waves(count: number, from: number, to: number, falloff: number, seed: n
     const a = (rng.float() - 0.5) * 2.3
     const kx = Math.round(Math.cos(a) * k)
     const kz = Math.round(Math.sin(a) * k)
-    const len = Math.hypot(kx, kz)
+    const len = hypot(kx, kz)
     if (len < 1) continue
     const amp = 1 / (len ** falloff + 4)
     const phase = rng.float() * Math.PI * 2
@@ -99,7 +99,7 @@ function edgeDistance(x: number, z: number, cells: number): number {
   for (let j = -1; j <= 1; j++)
     for (let i = -1; i <= 1; i++) {
       const [a, b] = [(((ci + i) % cells) + cells) % cells, (((cj + j) % cells) + cells) % cells]
-      const d = Math.hypot(ci + i + 0.15 + hash01(a, b, cells) * 0.7 - x, cj + j + 0.15 + hash01(a, b, cells + 1) * 0.7 - z)
+      const d = hypot(ci + i + 0.15 + hash01(a, b, cells) * 0.7 - x, cj + j + 0.15 + hash01(a, b, cells + 1) * 0.7 - z)
       if (d < first) {
         second = first
         first = d

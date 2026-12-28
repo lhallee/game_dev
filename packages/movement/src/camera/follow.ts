@@ -1,4 +1,19 @@
-import { angleDelta, clamp, DEG, damp, dampAngle, type Entity, lerp, remap, smoothstep, springStep, Transform, tune, yawOf } from '@gf/core'
+import {
+  angleDelta,
+  clamp,
+  DEG,
+  damp,
+  dampAngle,
+  type Entity,
+  hypot,
+  lerp,
+  remap,
+  smoothstep,
+  springStep,
+  Transform,
+  tune,
+  yawOf,
+} from '@gf/core'
 import { Layer, type PhysicsService } from '@gf/physics'
 import { Vector3 } from 'three'
 import { Motor, type MotorData, type MoveEvent } from '../motor.ts'
@@ -136,8 +151,8 @@ export class FollowRig implements Rig {
     this.settled = true
 
     this.trail(dt, game.time.dt, at, m)
-    const speed = Math.hypot(this.lastVelocity.x, this.lastVelocity.z)
-    const pace = Math.hypot(speed, this.lastVelocity.y)
+    const speed = hypot(this.lastVelocity.x, this.lastVelocity.z)
+    const pace = hypot(speed, this.lastVelocity.y)
     const size = m ? m.height / 1.75 : 1
     const ease = (from: number, to: number, rate: number) => (first ? to : damp(from, to, rate, dt))
 
@@ -317,8 +332,8 @@ export class FollowRig implements Rig {
       const turn = clamp(this.turning * AHEAD, -0.4, 0.4)
       let best = Number.NEGATIVE_INFINITY
       for (const [a, b] of SPOTS) {
-        const off = Math.hypot(a, b) / 28
-        const cost = off * off * 0.3 + Math.hypot(a * DEG - this.around, b * DEG - this.above) * 0.12
+        const off = hypot(a, b) / 28
+        const cost = off * off * 0.3 + hypot(a * DEG - this.around, b * DEG - this.above) * 0.12
         if (1 - cost <= best) continue
         const later = Math.min(
           this.room(physics, soon, cam.yaw + turn + a * DEG, pitch - b * DEG),
@@ -416,7 +431,7 @@ export class FollowRig implements Rig {
     if (!box) return { distance: base, fov: baseFov }
     const dx = box.center.x - at.x
     const dz = box.center.z - at.z
-    const far = Math.hypot(dx, dz)
+    const far = hypot(dx, dz)
     // Close in, a small sidestep swings the heading wildly, so follow it less.
     const grip = smoothstep(0.6, 3.2, far)
     cam.yaw = angleDelta(0, dampAngle(cam.yaw, yawOf(dx, dz), 7.5 * grip, dt))

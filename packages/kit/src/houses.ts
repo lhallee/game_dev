@@ -1,4 +1,5 @@
 import type { Game } from '@gf/core'
+import { hypot } from '@gf/core'
 import { buildings } from '@gf/procgen'
 import { type Content, idOf, type PlaceDef, Places } from '@gf/story'
 import {
@@ -102,8 +103,8 @@ export function looksOfPlaces(): Set<string> {
 /** A town takes up its middle with a well or a statue. This is the closest place to that where someone can stand. */
 export function openSpot(plan: TownPlan, x: number, z: number): { x: number; z: number } {
   const free = (px: number, pz: number) =>
-    plan.props.every((p) => Math.hypot(p.x - px, p.z - pz) > 1.6 + (p.length ?? 0) / 2) &&
-    plan.lots.every((l) => Math.hypot(l.x - px, l.z - pz) > Math.hypot(l.width, l.depth) / 2 + 0.6)
+    plan.props.every((p) => hypot(p.x - px, p.z - pz) > 1.6 + (p.length ?? 0) / 2) &&
+    plan.lots.every((l) => hypot(l.x - px, l.z - pz) > hypot(l.width, l.depth) / 2 + 0.6)
   for (let i = 0; i < 400; i++) {
     // A spiral that covers the ground evenly.
     const [a, r] = [i * 2.39996, 0.7 * Math.sqrt(i)]
@@ -123,10 +124,10 @@ export function openView(plans: readonly TownPlan[], x: number, z: number, dista
     const [dx, dz] = [-Math.sin(turn), -Math.cos(turn)]
     const [ex, ez] = [x - dx * distance, z - dz * distance]
     return lots.every((l) => {
-      const size = Math.hypot(l.width, l.depth) / 2
+      const size = hypot(l.width, l.depth) / 2
       // How far along the view the house comes closest, up to where it's part of the picture instead of in its way.
       const along = Math.min(distance * 0.5, Math.max(0, (l.x - ex) * dx + (l.z - ez) * dz))
-      return Math.hypot(l.x - ex - dx * along, l.z - ez - dz * along) > size + 3
+      return hypot(l.x - ex - dx * along, l.z - ez - dz * along) > size + 3
     })
   }
   for (let turn = 0; turn < Math.PI; turn += 0.12) for (const side of [1, -1]) if (clear(yaw + turn * side)) return yaw + turn * side
@@ -158,7 +159,7 @@ export class Doorsteps {
     const wait: Promise<void>[] = []
     for (const p of story.content.all('place')) {
       const at = story.places.positionOf(p.id)
-      if (Math.hypot(at.x - x, at.z - z) > reach) continue
+      if (hypot(at.x - x, at.z - z) > reach) continue
       let answer = this.asked.get(p.id)
       if (!answer) {
         answer = (async () => {

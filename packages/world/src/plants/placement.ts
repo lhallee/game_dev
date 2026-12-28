@@ -1,4 +1,4 @@
-import { clamp, hash01, hashInt, hashString, lerp, simplex2, smoothstep } from '@gf/core'
+import { clamp, hash01, hashInt, hashString, hypot, lerp, simplex2, smoothstep } from '@gf/core'
 import { speciesOf } from '@gf/procgen/flora/grow'
 import { DRY, GROUND_KINDS, type LandFeature, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
@@ -220,7 +220,7 @@ export function plantArea(tile: LandTile, area: { x: number; z: number; size: nu
       const [gx, gz] = land.gradient(s.x, s.z)
       // Low plants follow the slope. Trees grow straight up, more or less.
       const follow = sp.form.kind === 'log' ? 1 : sp.height[1] > 3 ? 0.06 : 0.65
-      const g = Math.hypot(gx, gz, 1)
+      const g = hypot(gx, gz, 1)
       out.push({
         species: s.plant.species,
         shape: Math.floor(r(21) * shapesOf(s.plant)),
@@ -288,7 +288,7 @@ function plantLayer(
       const above = land.aboveWater(x, z, h)
       const wet = land.moisture(x, z)
       const [gx, gz] = land.gradient(x, z)
-      const slope = Math.hypot(gx, gz)
+      const slope = hypot(gx, gz)
       let total = 0
       kinds.forEach(({ p, seed: own }, k) => {
         const shore = p.shore ?? NORMAL_SHORE

@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { StructureMaterial } from '@gf/physics'
 import type { BoxOptions, Builder } from '../geo/builder.ts'
 import { boxPoly, cut, type Poly, tidy } from '../geo/poly.ts'
@@ -166,7 +167,7 @@ const clearSpans = (run: Run, holes: Opening[]): V2[] => {
 
 /** A timber lying in the wall, cut to the roofline. */
 function timber(b: Builder, run: Run, a: V2, d: V2, width: number, z0: number, z1: number, o: BoxOptions = {}) {
-  const l = Math.hypot(d[0] - a[0], d[1] - a[1])
+  const l = hypot(d[0] - a[0], d[1] - a[1])
   if (l < 0.06) return
   const turn = Math.atan2(d[1] - a[1], d[0] - a[0])
   let p = boxPoly(l, width, z1 - z0, [0, 0, (z0 + z1) / 2])
@@ -745,7 +746,7 @@ export function under(line: readonly V2[]): (p: Poly) => Poly {
   const planes = line.slice(1).map((q, i) => {
     const p = line[i]
     const n: V3 = [-(q[1] - p[1]), q[0] - p[0], 0]
-    const l = Math.hypot(n[0], n[1])
+    const l = hypot(n[0], n[1])
     return { n: [n[0] / l, n[1] / l, 0] as V3, d: (n[0] * p[0] + n[1] * p[1]) / l }
   })
   return (p) => planes.reduce((q, { n, d }) => (q.faces.length ? cut(q, n, d) : q), p)

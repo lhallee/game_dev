@@ -1,4 +1,4 @@
-import { type Game, Player, Transform } from '@gf/core'
+import { type Game, hypot, Player, Transform } from '@gf/core'
 import { bossIntro, type ShotPlay } from '@gf/movement'
 import type { Bodies } from '../bodies.ts'
 
@@ -41,7 +41,7 @@ export function bindBosses(game: Game, bodies: Bodies): void {
       const mine = bossIntro(camera, m.entity, {
         seconds: m.seconds,
         reveal: () => void screens.open('boss-intro', { name, title }),
-        reach: Math.max(radius, ...parts.map((p) => Math.hypot(p.at[0], p.at[2]) + p.radius)),
+        reach: Math.max(radius, ...parts.map((p) => hypot(p.at[0], p.at[2]) + p.radius)),
         head: parts.some((p) => p.id === 'head') ? () => boss.toWorld(boss.part('head').at) : undefined,
       })
       show = mine

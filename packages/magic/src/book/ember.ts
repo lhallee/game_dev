@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 import type { Effect } from '@gf/vfx'
 import { ash, cinders, crack, embers, gone, inflow, kick, rays, rush, scar, shock, smoke, stones } from '@gf/vfx/library/index'
 import { Vector3 } from 'three'
@@ -541,12 +541,12 @@ function skyfall(c: Cast, l: Landing) {
     const to = new Vector3(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r)
     to.y = magic.surfaceAt(to.x, to.z, at.y + 20)
     const speed = c.rng.range(15, 20)
-    const time = Math.hypot(to.x - from.x, to.z - from.z) / speed
+    const time = hypot(to.x - from.x, to.z - from.z) / speed
     land.deliver({
       kind: 'bolt',
       from: () => from,
       toward: () => to.clone().setY(to.y + 0.5 * 14 * time * time),
-      speed: Math.hypot(speed, (to.y - from.y) / time + 0.5 * 14 * time),
+      speed: hypot(speed, (to.y - from.y) / time + 0.5 * 14 * time),
       gravity: 14,
       life: 5,
       radius: 0.3,

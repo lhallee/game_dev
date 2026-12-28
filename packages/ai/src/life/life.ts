@@ -1,6 +1,6 @@
 import { Combatant, type PendingHit } from '@gf/combat'
 import { Fighter } from '@gf/combat/state'
-import { defineComponent, type Entity, Name, at as place, tune } from '@gf/core'
+import { defineComponent, type Entity, hypot, Name, at as place, tune } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { areaDistance } from '../attacks/area.ts'
@@ -328,7 +328,7 @@ export class Life {
   visitor(me: Mind): Entity | null {
     for (const b of this.ai.crowd.players) {
       const v = b.motor?.velocity
-      if (b.body?.dead || me.gap(b.entity) > 3.4 || (v && Math.hypot(v.x, v.z) > 4.5)) continue
+      if (b.body?.dead || me.gap(b.entity) > 3.4 || (v && hypot(v.x, v.z) > 4.5)) continue
       if (me.offFront(b.t.position) < 110 && me.canSee(b.entity)) return b.entity
     }
     return null
@@ -465,7 +465,7 @@ export class Life {
       const chat = b.mind?.recall<Chat>('chat')
       const talks = chat !== undefined && chat.speaker === b.mind && chat.ready.size === 2
       const v = b.motor?.velocity
-      const moves = v ? Math.min(1, Math.hypot(v.x, v.z) / 5) : 0
+      const moves = v ? Math.min(1, hypot(v.x, v.z) / 5) : 0
       const interest = ((talks ? 1 : 0) + (b.player ? 0.7 : 0.1) + moves * 0.5) * (1 - flat(b.t.position, me.at) / 8)
       if (interest > top && me.offFront(b.t.position) < 75) {
         top = interest

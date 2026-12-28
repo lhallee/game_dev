@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { StructurePiece, StructurePlan } from '@gf/physics'
 import { Quaternion, Vector3 } from 'three'
 import { type Builder, bounds, hullPoints } from './builder.ts'
@@ -220,7 +221,7 @@ function tieLoose(fits: Fit[], pieces: StructurePiece[], bonds: StructurePlan['b
       if (find(i) === ground) continue
       for (let j = 0; j < n; j++) {
         if (find(j) !== ground) continue
-        const gap = Math.hypot(
+        const gap = hypot(
           Math.max(0, fits[i].lo[0] - fits[j].hi[0], fits[j].lo[0] - fits[i].hi[0]),
           Math.max(0, fits[i].lo[1] - fits[j].hi[1], fits[j].lo[1] - fits[i].hi[1]),
           Math.max(0, fits[i].lo[2] - fits[j].hi[2], fits[j].lo[2] - fits[i].hi[2]),

@@ -1156,14 +1156,13 @@ export class Tailor {
   private folds({ drape: { sheet, levels }, on }: Hung, a: number, gap: number) {
     const points = sheet.points.flatMap((p) => p.toArray())
     const p = new Vector3()
-    const at = new Float64Array(4)
+    const at = new Float64Array(5)
     let most = 0
     return levels.map((y) => {
       // Strips swing, so also a little to both sides.
       for (const turn of [-0.2, -0.1, 0, 0.1, 0.2]) {
         on(a + turn, y, 0, p)
-        const off = offSheet(sheet, points, 0, p.x, p.y, p.z, at)
-        if (off < 1) most = Math.max(most, off)
+        if (offSheet(sheet, points, 0, p.toArray(), at) && at[4] < 1) most = Math.max(most, at[4])
       }
       return most + gap
     })

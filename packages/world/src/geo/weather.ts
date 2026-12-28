@@ -1,4 +1,4 @@
-import { clamp, DEG, hash01, lerp, saturate, smoothstep } from '@gf/core'
+import { clamp, DEG, hash01, hypot, lerp, saturate, smoothstep } from '@gf/core'
 import type { Environment } from '@gf/render'
 import { type GameDate, toJulianDay } from './calendar.ts'
 import { type Climate, type ClimateAnomaly, type ClimateDay, NO_ANOMALY } from './climate.ts'
@@ -76,7 +76,7 @@ export class Weather {
 
     const speed = this.windSpeed(jd, day, front)
     const base = Math.atan2(day.wind.east, day.wind.north) / DEG
-    const steady = saturate(Math.hypot(day.wind.east, day.wind.north) / Math.max(0.5, day.wind.speed))
+    const steady = saturate(hypot(day.wind.east, day.wind.north) / Math.max(0.5, day.wind.speed))
     const toward = (base + (this.noise(jd / 1.6, 5) * 2 - 1) * lerp(150, 25, steady) + front * 35 + 720) % 360
 
     // Fog forms on still nights over damp ground, and burns off by late morning.

@@ -1,4 +1,4 @@
-import { hash01, lerp, smoothstep } from '@gf/core'
+import { hash01, hypot, lerp, smoothstep } from '@gf/core'
 import { colorScriptStrip, defineColorScript } from '@gf/render'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -78,7 +78,7 @@ export default demo({
   setup({ render, look }) {
     const hill = (x: number, z: number) => Math.exp(-(((x - 9) / 17) ** 2) - ((z + 34) / 15) ** 2) * 6.4
     const range = (x: number, z: number) => {
-      const d = Math.hypot(x, z)
+      const d = hypot(x, z)
       return smoothstep(130, 620, d) * (34 + rolling(x, z, 210, 3) * 46) + smoothstep(600, 2200, d) * (210 + rolling(x, z, 760, 8) * 330)
     }
     const trail = (z: number) => Math.sin(z * 0.075) * 3.2 + smoothstep(-4, -34, z) * 9

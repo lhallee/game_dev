@@ -1,5 +1,5 @@
 import { ellipsoid, limb, type Sdf, smin } from '@gf/anim/model/sdf'
-import { clamp, lerp, Rng } from '@gf/core'
+import { clamp, hypot, lerp, Rng } from '@gf/core'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
 import { abs, attribute, float, fract, max, mix, modelViewMatrix, positionWorld, smoothstep, uv, vec2, vec4 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
@@ -184,7 +184,7 @@ function robe(): THREE.BufferGeometry {
     const waist = 0.115 + 0.16 * low ** 1.7 + 0.17 * step01(clamp(1 - y / 0.13, 0, 1)) ** 2
     const rx = (waist + 0.02 * step01(clamp((y - 1.05) / 0.3, 0, 1))) * (1 + fold * 2)
     const rz = waist * 0.86 * (1 + fold * 2)
-    const k = Math.hypot(x / rx, z / rz)
+    const k = hypot(x / rx, z / rz)
     const skirt = Math.max((k - 1) * Math.min(rx, rz) * 0.85, y - 1.36, -y)
     let d = smin(skirt, limb([-0.145, 1.375, 0.005], 0.055, [0.145, 1.375, 0.005], 0.055)(x, y, z), 0.09)
     // Arms bend forward with the hands together, and wide sleeves hang from them.

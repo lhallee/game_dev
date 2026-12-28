@@ -1,4 +1,4 @@
-import { clamp, type Game, hashString, Rng } from '@gf/core'
+import { clamp, type Game, hashString, hypot, Rng } from '@gf/core'
 import { Vector3 } from 'three'
 import type { AudioEngine, SoundHandle } from '../engine/service.ts'
 import { semitones } from '../synth/dsp.ts'
@@ -225,7 +225,7 @@ export class Ambience {
     const land = this.game.maybe('land' as never) as { sampleAt(x: number, z: number): Ground } | undefined
     if (!land) return {}
     const w = this.water
-    if (w.known && Math.hypot(at.x - w.at.x, at.z - w.at.z) < 6) return pick(w)
+    if (w.known && hypot(at.x - w.at.x, at.z - w.at.z) < 6) return pick(w)
     w.at.copy(at)
     w.known = true
     let trees = 0

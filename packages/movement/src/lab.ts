@@ -1,4 +1,4 @@
-import { at, type Entity, Game, MemoryStorage, Transform, yawToDir } from '@gf/core'
+import { at, type Entity, Game, hypot, MemoryStorage, Transform, yawToDir } from '@gf/core'
 import { Layer, physicsModule, type Shape } from '@gf/physics'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { Motor, type MotorData, type MoveEvent } from './motor.ts'
@@ -69,7 +69,7 @@ export class MovementLab {
   }
   /** Level speed. */
   get speed(): number {
-    return Math.hypot(this.m.velocity.x, this.m.velocity.z)
+    return hypot(this.m.velocity.x, this.m.velocity.z)
   }
   get time(): number {
     return this.game.time.tick * this.game.time.fixedDt

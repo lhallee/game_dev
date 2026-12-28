@@ -26,7 +26,7 @@ import type { Bridge, Roads } from '../survey/index.ts'
 import { type Effects, type Hearth, Hearths } from './hearths.ts'
 import type { Towns } from './land.ts'
 import { type TownPool, townPool } from './pool.ts'
-import { gap } from './shapes.ts'
+import { gap, nearest } from './shapes.ts'
 import { breakPlan, modelKey, type PropModel, propKey, type Sketch, sketch, sketchProp } from './sketch.ts'
 import { lotMatrix, type Pose, placeCollider, poseOf } from './stand.ts'
 import type { HouseModel, Lot, TownPlan, TownProp } from './types.ts'
@@ -240,16 +240,21 @@ export class TownField {
 
   // --- what's around ---
 
-  private *points(): Generator<Vector3> {
+  /** Where the players and everyone tracked are. The list is used again, so don't keep it. */
+  private points(): readonly Vector3[] {
     const { world } = this.game
-    for (const e of world.query(Player, Transform)) yield world.need(e, Transform).position
+    const { bodies } = this
+    bodies.length = 0
+    world.each([Player, Transform], (_e, _p, t) => bodies.push(t.position))
     for (const t of this.tracked) {
       const at = t instanceof Vector3 ? t : world.get(t, Transform)?.position
-      if (at) yield at
+      if (at) bodies.push(at)
     }
+    return bodies
   }
+  private readonly bodies: Vector3[] = []
 
-  private ask(eyes: Vector3[]) {
+  private ask(eyes: readonly Vector3[]) {
     const { version } = this.source
     const still = eyes.length <= this.asked.length && eyes.every((e) => this.asked.some((a) => gap(a.x - e.x, a.z - e.z) < 60))
     if (this.asking || (still && version === this.heard)) return
@@ -372,7 +377,7 @@ export class TownField {
   // --- every frame ---
 
   private update(budget: number) {
-    const bodies = [...this.points()]
+    const bodies = this.points()
     const eye = this.view?.eye ?? null
     this.ask(eye ? [eye, ...bodies] : bodies)
     if (!this.towns.size) {
@@ -399,7 +404,7 @@ export class TownField {
       for (const h of t.houses) {
         const slack = h.entity === null ? 1 : 1.12
         const far = eye ? gap(h.x - eye.x, h.z - eye.z) : Infinity
-        const close = far < feel.near * reach * slack || bodies.some((b) => gap(h.x - b.x, h.z - b.z) < feel.solid * slack)
+        const close = far < feel.near * reach * slack || nearest(bodies, h.x, h.z) < feel.solid * slack
         if (!close && !h.broken) {
           if (h.entity !== null && !this.structure(h)?.active) this.retire(h)
           continue
@@ -567,20 +572,25 @@ export class TownField {
     h.solids = null
   }
 
-  /** Walls and fences near the players, up to a number of new ones per step. */
+  /**
+   * Walls and fences near the players, up to a number of new ones per step.
+   * They turn solid long before anyone gets there, so ten looks a second are
+   * enough, unless there's more to do or someone was put down somewhere else.
+   */
   private solidify(most: number) {
     const { physics } = this
     if (!physics || !this.towns.size) return
-    const bodies = [...this.points()]
-    const distance = (x: number, z: number) => {
-      let d = Infinity
-      for (const b of bodies) d = Math.min(d, gap(b.x - x, b.z - z))
-      return d
-    }
+    const bodies = this.points()
+    const { looked } = this
+    const calm = bodies.length === looked.length && bodies.every((b, i) => gap(b.x - looked[i].x, b.z - looked[i].z) < 2)
+    if (calm && ++this.sinceLook < 6) return
+    this.sinceLook = 0
+    looked.length = bodies.length
+    for (let i = 0; i < bodies.length; i++) (looked[i] ??= new Vector3()).copy(bodies[i])
     let left = most
     for (const t of this.towns.values()) {
       for (const h of t.houses) {
-        const d = distance(h.x, h.z) - h.size
+        const d = nearest(bodies, h.x, h.z) - h.size
         if (h.solids) {
           if (d > feel.solid * 1.15) this.soften(h)
           continue
@@ -592,7 +602,7 @@ export class TownField {
         left -= h.solids.length
       }
       for (const y of t.yards) {
-        const near = distance(y.x, y.z) - YARD * 0.71
+        const near = nearest(bodies, y.x, y.z) - YARD * 0.71
         if (near > feel.solid * 1.2) {
           if (y.solids.length) {
             for (const s of y.solids) for (const o of s ?? []) o.remove()
@@ -600,9 +610,10 @@ export class TownField {
           }
           continue
         }
-        for (const [i, p] of y.props.entries()) {
+        for (let i = 0; i < y.props.length; i++) {
           if (y.solids[i]) continue
-          const d = distance(p.x, p.z)
+          const p = y.props[i]
+          const d = nearest(bodies, p.x, p.z)
           if (d > feel.solid * 0.7 || (left <= 0 && d > 8)) continue
           const pose = poseOf(p, (x, z) => this.land.heightAt(x, z))
           if (!pose) continue
@@ -611,7 +622,10 @@ export class TownField {
         }
       }
     }
+    if (left <= 0) this.sinceLook = 6
   }
+  private readonly looked: Vector3[] = []
+  private sinceLook = 6
   private enclose(form: Sketch, at: { position: Vector3; quaternion: Quaternion; stretch?: number }, entity?: Entity): StaticHandle[] {
     return form.colliders.map((c) => {
       const { shape, position, quaternion, surface } = placeCollider(c, at)
@@ -651,7 +665,7 @@ export class TownField {
    * its kind takes far longer than the rest, so that begins as soon as there's
    * one in sight. Returns how many are left.
    */
-  private readyToBreak(bodies: Vector3[], time: () => boolean): number {
+  private readyToBreak(bodies: readonly Vector3[], time: () => boolean): number {
     if (!this.destruction || !this.view) return 0
     const kinds = new Map<StructurePlan, number>()
     let [left, least] = [0, Infinity]

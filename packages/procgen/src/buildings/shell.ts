@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder, PartOptions } from '../geo/builder.ts'
 import { boxPoly } from '../geo/poly.ts'
 import type { V2, V3 } from '../geo/shapes.ts'
@@ -780,7 +781,7 @@ function finials(b: Builder, c: BuildContext, r: RoofStyle, roof: RoofShape, y: 
         { at, surface: metal, segments: 12, caps: false, bevel: 0.004 },
       )
     })
-  if (r.kind === 'cone' || roof.ridges.every((l) => l.hip || Math.hypot(l.from[0] - l.to[0], l.from[2] - l.to[2]) < 0.8)) {
+  if (r.kind === 'cone' || roof.ridges.every((l) => l.hip || hypot(l.from[0] - l.to[0], l.from[2] - l.to[2]) < 0.8)) {
     spike([0, roof.top + 0.05, 0], 1.0)
     return
   }
@@ -790,7 +791,7 @@ function finials(b: Builder, c: BuildContext, r: RoofStyle, roof: RoofShape, y: 
       [l.from, l.to],
       [l.to, l.from],
     ]) {
-      const out = Math.hypot(p[0] - q[0], p[2] - q[2]) || 1
+      const out = hypot(p[0] - q[0], p[2] - q[2]) || 1
       const [dx, dz] = [(p[0] - q[0]) / out, (p[2] - q[2]) / out]
       if (r.finial === 'horns') {
         // Rafter ends that cross above the ridge.
@@ -1039,7 +1040,7 @@ function porch(b: Builder, c: BuildContext, style: BuildingStyle, q: Block, roof
             [x1, -p.depth],
             [x1, back(x1)],
           ] as V2[]
-        ).filter((v, k, all) => Math.hypot(v[0] - all[(k + 1) % 4][0], v[1] - all[(k + 1) % 4][1]) > 1e-3)
+        ).filter((v, k, all) => hypot(v[0] - all[(k + 1) % 4][0], v[1] - all[(k + 1) % 4][1]) > 1e-3)
         b.piece('wood', () =>
           b.extrude(outline, 0.05, { at: [0, y - 0.03, 0], turn: [-Math.PI / 2, 0, 0], surface: 'planks', tint: look.tint, bevel: 0.004 }),
         )

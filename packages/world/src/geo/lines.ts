@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 
 /** Points in between are never farther apart than about this many, so bounds stay tight. */
 const RUN = 24
@@ -71,7 +71,7 @@ export class Lines {
             const px = grid.x + i * step - ax
             const pz = grid.z + j * step - az
             const t = clamp((px * dx + pz * dz) / l2, 0, 1)
-            const d = Math.hypot(px - t * dx, pz - t * dz)
+            const d = hypot(px - t * dx, pz - t * dz)
             if (d <= m) visit(j * count + i, s, t, d, this.width[s] + (this.width[s + 1] - this.width[s]) * t)
           }
       }

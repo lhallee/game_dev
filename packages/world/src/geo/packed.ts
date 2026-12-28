@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from '@gf/core'
+import { clamp, hypot, smoothstep } from '@gf/core'
 import { CleanElevation, copyTile } from './clean.ts'
 import type { ElevationTiles } from './elevation.ts'
 import { TILE } from './mercator.ts'
@@ -86,7 +86,7 @@ export class PackedElevation extends CleanElevation {
         for (const r of rims) {
           const across = r.dx < 0 ? c + 1 : r.dx > 0 ? TILE - c : 0
           const down = r.dy < 0 ? j + 1 : r.dy > 0 ? TILE - j : 0
-          const d = Math.hypot(across, down)
+          const d = hypot(across, down)
           if (d >= BEND) continue
           const w = 1 / (d * d)
           sum += w * r.off(r.dx !== 0 ? j : c)

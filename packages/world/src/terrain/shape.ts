@@ -1,4 +1,4 @@
-import { hash01, saturate, smoothstep } from '@gf/core'
+import { hash01, hypot, saturate, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandTile } from '../source.ts'
 import { applyEdits, type LandEdit } from './edits.ts'
 import { CELLS, MAP, parentHeights, TEXELS, VERTS } from './grid.ts'
@@ -247,7 +247,7 @@ function shapeWater(level: Float32Array, heights: Float32Array, parent: ShapeJob
       const d = j < CELLS && wide[k + VERTS] > DRY / 2 ? k + VERTS : k
       const gx = r > l ? (wide[l] - wide[r]) / ((r - l) * s) : 0
       const gz = d > u ? (wide[u] - wide[d]) / (((d - u) / VERTS) * s) : 0
-      const slope = Math.hypot(gx, gz)
+      const slope = hypot(gx, gz)
       if (slope < 1e-5) continue
       // Manning's formula, roughly: deeper and steeper water runs faster.
       const depth = saturate((wide[k] - heights[k]) / 3) * 0.8 + 0.2

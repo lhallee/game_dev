@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
 import { ngon, rect, spline2, type V2, type V3 } from '../geo/shapes.ts'
 import { emblems } from '../props/cloth.ts'
@@ -88,7 +89,7 @@ defineWeapon({
       const line: V2[] = [
         ...Array.from({ length: steps + 1 }, (_, k) => at(x0 + ((x1 - x0) * k) / steps, -1)),
         ...Array.from({ length: steps + 1 }, (_, k) => at(x1 - ((x1 - x0) * k) / steps, 1)),
-      ].filter((p, k, all) => Math.hypot(p[0] - all[(k + 1) % all.length][0], p[1] - all[(k + 1) % all.length][1]) > 5e-4)
+      ].filter((p, k, all) => hypot(p[0] - all[(k + 1) % all.length][0], p[1] - all[(k + 1) % all.length][1]) > 5e-4)
       b.extrude(line, 0.011, { at: [0, 0, z], surface: 'wood', tint: pattern === 'plain' ? '#ffffff' : field, crease: 30 })
     }
     // Paint sits just above the boards.
@@ -176,7 +177,7 @@ function plateShield(
     ...Array.from({ length: m - 1 }, (_, j) => at(1 - ((j + 1) / m) * 2, 1, 0.002)),
     ...Array.from({ length: n + 1 }, (_, i) => at(-1, 1 - i / n, 0.002)),
   ]
-  const line = edge.filter((p, i) => i === 0 || Math.hypot(p[0] - edge[i - 1][0], p[1] - edge[i - 1][1], p[2] - edge[i - 1][2]) > 0.004)
+  const line = edge.filter((p, i) => i === 0 || hypot(p[0] - edge[i - 1][0], p[1] - edge[i - 1][1], p[2] - edge[i - 1][2]) > 0.004)
   b.sweep(line, rect(0.02, 0.022), { loop: true, up: [0, 0, 1], surface: c.trim, bevel: 0.0045, crease: 60 })
   const sign = o.mark ? emblems[o.mark]?.() : undefined
   if (sign) {
@@ -441,7 +442,7 @@ defineWeapon({
     const mid: V2 = [0, h * 0.03]
     for (const [x, y] of outline(0.95)) {
       const [dx, dy] = [x - mid[0], y - mid[1]]
-      const l = Math.hypot(dx, dy)
+      const l = hypot(dx, dy)
       const at = (k: number, z: number): V3 => [mid[0] + (dx / l) * k, mid[1] + (dy / l) * k, z]
       b.sweep(
         [at(0.05, -0.081), at(l * 0.5, -0.083), at(l, -0.081)],

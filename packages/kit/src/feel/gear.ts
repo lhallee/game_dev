@@ -1,4 +1,4 @@
-import { clamp, damp, type Entity, type Game, Order, Transform } from '@gf/core'
+import { clamp, damp, type Entity, type Game, hypot, Order, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { makeModel, type V3 } from '@gf/procgen'
 import { SurfaceMaterial } from '@gf/render'
@@ -123,7 +123,7 @@ export function gearView(game: Game): void {
     p.socket('handR', right)
     w.mesh.position.copy(left).add(right).multiplyScalar(0.5)
     span.subVectors(right, left)
-    const roll = clamp(Math.atan2(span.y, Math.max(0.1, Math.hypot(span.x, span.z))), -0.6, 0.6)
+    const roll = clamp(Math.atan2(span.y, Math.max(0.1, hypot(span.x, span.z))), -0.6, 0.6)
     w.mesh.rotation.set(0, yaw, roll, 'YXZ')
     // It snaps open sideways first, like an umbrella with somewhere to be.
     w.mesh.scale.set(clamp(w.open * 1.1, 0.05, 1), clamp(w.open, 0.1, 1), clamp(w.open * 1.4, 0.1, 1))

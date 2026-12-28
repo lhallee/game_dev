@@ -1,5 +1,5 @@
 import { Look, type Performer } from '@gf/anim'
-import { at, clamp, DEG, type Entity, Order, Transform } from '@gf/core'
+import { at, clamp, DEG, type Entity, hypot, Order, Transform } from '@gf/core'
 import { props } from '@gf/procgen'
 import * as THREE from 'three/webgpu'
 import { type DemoContext, demo } from '../demo.ts'
@@ -24,7 +24,7 @@ export default demo({
       cover: (x, z) => {
         // Trodden earth along the way, and a bare patch where the child stands.
         const path = Math.abs(z) - HALF - 0.25 + Math.sin(x * 1.7) * 0.12
-        const patch = Math.hypot(x - CHILD.x, z - CHILD.z) - 0.55
+        const patch = hypot(x - CHILD.x, z - CHILD.z) - 0.55
         return clamp(Math.min(path, patch) * 2.2, 0, 1)
       },
       trees: [

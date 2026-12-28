@@ -5,6 +5,7 @@ import {
   type Entity,
   type Game,
   hashInt,
+  hypot,
   type Impact,
   SequenceRunner,
   Transform,
@@ -17,6 +18,7 @@ import { Layer } from '@gf/physics'
 import { VfxService } from '@gf/vfx'
 import { effectLibrary } from '@gf/vfx/library/index'
 import { type Object3D, Vector3 } from 'three'
+import { countDown } from '../count-down.ts'
 import { GroundContact } from '../elements/contact.ts'
 import { ElementGrid } from '../elements/grid.ts'
 import { GroundMemory } from '../elements/memory.ts'
@@ -420,7 +422,7 @@ export class Magic extends Surroundings implements MagicService {
     const combat = this.combat
     if (!combat) return
     for (const b of this.bodies) {
-      if (Math.hypot(b.x - at.x, b.z - at.z) > radius + b.radius || this.hostile(source, b.entity)) continue
+      if (hypot(b.x - at.x, b.z - at.z) > radius + b.radius || this.hostile(source, b.entity)) continue
       combat.heal(b.entity, amount, source)
     }
   }
@@ -480,7 +482,7 @@ export class Magic extends Surroundings implements MagicService {
     if (to.y < ground || (m?.grounded && to.y - ground < 1.2)) to.y = ground + 0.02
     teleport(t, to.x, to.y, to.z)
     if (m) {
-      const speed = Math.max(9, Math.hypot(m.velocity.x, m.velocity.z))
+      const speed = Math.max(9, hypot(m.velocity.x, m.velocity.z))
       m.velocity.x = d.x * speed
       m.velocity.z = d.z * speed
       if (!m.grounded) m.velocity.y = Math.max(m.velocity.y, d.y * speed)
@@ -501,7 +503,7 @@ export class Magic extends Surroundings implements MagicService {
     const radius = o.radius * cast.scale
     for (const s of this.destruction?.structures ?? []) {
       const p = s.position
-      if (Math.hypot(p.x - at.x, p.z - at.z) < radius + 4) this.destruction?.repair(s, { seconds: o.seconds * 0.85 })
+      if (hypot(p.x - at.x, p.z - at.z) < radius + 4) this.destruction?.repair(s, { seconds: o.seconds * 0.85 })
     }
     cast.during(o.seconds, (t, dt) => {
       const r = radius * Math.min(1, t * 1.6)
@@ -553,16 +555,10 @@ export class Magic extends Surroundings implements MagicService {
     this.game.world.each([Caster], (e, c) => {
       if (!this.casts.has(e)) c.mana = Math.min(c.maxMana, c.mana + c.regen * dt)
       else c.mana = Math.min(c.maxMana, c.mana + c.regen * dt * 0.35)
-      for (const [id, left] of c.cooldowns) {
-        if (left - dt <= 0) c.cooldowns.delete(id)
-        else c.cooldowns.set(id, left - dt)
-      }
+      if (c.cooldowns.size) countDown(c.cooldowns, dt)
     })
-    for (const [e, left] of this.broken) {
-      if (left - dt <= 0) this.broken.delete(e)
-      else this.broken.set(e, left - dt)
-    }
-    for (const c of [...this.casts.values()]) this.advance(c, dt)
+    if (this.broken.size) countDown(this.broken, dt)
+    if (this.casts.size) for (const c of [...this.casts.values()]) this.advance(c, dt)
     this.timeline.update(dt)
     for (const [e, b] of this.bound) {
       b.left -= dt

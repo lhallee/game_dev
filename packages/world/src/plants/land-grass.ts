@@ -1,4 +1,4 @@
-import { clamp, lerp, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, smoothstep } from '@gf/core'
 import type { RenderService } from '@gf/render'
 import { Color } from 'three'
 import type { LandService } from '../module.ts'
@@ -86,7 +86,7 @@ export function landGrass(render: RenderService, land: LandService, o: LandGrass
       const wooded = GROUND_KINDS[kind] === 'forest' || GROUND_KINDS[kind] === 'needles'
       // Where a clearing lets light in, the forest floor turns to lawn.
       const light = wooded ? (1 - shade) * 0.85 : 0
-      const slope = Math.hypot(land.heightAt(x + 0.7, z) - h, land.heightAt(x, z + 0.7) - h) / 0.7
+      const slope = hypot(land.heightAt(x + 0.7, z) - h, land.heightAt(x, z + 0.7) - h) / 0.7
       out.amount = lerp(cover, 1, light) * grass.amount * lerp(1, grass.shade ?? 0.3, shade) * (1 - smoothstep(0.75, 1.3, slope))
       out.color.lerp(lawn, light * 0.8)
       out.tall = lerp(tall, 1, light) * grass.tall * lerp(1, 0.75, shade)

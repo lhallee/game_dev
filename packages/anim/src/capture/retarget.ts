@@ -1,4 +1,4 @@
-import { clamp, DEG } from '@gf/core'
+import { clamp, DEG, hypot } from '@gf/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { B, BODY_BONES, bone, type HumanBone, SIDES, type Side, sideSign } from '../bones.ts'
 import type { Clip } from '../clip/clip.ts'
@@ -186,7 +186,7 @@ export class Recording {
     }
     const way = middle(from + stride).sub(middle(from))
     const heads = Math.atan2(-way.x, -way.z)
-    if (Math.hypot(way.x, way.z) > 0.4 && Math.cos(heads - looks) > Math.cos(35 * DEG)) yaw = heads
+    if (hypot(way.x, way.z) > 0.4 && Math.cos(heads - looks) > Math.cos(35 * DEG)) yaw = heads
     this.start = { x: first.x, y: this.start.y, z: first.z, yaw }
   }
 
@@ -369,7 +369,7 @@ export class Recording {
 
       // --- feet: the soles are level, whichever way they point ---
       const end = m.toes >= 0 ? way(m.foot, m.toes) : (take.joints[m.foot].tip?.clone().applyQuaternion(toOurs) ?? new Vector3(0, 0, -1))
-      const steep = Math.hypot(end.x, end.z) < 0.4 * end.length()
+      const steep = hypot(end.x, end.z) < 0.4 * end.length()
       const ours = offset(bone(s, 'Toes'))
       const foot = steep ? between(ours, end) : level(end, new Quaternion()).multiply(level(ours, new Quaternion()).invert())
       turn[m.foot].copy(back).multiply(foot)

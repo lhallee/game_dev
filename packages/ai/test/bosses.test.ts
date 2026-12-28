@@ -1,5 +1,5 @@
 import { Combatant, hitSpec } from '@gf/combat'
-import { Motor } from '@gf/movement'
+import { type CameraService, focusOf, Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import '../src/bosses/samples.ts'
@@ -42,6 +42,22 @@ describe('identity', () => {
     expect(e.kind).toBe(id)
     expect(enemies.get(e.kind) ?? bosses.get(e.kind)).toBe(boss.def)
     expect(e.voice).toBe(boss.def.voice)
+  })
+})
+
+describe('to a camera', () => {
+  it('the warden is as tall as it looks, however small its feet', async () => {
+    const { a, boss } = await start('the-warden')
+    const seen = (e: number) => {
+      const box = focusOf({ game: a.game } as CameraService, e)
+      return { middle: (box?.center.y ?? 0) - boss.at.y, half: box?.half ?? 0 }
+    }
+    const { height } = boss.def
+    expect(seen(boss.entity).half).toBeCloseTo(height / 2)
+    expect(seen(boss.entity).middle).toBeCloseTo(height / 2, 1)
+    // Each part can be aimed at too, and that's its middle.
+    const head = boss.part('head')
+    expect(seen(head.entity).middle).toBeCloseTo(boss.toWorld(head.at).y - boss.at.y, 1)
   })
 })
 

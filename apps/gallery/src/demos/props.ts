@@ -1,4 +1,4 @@
-import { hash01, simplex2, smoothstep } from '@gf/core'
+import { hash01, hypot, simplex2, smoothstep } from '@gf/core'
 import { type PropOptions, procgenModule, props, rocks, weapons } from '@gf/procgen'
 import { Flora } from '@gf/procgen/flora/index'
 import { vfxModule } from '@gf/vfx'
@@ -22,7 +22,7 @@ export default demo({
     const { environment: env } = render
     const seed = Number(q.get('seed') ?? 0)
     const height = (x: number, z: number) => {
-      const far = Math.hypot(x, z)
+      const far = hypot(x, z)
       return rolling(x, z, 40, 2) * 1.3 * smoothstep(7, 26, far) + smoothstep(60, 420, far) * (18 + rolling(x, z, 160, 6) * 34)
     }
     interface Spot extends PropOptions {
@@ -152,7 +152,7 @@ export default demo({
       reach: 45,
       earth: '#9a7a58',
       cover: (x, z) => {
-        const worn = Math.min(Math.hypot(x, z) - 2.6, Math.hypot(x - 3.3, z - 1) - 1.5, Math.hypot(x + 3, z + 1.6) - 1.4)
+        const worn = Math.min(hypot(x, z) - 2.6, hypot(x - 3.3, z - 1) - 1.5, hypot(x + 3, z + 1.6) - 1.4)
         return smoothstep(0, 1.5, worn + simplex2(x / 1.7, z / 1.7, 5) * 0.5)
       },
     })

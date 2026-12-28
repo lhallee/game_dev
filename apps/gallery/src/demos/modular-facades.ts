@@ -1,4 +1,4 @@
-import { hash01, simplex2, smoothstep } from '@gf/core'
+import { hash01, hypot, simplex2, smoothstep } from '@gf/core'
 import { type Building, type BuildingOptions, buildings, makeModel, type PropOptions, procgenModule, props, type V3 } from '@gf/procgen'
 import { Flora } from '@gf/procgen/flora/index'
 import * as THREE from 'three/webgpu'
@@ -68,7 +68,7 @@ export default demo({
     const flora = new Flora(render)
     const all = q.get('show') === 'valley'
     const height = (x: number, z: number) => {
-      const far = Math.hypot(x, z + 30)
+      const far = hypot(x, z + 30)
       const hills = smoothstep(75, 420, far) * (30 + rolling(x, z, 190, 5) * 40)
       if (all) return smoothstep(-28, -74, z) * 9 * smoothstep(40, 12, Math.abs(x)) + rolling(x, z, 60, 3) * 0.5 + hills
       return rise(z) + smoothstep(9, 60, Math.abs(x)) * rolling(x, z, 70, 2) * 2 + hills
@@ -82,7 +82,7 @@ export default demo({
       })
       const trail = (x: number, z: number) => {
         const main = Math.abs(x - Math.sin(z * 0.06) * 5)
-        const ring = Math.abs(Math.hypot(x, (z + 26) * 1.25) - 27)
+        const ring = Math.abs(hypot(x, (z + 26) * 1.25) - 27)
         return Math.min(main, ring)
       }
       field(ctx, {
@@ -91,7 +91,7 @@ export default demo({
         cover: (x, z) =>
           Math.min(
             smoothstep(0.9, 1.7, trail(x, z) + simplex2(x / 3, z / 3, 1) * 0.3),
-            ...spots.map((s) => smoothstep(s.r - 0.6, s.r + 0.8, Math.hypot(x - s.x, z - s.z))),
+            ...spots.map((s) => smoothstep(s.r - 0.6, s.r + 0.8, hypot(x - s.x, z - s.z))),
           ),
       })
       for (let i = 0; i < 46; i++) {

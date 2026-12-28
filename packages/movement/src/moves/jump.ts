@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Mover } from '../mover.ts'
 import type { MovementProfile } from '../profile.ts'
@@ -76,7 +77,7 @@ export function wallJump(c: Mover): boolean {
   c.answer('jump')
   const n = s.wallNormal
   const w = s.wallVelocity
-  const speed = Math.max(b.out, Math.hypot(w.x, w.z), c.speed)
+  const speed = Math.max(b.out, hypot(w.x, w.z), c.speed)
   // A mirror bounce, pulled toward the stick when it points away from the wall.
   const into = Math.min(0, w.x * n.x + w.z * n.z)
   direction.set(w.x - 2 * into * n.x, 0, w.z - 2 * into * n.z)

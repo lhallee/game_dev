@@ -1,4 +1,4 @@
-import { TAU } from '@gf/core'
+import { hypot, TAU } from '@gf/core'
 import type { Vector3 } from 'three'
 
 /** Directions considered for each step. */
@@ -66,7 +66,7 @@ export class Compass {
     const vb = interest[b] * Math.max(0, 1 - danger[b])
     const x = DX[best] * top + DX[a] * va * 0.5 + DX[b] * vb * 0.5
     const z = DZ[best] * top + DZ[a] * va * 0.5 + DZ[b] * vb * 0.5
-    const len = Math.hypot(x, z)
+    const len = hypot(x, z)
     out.set(x / len, 0, z / len)
     return top
   }

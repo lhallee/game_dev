@@ -1,5 +1,5 @@
 import { ellipsoid, limb, type Sdf, scut, smin, sphere } from '@gf/anim/model/sdf'
-import { lerp } from '@gf/core'
+import { hypot, lerp } from '@gf/core'
 import * as THREE from 'three/webgpu'
 import { blade, carve } from './carve.ts'
 
@@ -43,15 +43,15 @@ export function hare(): THREE.BufferGeometry {
     // A carver's marks: a spiral on each haunch and rings around the neck.
     const hx = x + 0.05
     const hy = y - 0.105
-    const r = Math.hypot(hx, hy)
+    const r = hypot(hx, hy)
     if (Math.abs(z) > 0.05 && r < 0.085) {
       const turn = Math.atan2(hy, hx) / (Math.PI * 2)
       const k = Math.abs(((r / 0.0235 - turn + 40) % 1) - 0.5) * 2
       d += 0.0042 * Math.max(0, 1 - k / 0.42) * Math.min(1, Math.max(0, (0.082 - r) / 0.012)) * Math.min(1, r / 0.012)
     }
-    d = scut(d, Math.hypot(x - 0.142, y - 0.364, Math.abs(z) - 0.0435) - 0.0085, 0.004)
+    d = scut(d, hypot(x - 0.142, y - 0.364, Math.abs(z) - 0.0435) - 0.0085, 0.004)
     // It sits on a disc cut from the same stone.
-    const disc = Math.max(Math.hypot(x + 0.01, z) - 0.235, Math.abs(y - 0.0) - 0.016)
+    const disc = Math.max(hypot(x + 0.01, z) - 0.235, Math.abs(y - 0.0) - 0.016)
     return smin(d, disc, 0.014)
   }
   return carve((x, y, z) => f(x, y - 0.016, z), [0.27, 0.68, 0.27], 0.0052)
@@ -94,9 +94,8 @@ export function cat(): THREE.BufferGeometry {
     // Pointed ears, hollow in front.
     const side = Math.abs(z)
     const up = (y - 0.372) / 0.058
-    const ear =
-      Math.max(Math.hypot((x - 0.036 + up * 0.012) * 1.5, side - 0.033 - up * 0.01) - 0.026 * (1 - up), y - 0.43, 0.355 - y) * 0.75
-    const cup = Math.hypot((x - 0.058 + up * 0.012) * 1.1, side - 0.034 - up * 0.01) - 0.02 * (1 - up)
+    const ear = Math.max(hypot((x - 0.036 + up * 0.012) * 1.5, side - 0.033 - up * 0.01) - 0.026 * (1 - up), y - 0.43, 0.355 - y) * 0.75
+    const cup = hypot((x - 0.058 + up * 0.012) * 1.1, side - 0.034 - up * 0.01) - 0.02 * (1 - up)
     return smin(d, scut(ear, cup * 0.75, 0.004), 0.01)
   }
   return carve(f, [0.2, 0.46, 0.16], 0.0062)

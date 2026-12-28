@@ -1,5 +1,5 @@
 import { bosses } from '@gf/ai'
-import { type Game, Order, Player, Transform, tune } from '@gf/core'
+import { type Game, hypot, Order, Player, Transform, tune } from '@gf/core'
 import { Every } from './bind/live.ts'
 import { foeNamed } from './check.ts'
 
@@ -40,7 +40,7 @@ export class Ahead {
     const out = new Set<string>()
     for (const e of content.all('encounter')) {
       const at = places.positionOf(e.at)
-      if (Math.hypot(at.x - x, at.z - z) > aheadTuning.reach) continue
+      if (hypot(at.x - x, at.z - z) > aheadTuning.reach) continue
       for (const w of e.waves) for (const id of Object.keys(w.spawn)) out.add(id)
     }
     return [...out]

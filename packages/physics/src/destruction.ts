@@ -8,6 +8,7 @@ import {
   hash01,
   hashInt,
   hashString,
+  hypot,
   type Impact,
   MemoryStorage,
   Order,
@@ -2369,7 +2370,7 @@ function nodePoints(n: StructureNode, inset: number): Float32Array {
     }
   if (inset > 0)
     for (let j = 0; j < pts.length; j += 3) {
-      const len = Math.hypot(pts[j], pts[j + 1], pts[j + 2])
+      const len = hypot(pts[j], pts[j + 1], pts[j + 2])
       const k = Math.max(0.6, 1 - (inset * 1.5) / Math.max(1e-6, len))
       pts[j] *= k
       pts[j + 1] *= k

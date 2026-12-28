@@ -1,9 +1,10 @@
-import { clamp, type Entity, type Game, hash01, Player, Transform, tune } from '@gf/core'
+import { clamp, type Entity, type Game, hash01, hypot, Player, Transform, tune } from '@gf/core'
 import { Motor, type MotorData } from '@gf/movement'
 import { type RenderService, windAtCpu } from '@gf/render'
 import type { Object3D } from 'three'
 import { Vector3 } from 'three'
 import { holdOf, holds } from '../clip/swing.ts'
+import { lens } from '../look/materials.ts'
 import { fillOrder } from '../look/person.ts'
 import { isCreature, type LookDef, lookId, looks } from '../looks.ts'
 import { type CastLike, castCue, type WardLike } from '../play/casting.ts'
@@ -112,6 +113,9 @@ export class Stage {
   get render(): RenderService | undefined {
     this.drawing ??= this.game.maybe('render')
     return this.drawing
+  }
+  clearLens(meters: number) {
+    lens.value = meters
   }
   private neighbor<K extends keyof Neighbors>(name: K): Neighbors[K] {
     return this.game.maybe(name as never) as Neighbors[K]
@@ -336,7 +340,7 @@ export class Stage {
     const eye = render.view.position
     forward.set(0, 0, -1).applyQuaternion(render.view.quaternion)
     // Half the diagonal of the picture, as a slope.
-    const wide = Math.tan((render.view.fov * Math.PI) / 360) * Math.hypot(1, render.camera.aspect || 1.78)
+    const wide = Math.tan((render.view.fov * Math.PI) / 360) * hypot(1, render.camera.aspect || 1.78)
 
     // Swinging cloth goes to the nearest few.
     this.near.length = 0

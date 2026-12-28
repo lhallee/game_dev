@@ -1,4 +1,4 @@
-import { clamp, DEG, lerp, smoothstep } from '@gf/core'
+import { clamp, DEG, hypot, lerp, smoothstep } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
 import { B, BODY_BONES, bone, SIDES } from '../bones.ts'
 import { type Clip, defineClip, type Travel } from '../clip/clip.ts'
@@ -282,7 +282,7 @@ function close(m: Motion, a: number, b: number): { motion: Motion; step: Ground 
   const to = under(m.poses, b * S)
   let step: Ground = after(to, inverse(from))
   step.yaw = wrap(step.yaw)
-  if (Math.hypot(to.x - from.x, to.z - from.z) < 0.35 && Math.abs(step.yaw) < 25 * DEG) step = STILL
+  if (hypot(to.x - from.x, to.z - from.z) < 0.35 && Math.abs(step.yaw) < 25 * DEG) step = STILL
   const poses = m.poses.slice(a * S, (b + 1) * S)
   const back = inverse(step)
   // Both ends give way by half.
@@ -359,7 +359,7 @@ export function contacts(m: Motion): [Uint8Array, Uint8Array] {
       for (let part = 0; part < 2; part++) {
         const c = side * 6 + part * 3
         const speed =
-          (Math.hypot(
+          (hypot(
             feet[b * 12 + c] - feet[a * 12 + c],
             feet[b * 12 + c + 1] - feet[a * 12 + c + 1],
             feet[b * 12 + c + 2] - feet[a * 12 + c + 2],
@@ -498,7 +498,7 @@ export function stand(m: Motion, down: readonly Uint8Array[], hold: boolean) {
       for (let e = 0; e < 3; e++) ankles[c + e] = places[c + e] + shift[c + e] - v.getComponent(e)
       if (!down[k][i]) return
       rig.position(bone(s, 'UpperLeg'), v)
-      const flatways = Math.hypot(v.x - ankles[c], v.z - ankles[c + 2])
+      const flatways = hypot(v.x - ankles[c], v.z - ankles[c + 2])
       const most = Math.sqrt(Math.max(0, (LEG * 0.998) ** 2 - flatways ** 2))
       drop[i] = Math.max(drop[i], Math.min(0.12, v.y - ankles[c + 1] - most))
     })
@@ -555,7 +555,7 @@ function split(m: Motion, first: number, count: number, step: Ground): ((time: n
     way.push(g)
   }
   const kept = way.slice(first, first + count)
-  const far = Math.max(...kept.map((g) => Math.hypot(g.x - kept[0].x, g.z - kept[0].z)))
+  const far = Math.max(...kept.map((g) => hypot(g.x - kept[0].x, g.z - kept[0].z)))
   // A big swing twists the whole body and a spin ends where it began. Only feet that end up facing elsewhere are a turn.
   const turned = Math.abs(wrap(soles[first + count - 1] - soles[first]))
   if (step === STILL && far < 0.5 && turned < 70 * DEG) return null

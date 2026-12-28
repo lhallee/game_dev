@@ -1,4 +1,4 @@
-import { angleDelta, clamp, hash01, lerp, smoothstep, TAU } from '@gf/core'
+import { angleDelta, clamp, hash01, hypot, lerp, smoothstep, TAU } from '@gf/core'
 import type { MotorData, MoveMode } from '@gf/movement'
 import { Vector3 } from 'three'
 import { BODY_BONES } from '../bones.ts'
@@ -193,7 +193,7 @@ export class Locomotion {
       this.fresh = false
       this.was.copy(v)
       this.yaw = m.yaw
-      this.speed = Math.hypot(v.x, v.z)
+      this.speed = hypot(v.x, v.z)
     }
     // --- how the motion is changing ---
     if (dt > 1e-5) {
@@ -208,7 +208,7 @@ export class Locomotion {
     const cos = Math.cos(m.yaw)
     const ahead = -v.x * sin - v.z * cos
     const left = -v.x * cos + v.z * sin
-    const flat = Math.hypot(ahead, left)
+    const flat = hypot(ahead, left)
     this.speed = toward(this.speed, flat, 0.045, dt)
     const s = this.speed
     if (flat > 0.3) {
@@ -271,7 +271,7 @@ export class Locomotion {
         break
       }
       case 'climb': {
-        const up = Math.hypot(v.x, v.y, v.z) * Math.sign(v.y || 1)
+        const up = hypot(v.x, v.y, v.z) * Math.sign(v.y || 1)
         this.fallen += up * dt
         play('climb', this.fallen * 0.72, out)
         grounded = 0
@@ -303,7 +303,7 @@ export class Locomotion {
         play('grapple', this.clock, out)
         // Stretch out along the way we are going.
         const fast = smoothstep(4, 16, v.length())
-        pitch = fast * clamp(Math.atan2(Math.hypot(ahead, 0.01), Math.max(v.y, -4) + 9), 0, 1.15)
+        pitch = fast * clamp(Math.atan2(hypot(ahead, 0.01), Math.max(v.y, -4) + 9), 0, 1.15)
         pivot = 1
         grounded = 0
         break

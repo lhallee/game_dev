@@ -1,4 +1,4 @@
-import { hash01, Order } from '@gf/core'
+import { hash01, hypot, Order } from '@gf/core'
 import type { Magic } from '@gf/magic'
 import { biomeOf, defineBiome, plantsModule } from '@gf/world'
 import { Raycaster, Vector2, Vector3 } from 'three'
@@ -195,7 +195,7 @@ function pouring({ game, render }: DemoContext, { magic }: Theater, show: Show) 
     const eye = render.view.position
     for (let d = 1; d < 160; d += 0.5) {
       at.copy(eye).addScaledVector(ray.ray.direction, d)
-      const lake = Math.hypot(at.x - PLACES.lake.x, at.z - PLACES.lake.z) < 40
+      const lake = hypot(at.x - PLACES.lake.x, at.z - PLACES.lake.z) < 40
       const floor = Math.max(groundHeight(at.x, at.z), lake ? WATER : -99)
       if (at.y > floor) continue
       at.y = floor

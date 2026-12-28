@@ -1,4 +1,5 @@
 import type { Entity } from '@gf/core'
+import { hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import { type Ability, CELL, Cell, LEVELS, type NavGrid, type NavTile, sizeClass, TILE } from './grid.ts'
 
@@ -138,7 +139,7 @@ export class PathFinder {
   straight(a: Vector3, b: Vector3, ability: Ability, now = 0, team?: string): boolean {
     const dx = b.x - a.x
     const dz = b.z - a.z
-    const len = Math.hypot(dx, dz)
+    const len = hypot(dx, dz)
     const n = Math.max(1, Math.ceil(len / (CELL * 0.6)))
     const rise = ability.step + (len / n) * 0.9
     let y = a.y
@@ -252,13 +253,18 @@ export class PathFinder {
       const here = grid.tileAt(x, z)
       if (!here) continue
       const y = here.heights[index(here, s.ox + i, s.oz + j) + (node % LEVELS)]
-      const left = Math.hypot(x - to.x, z - to.z) + Math.abs(y - to.y) * 1.5
+      const left = hypot(x - to.x, z - to.z) + Math.abs(y - to.y) * 1.5
       if (left < s.bestLeft) {
         s.bestLeft = left
         s.best = node
         if (left < CELL * 1.1) return this.finish(s)
       }
-      for (const [di, dj, len] of NEIGHBORS) {
+      for (let q = 0; q < NEIGHBORS.length; q++) {
+        // Taking the list apart by position would make garbage for every cell.
+        const next = NEIGHBORS[q]
+        const di = next[0]
+        const dj = next[1]
+        const len = next[2]
         const ni = i + di
         const nj = j + dj
         if (ni < 0 || nj < 0 || ni >= SPAN || nj >= SPAN) continue

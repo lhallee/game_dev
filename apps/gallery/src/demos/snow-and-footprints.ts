@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { physicsModule } from '@gf/physics'
 import { landModule, noiseSource } from '@gf/world'
 import { demo } from '../demo.ts'
@@ -28,7 +29,7 @@ export default demo({
     let left = false
     for (let t = 1.35; t > 0.02; ) {
       const [a, b] = [path(t), path(t - 0.01)]
-      const step = Math.hypot(b.x - a.x, b.z - a.z)
+      const step = hypot(b.x - a.x, b.z - a.z)
       const yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z))
       left = !left
       const side = left ? -0.11 : 0.11

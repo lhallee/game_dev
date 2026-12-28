@@ -1,4 +1,4 @@
-import { clamp, lerp, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, smoothstep } from '@gf/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES, type Side, sideSign } from '../bones.ts'
 import { PLANT, type Pose } from './pose.ts'
@@ -142,7 +142,7 @@ export function gripHand(rig: Rig, s: Side, target: Vector3, turn: Quaternion | 
 /** How far an open hand can reach, from the shoulder to the fingertips. */
 const armLength = (rig: Rig, s: Side) => {
   const { offset } = rig.shape
-  const long = (b: number) => Math.hypot(offset[b * 3], offset[b * 3 + 1], offset[b * 3 + 2])
+  const long = (b: number) => hypot(offset[b * 3], offset[b * 3 + 1], offset[b * 3 + 2])
   return long(bone(s, 'LowerArm')) + long(bone(s, 'Hand')) + HAND * rig.shape.height
 }
 /** From the wrist to the fingertips, as a share of the body's height. */
@@ -153,7 +153,7 @@ export function leanTo(rig: Rig, s: Side, target: Vector3, weight = 1) {
   if (weight <= 0) return
   rig.position(bone(s, 'UpperArm'), a)
   b.subVectors(target, a)
-  const flat = Math.hypot(b.x, b.z)
+  const flat = hypot(b.x, b.z)
   // Nothing within easy reach needs the whole body.
   const strain = smoothstep(0.55, 1.15, b.length() / armLength(rig, s)) * weight
   if (strain <= 0) return
@@ -224,7 +224,7 @@ export function fabrik(
   const z0 = points[2]
   let total = 0
   for (let i = 0; i < n; i++) total += lengths[i]
-  const far = Math.hypot(target.x - x0, target.y - y0, target.z - z0)
+  const far = hypot(target.x - x0, target.y - y0, target.z - z0)
   if (far >= total) {
     // Out of reach: point straight at it.
     const k = 1 / (far || 1)
@@ -241,7 +241,7 @@ export function fabrik(
     const dx = points[i * 3] - points[to * 3]
     const dy = points[i * 3 + 1] - points[to * 3 + 1]
     const dz = points[i * 3 + 2] - points[to * 3 + 2]
-    const m = Math.hypot(dx, dy, dz)
+    const m = hypot(dx, dy, dz)
     const k = m > 1e-9 ? l / m : 0
     points[i * 3] = points[to * 3] + dx * k
     points[i * 3 + 1] = points[to * 3 + 1] + (m > 1e-9 ? dy * k : l)
@@ -257,7 +257,7 @@ export function fabrik(
     points[1] = y0
     points[2] = z0
     for (let i = 1; i <= n; i++) pull(i, i - 1, lengths[i - 1])
-    miss = Math.hypot(points[n * 3] - target.x, points[n * 3 + 1] - target.y, points[n * 3 + 2] - target.z)
+    miss = hypot(points[n * 3] - target.x, points[n * 3 + 1] - target.y, points[n * 3 + 2] - target.z)
     if (miss < tolerance) break
   }
   return miss
@@ -315,7 +315,7 @@ export class Gaze {
       const facing = Math.atan2(-r0[0], -r0[2])
       yaw = Math.atan2(-b.x, -b.z) - facing
       yaw -= Math.round(yaw / (2 * Math.PI)) * 2 * Math.PI
-      pitch = Math.atan2(b.y, Math.hypot(b.x, b.z))
+      pitch = Math.atan2(b.y, hypot(b.x, b.z))
       // Behind the back there is nothing to look at: face forward instead of twisting to one side.
       const behind = smoothstep(2.6, 1.9, Math.abs(yaw))
       yaw *= behind
@@ -337,7 +337,7 @@ export class Gaze {
       qAxis(r1, 0, 0, 1, 0, y)
       // Pitch about the direction the bone faces after turning.
       qRot(r0, 0, rig.q, j.bone * 4, 1, 0, 0)
-      const l = Math.hypot(r0[0], r0[2]) || 1
+      const l = hypot(r0[0], r0[2]) || 1
       qAxis(r2, 0, r0[0] / l, 0, r0[2] / l, p)
       qMul(r2, 0, r1, 0, r2, 0)
       qMul(r2, 0, r2, 0, rig.q, j.bone * 4)
@@ -473,7 +473,7 @@ export class Feet {
     if (!ground(x, y + 0.5 * k, z, hit)) return
     const floor = hit.y
     side.set(0, 0, -1).applyQuaternion(this.turn[i])
-    const l = Math.hypot(side.x, side.z) || 1
+    const l = hypot(side.x, side.z) || 1
     const dx = (side.x * cos + side.z * sin) / l
     const dz = (side.z * cos - side.x * sin) / l
     for (let by = 0; by <= 0.12; by += 0.03) {
@@ -527,10 +527,10 @@ export class Feet {
         f.offZ = dz * lockStrength
         f.offYaw = dy * lockStrength
         if (plant < 0.45 || !flat) f.held = false
-        else if (Math.hypot(dx, dz) > slack || Math.abs(dy) > 0.75) {
+        else if (hypot(dx, dz) > slack || Math.abs(dy) > 0.75) {
           // Too far from where the body wants it: take a quick step.
           f.held = false
-          f.hop = clamp(Math.hypot(dx, dz) * 0.5, 0.03, 0.09) * k
+          f.hop = clamp(hypot(dx, dz) * 0.5, 0.03, 0.09) * k
         }
       } else {
         // About to land with its toes in the next step? Then come down a little farther back.
@@ -540,7 +540,7 @@ export class Feet {
         f.offX = back.x + (f.offX - back.x) * settle
         f.offZ = back.z + (f.offZ - back.z) * settle
         f.offYaw *= settle
-        if (down && Math.hypot(f.offX - back.x, f.offZ - back.z) < 0.02 * k && Math.abs(f.offYaw) < 0.1) {
+        if (down && hypot(f.offX - back.x, f.offZ - back.z) < 0.02 * k && Math.abs(f.offYaw) < 0.1) {
           f.held = true
           f.x = wx + f.offX
           f.z = wz + f.offZ
@@ -569,7 +569,7 @@ export class Feet {
           f.floor = hit.y
           // A foot on its way lifts over what is just ahead of it, and over the edge it is leaving.
           const [dx, dz] = [wx - f.wasX, wz - f.wasZ]
-          const far = Math.hypot(dx, dz)
+          const far = hypot(dx, dz)
           if (plant < 0.5 && !this.fresh && far > 0.2 * dt)
             for (const reach of STRIDE) {
               if (!ground(gx + (dx / far) * reach * k, at.y + 0.5 * k, gz + (dz / far) * reach * k, hit)) continue

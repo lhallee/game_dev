@@ -1,4 +1,4 @@
-import { hash01, lerp } from '@gf/core'
+import { hash01, hypot, lerp } from '@gf/core'
 import { SurfaceMaterial } from '@gf/render'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -54,7 +54,7 @@ export default demo({
   techniques: ['motion-blur'],
   setup({ game, render, look }) {
     const height = (x: number, z: number) =>
-      rolling(x, z, 130, 4) * 9 * Math.min(1, 0.2 + Math.hypot(x, z) / 160) + Math.exp(-(((x - 5) / 14) ** 2) - ((z + 21) / 12) ** 2) * 3.4
+      rolling(x, z, 130, 4) * 9 * Math.min(1, 0.2 + hypot(x, z) / 160) + Math.exp(-(((x - 5) / 14) ** 2) - ((z + 21) / 12) ** 2) * 3.4
     render.add(land({ size: 5000, segments: 200, height, grass: '#6c8f3e', dry: '#c0a24e' }))
     const { group, sails } = windmill()
     group.position.set(5.2, height(5.2, -21) - 0.4, -21)
@@ -66,7 +66,7 @@ export default demo({
         x: [-16, 16],
         z: [-26, 2.5],
         height,
-        where: (x, z) => (Math.hypot(x - 5.2, z + 21) < 4.2 ? 0 : 0.9),
+        where: (x, z) => (hypot(x - 5.2, z + 21) < 4.2 ? 0 : 0.9),
         size: 0.55,
         dark: '#3e5a24',
         light: '#c9b054',

@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { type Content, contentKind, idOf, type Made, made, type Ref } from './content.ts'
 
 export type PlaceKind = 'settlement' | 'building' | 'landmark' | 'wild' | 'camp' | 'dungeon' | 'road' | 'arena' | (string & {})
@@ -114,7 +115,7 @@ export class Places {
   /** Meters from the player to a place's edge. Zero when inside. */
   distanceTo(ref: Ref<'place'>): number {
     const p = this.positionOf(ref)
-    const d = Math.hypot(p.x - this.player.x, p.z - this.player.z) - this.content.get('place', ref).radius
+    const d = hypot(p.x - this.player.x, p.z - this.player.z) - this.content.get('place', ref).radius
     return Number.isNaN(d) ? Number.POSITIVE_INFINITY : Math.max(0, d)
   }
   isInside(ref: Ref<'place'>): boolean {
@@ -122,7 +123,7 @@ export class Places {
   }
   contains(ref: Ref<'place'>, p: Point): boolean {
     const c = this.positionOf(ref)
-    return Math.hypot(c.x - p.x, c.z - p.z) <= this.content.get('place', ref).radius
+    return hypot(c.x - p.x, c.z - p.z) <= this.content.get('place', ref).radius
   }
   /** The most specific place at a point, by default where the player is. */
   at(p: Point = this.player): PlaceDef | null {
@@ -143,7 +144,7 @@ export class Places {
     for (const def of this.content.all('place')) {
       if (!accept(def)) continue
       const c = this.positionOf(def.id)
-      const d = Math.hypot(c.x - p.x, c.z - p.z) - def.radius
+      const d = hypot(c.x - p.x, c.z - p.z) - def.radius
       if (d < bestD) {
         bestD = d
         best = def

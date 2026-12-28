@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { procgenModule } from '@gf/procgen'
 import { vfxModule } from '@gf/vfx'
 import {
@@ -67,11 +68,11 @@ function viewOf(plan: TownPlan, sun: { x: number; z: number }) {
   const main = plan.streets.find((s) => s.rank === 0) ?? plan.streets[0]
   const middle = plan.square ?? main.points[main.points.length >> 1]
   const ends = [main.points[0], main.points[main.points.length - 1]].map((p) => {
-    const d = Math.hypot(p.x - middle.x, p.z - middle.z) || 1
+    const d = hypot(p.x - middle.x, p.z - middle.z) || 1
     const [dx, dz] = [(p.x - middle.x) / d, (p.z - middle.z) / d]
     const back = num('back', 10)
     // 60 degrees between the view and the sun is best.
-    const flat = Math.abs((dx * sun.x + dz * sun.z) / (Math.hypot(sun.x, sun.z) || 1) + 0.5)
+    const flat = Math.abs((dx * sun.x + dz * sun.z) / (hypot(sun.x, sun.z) || 1) + 0.5)
     return { from: { x: p.x + dx * back, z: p.z + dz * back }, flat }
   })
   const [first, second] = ends.sort((a, b) => a.flat - b.flat)

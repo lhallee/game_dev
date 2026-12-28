@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { CatmullRomCurve3, ShapeUtils, Vector2, Vector3 } from 'three'
 
 /** Points and small vector math used by the builder. Meters. */
@@ -103,7 +104,7 @@ export function inset(p: readonly V2[], d: number): V2[] {
   })
 }
 const dir2 = (a: V2, b: V2): V2 => {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const l = hypot(b[0] - a[0], b[1] - a[1]) || 1
   return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
 }
 
@@ -135,8 +136,8 @@ export function chamfer(p: readonly V2[], size: number, closed: boolean, angle =
       wear.push(0)
       continue
     }
-    const l0 = Math.hypot(c[0] - a[0], c[1] - a[1])
-    const l1 = Math.hypot(b[0] - c[0], b[1] - c[1])
+    const l0 = hypot(c[0] - a[0], c[1] - a[1])
+    const l1 = hypot(b[0] - c[0], b[1] - c[1])
     const [k0, k1] = [Math.min(size, l0 * 0.45), Math.min(size, l1 * 0.45)]
     points.push([c[0] - e0[0] * k0, c[1] - e0[1] * k0], [c[0] + e1[0] * k1, c[1] + e1[1] * k1])
     wear.push(1, 1)

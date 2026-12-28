@@ -1,4 +1,6 @@
 /** How stiff joints are, in pascals. Lower values make damaged buildings lean further before they give. */
+import { hypot } from '@gf/core'
+
 const STIFFNESS = 6e7
 
 /**
@@ -93,7 +95,7 @@ export class StressSolver {
     this.arm.set([x - c[a * 3], y - c[a * 3 + 1], z - c[a * 3 + 2], x - c[b * 3], y - c[b * 3 + 1], z - c[b * 3 + 2]], j * 6)
     this.normal.set([nx, ny, nz], j * 3)
     this.area[j] = area
-    const span = Math.hypot(c[a * 3] - c[b * 3], c[a * 3 + 1] - c[b * 3 + 1], c[a * 3 + 2] - c[b * 3 + 2])
+    const span = hypot(c[a * 3] - c[b * 3], c[a * 3 + 1] - c[b * 3 + 1], c[a * 3 + 2] - c[b * 3 + 2])
     this.k[j] = (STIFFNESS * stiff * area) / Math.max(0.25, span)
     this.touching[a].push(j)
     this.touching[b].push(j)
@@ -215,9 +217,9 @@ export class StressSolver {
     const A = this.area[j]
     const along = dx * nx + dy * ny + dz * nz
     const pull = (k * along) / A
-    const slide = (k * Math.hypot(dx - along * nx, dy - along * ny, dz - along * nz)) / A
+    const slide = (k * hypot(dx - along * nx, dy - along * ny, dz - along * nz)) / A
     // Bending pulls one edge of the joint apart and presses the other together.
-    const spread = (k * Math.hypot(u[b + 3] - u[a + 3], u[b + 4] - u[a + 4], u[b + 5] - u[a + 5])) / Math.sqrt(A)
+    const spread = (k * hypot(u[b + 3] - u[a + 3], u[b + 4] - u[a + 4], u[b + 5] - u[a + 5])) / Math.sqrt(A)
     const press = Math.max(0, -pull)
     const parted = (pull + spread) / tension
     const slid = slide / (shear + 0.6 * press)

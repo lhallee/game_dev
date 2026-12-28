@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { BODY_BONES, HUMAN_BONES, type HumanBone, PARENT } from '../bones.ts'
 import type { Clip } from '../clip/clip.ts'
@@ -163,7 +164,7 @@ export function parseBvh(text: string): Take {
       onTop = joints.map(({ offset }, j) => {
         tv.fill(0)
         for (c = 0; c < width; c++) if (joint[c] === j && kind[c] >= 0 && kind[c] < 3) tv[kind[c]] = row[c]
-        return Math.hypot(tv[0] - offset.x, tv[1] - offset.y, tv[2] - offset.z) > Math.hypot(tv[0], tv[1], tv[2])
+        return hypot(tv[0] - offset.x, tv[1] - offset.y, tv[2] - offset.z) > hypot(tv[0], tv[1], tv[2])
       })
     }
     for (let j = 0; j < n; j++) {

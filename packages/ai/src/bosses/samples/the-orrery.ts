@@ -1,4 +1,4 @@
-import { DEG, type Entity, Transform } from '@gf/core'
+import { DEG, type Entity, hypot, Transform } from '@gf/core'
 import { area } from '../../attacks/area.ts'
 import { type StrikeDef, step } from '../../attacks/def.ts'
 import type { Mind } from '../../brain/mind.ts'
@@ -142,7 +142,7 @@ function* eclipse(me: Mind): Script {
     for (const e of standing) {
       const at = me.game.world.get(e, Transform)?.position
       if (!at) continue
-      const d = Math.hypot(at.x - p.t.position.x, at.z - p.t.position.z)
+      const d = hypot(at.x - p.t.position.x, at.z - p.t.position.z)
       if (d < near) {
         near = d
         best = e

@@ -1,4 +1,4 @@
-import { clamp, lerp, simplex2, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandFeature, type LandSource, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
 import { type Bridge, type BridgeKind, findBridges, LANDING } from './bridges.ts'
@@ -202,7 +202,7 @@ async function finish(source: LandSource, line: readonly Spot[]): Promise<Way> {
   const way: Way = { points, length: 0, climb: 0, drop: 0, steepest: 0, wet }
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1], points[i]]
-    const run = Math.hypot(b.x - a.x, b.z - a.z)
+    const run = hypot(b.x - a.x, b.z - a.z)
     way.length += run
     if (b.y > a.y) way.climb += b.y - a.y
     else way.drop += a.y - b.y
@@ -216,7 +216,7 @@ function curveThrough(line: readonly Spot[]): Spot[] {
   const fine: Spot[] = [line[0]]
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b, c, d] = [line[Math.max(0, i - 1)], line[i], line[i + 1], line[Math.min(line.length - 1, i + 2)]]
-    const pieces = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / 2))
+    const pieces = Math.max(1, Math.round(hypot(c.x - b.x, c.z - b.z) / 2))
     for (let k = 1; k <= pieces; k++) {
       const t = k / pieces
       const f = (p: number, q: number, r: number, s: number) =>
@@ -229,7 +229,7 @@ function curveThrough(line: readonly Spot[]): Spot[] {
   for (let i = 1; i < fine.length; i++) {
     let [ax, az] = [fine[i - 1].x, fine[i - 1].z]
     const b = fine[i]
-    let run = Math.hypot(b.x - ax, b.z - az)
+    let run = hypot(b.x - ax, b.z - az)
     while (run >= left) {
       const t = left / run
       ;[ax, az] = [lerp(ax, b.x, t), lerp(az, b.z, t)]
@@ -241,7 +241,7 @@ function curveThrough(line: readonly Spot[]): Spot[] {
   }
   const end = fine[fine.length - 1]
   const last = out[out.length - 1]
-  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < STEP * 0.4) out[out.length - 1] = end
+  if (out.length > 1 && hypot(last.x - end.x, last.z - end.z) < STEP * 0.4) out[out.length - 1] = end
   else out.push(end)
   return out
 }
@@ -346,7 +346,7 @@ class Network implements Roads {
     const along = new Float64Array(way.points.length)
     for (let i = 1; i < along.length; i++) {
       const [a, b] = [way.points[i - 1], way.points[i]]
-      along[i] = along[i - 1] + Math.hypot(b.x - a.x, b.z - a.z)
+      along[i] = along[i - 1] + hypot(b.x - a.x, b.z - a.z)
     }
     const pieces: Laid['pieces'] = []
     const m = width / 2 + BANK
@@ -418,7 +418,7 @@ function lay(tile: LandTile, roads: readonly Laid[], bridges: readonly Bridge[])
           for (let i = i0; i <= i1; i++) {
             const [px, pz] = [tile.x + i * cell - a.x, tile.z + j * cell - a.z]
             const t = clamp((px * dx + pz * dz) / l2, 0, 1)
-            const d = Math.hypot(px - t * dx, pz - t * dz)
+            const d = hypot(px - t * dx, pz - t * dz)
             const k = j * side + i
             if (d > reach || d >= best[k]) continue
             if (best[k] > 1e8) touched.push(k)

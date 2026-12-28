@@ -1,4 +1,4 @@
-import { hash01, simplex2, smoothstep } from '@gf/core'
+import { hash01, hypot, simplex2, smoothstep } from '@gf/core'
 import { Flora } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
 import { mix, positionGeometry, positionWorld } from '@gf/render/tsl'
@@ -13,8 +13,8 @@ const num = (k: string, d: number) => Number(q.get(k) ?? d)
 /** A knoll with a tree on it, meadows around, and hills behind. The camera looks toward -X, into the evening sun. */
 const KNOLL = { x: -46, z: -17 }
 const height = (x: number, z: number) => {
-  const d = Math.hypot(x - KNOLL.x, (z - KNOLL.z) * 0.8)
-  const far = Math.hypot(x, z)
+  const d = hypot(x - KNOLL.x, (z - KNOLL.z) * 0.8)
+  const far = hypot(x, z)
   return (
     rolling(x, z, 58, 2) * 1.7 * smoothstep(2, 30, far) +
     6.4 * Math.exp(-((d / 21) ** 2)) +
@@ -75,7 +75,7 @@ export default demo({
       for (let i = -110; i < 110; i++) {
         const h = (k: number) => hash01(i, j, k, 5)
         const [x, z] = [(i + h(1)) * 7, (j + h(2)) * 7]
-        const far = Math.hypot(x, z)
+        const far = hypot(x, z)
         const wood = simplex2(x / 90, z / 90, 12) + simplex2(x / 31, z / 31, 4) * 0.4
         if (far < 105 || far > 770 || wood < 0.42 - smoothstep(150, 500, far) * 0.3 || h(3) < 0.15) continue
         list.push(trees[Math.floor(h(4) * trees.length)], {
@@ -98,7 +98,7 @@ export default demo({
       once(() => {
         for (let t = 0; t < 0.42; t += 0.008) {
           const [a, b] = [trail(t), trail(t + 0.01)]
-          const l = Math.hypot(b.x - a.x, b.z - a.z)
+          const l = hypot(b.x - a.x, b.z - a.z)
           render.ground.paint(a.x, a.z, 0.75, { press: 0.5, push: [(b.x - a.x) / l, (b.z - a.z) / l] }, 0.5)
         }
       }),

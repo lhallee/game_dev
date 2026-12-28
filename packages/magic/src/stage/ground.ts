@@ -1,4 +1,4 @@
-import { clamp, hash01, tune } from '@gf/core'
+import { clamp, hash01, hypot, tune } from '@gf/core'
 import { type Effect, flames, type ShapeKind, type ShapeOptions } from '@gf/vfx'
 import { cinders, crackle, embers, smoke, spray } from '@gf/vfx/library/index'
 import { Vector3 } from 'three'
@@ -107,13 +107,13 @@ export class GroundView {
       this.roar = null
       return
     }
-    if (eye) blocks.sort((a, b) => Math.hypot(a.x - eye.x, a.z - eye.z) - Math.hypot(b.x - eye.x, b.z - eye.z))
+    if (eye) blocks.sort((a, b) => hypot(a.x - eye.x, a.z - eye.z) - hypot(b.x - eye.x, b.z - eye.z))
     let sum = 0
     let mx = 0
     let mz = 0
     for (const b of blocks) {
       if (list.length >= MOST) break
-      const far = eye ? Math.hypot(b.x - eye.x, b.z - eye.z) : 0
+      const far = eye ? hypot(b.x - eye.x, b.z - eye.z) : 0
       // Far fires need fewer, larger flames.
       const step = far > 45 ? 2 : 1
       for (let j = 0; j < 8; j += step)

@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 import type { RGB } from './atmosphere.ts'
 
 /**
@@ -118,7 +118,7 @@ export function findSun(p: Panorama): PanoramaSun | null {
   }
   const strength = 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
   if (strength < 0.06 * (level + strength)) return null
-  const n = Math.hypot(sum[0], sum[1], sum[2])
+  const n = hypot(sum[0], sum[1], sum[2])
   return { direction: [sum[0] / n, sum[1] / n, sum[2] / n], light, limit, radius: Math.sqrt(size / Math.PI) }
 }
 

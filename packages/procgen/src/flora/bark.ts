@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp, smoothstep } from '@gf/core'
+import { clamp, hash01, hypot, lerp, smoothstep } from '@gf/core'
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
 import type { FloraWork } from './work.ts'
 
@@ -43,7 +43,7 @@ function cells(u: number, v: number, px: number, py: number, seed: number): [num
     for (let i = -1; i <= 1; i++) {
       const wi = (((cx + i) % px) + px) % px
       const wj = (((cy + j) % py) + py) % py
-      const d = Math.hypot(cx + i + hash01(wi, wj, seed) - x, cy + j + hash01(wi, wj, seed + 1) - y)
+      const d = hypot(cx + i + hash01(wi, wj, seed) - x, cy + j + hash01(wi, wj, seed + 1) - y)
       if (d < a) {
         b = a
         a = d
@@ -155,7 +155,7 @@ export function paintBark(): Uint8Array<ArrayBuffer> {
         const dx = h[y * n + ((x + 1) % n)] - h[y * n + ((x + n - 1) % n)]
         const dy = h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]
         const k = 3.4
-        const l = Math.hypot(dx * k, dy * k, 1)
+        const l = hypot(dx * k, dy * k, 1)
         data[at + (y * n + x) * 4 + 1] = ((-dx * k * 0.5) / l + 0.5) * 255
         data[at + (y * n + x) * 4 + 2] = ((-dy * k * 0.5) / l + 0.5) * 255
       }

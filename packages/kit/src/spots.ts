@@ -1,4 +1,4 @@
-import { type Game, yawOf } from '@gf/core'
+import { type Game, hypot, yawOf } from '@gf/core'
 import { poseOf, sketchProp, type TownPlan, type TownProp } from '@gf/world'
 import { Vector3 } from 'three'
 
@@ -87,13 +87,15 @@ export class TownSpots {
   private readonly added = new Map<TownProp, (() => void)[]>()
   /** Whatever has been smashed is no use anymore. */
   private readonly broken: Vector3[] = []
+  /** Where everything was looked over last. */
+  private from = { plans: null as readonly TownPlan[] | null, x: 0, z: 0 }
 
   constructor(game: Game) {
     this.game = game
     const smashed = ({ at }: { at: Vector3 }) => {
       this.broken.push(at.clone())
       if (this.broken.length > 200) this.broken.shift()
-      for (const [prop] of this.added) if (Math.hypot(prop.x - at.x, prop.z - at.z) < 0.9) this.drop(prop)
+      for (const [prop] of this.added) if (hypot(prop.x - at.x, prop.z - at.z) < 0.9) this.drop(prop)
     }
     game.events.on('structure:break', smashed)
     game.events.on('game:load', () => {
@@ -103,20 +105,26 @@ export class TownSpots {
 
   /** Keep up with where the player is. */
   update(plans: readonly TownPlan[], x: number, z: number) {
+    const { from } = this
+    // There's nothing new to find within a step or two.
+    if (from.plans === plans && hypot(from.x - x, from.z - z) < 2) return
+    this.from = { plans, x, z }
     const { spots } = this.game.service('ai').life
     const land = this.game.service('land')
-    for (const [prop] of this.added) if (Math.hypot(prop.x - x, prop.z - z) > REACH * 1.25) this.drop(prop)
+    for (const [prop] of this.added) if (hypot(prop.x - x, prop.z - z) > REACH * 1.25) this.drop(prop)
     for (const plan of plans) {
-      if (Math.hypot(plan.site.x - x, plan.site.z - z) > plan.radius + REACH + 60) continue
+      if (hypot(plan.site.x - x, plan.site.z - z) > plan.radius + REACH + 60) continue
       for (const prop of plan.props) {
-        if (!uses.has(prop.prop) || this.added.has(prop) || Math.hypot(prop.x - x, prop.z - z) > REACH) continue
-        if (this.broken.some((b) => Math.hypot(prop.x - b.x, prop.z - b.z) < 0.9)) continue
+        if (!uses.has(prop.prop) || this.added.has(prop) || hypot(prop.x - x, prop.z - z) > REACH) continue
+        if (this.broken.some((b) => hypot(prop.x - b.x, prop.z - b.z) < 0.9)) continue
         const stations = stationsOf(prop, (px, pz) => land.heightAt(px, pz))
         if (stations)
           this.added.set(
             prop,
             stations.map((s) => spots.add({ at: s.at, yaw: s.yaw, act: s.use.act, for: s.use.for })),
           )
+        // The ground there hasn't arrived yet.
+        else this.from.plans = null
       }
     }
   }
@@ -127,5 +135,6 @@ export class TownSpots {
   }
   clear() {
     for (const prop of [...this.added.keys()]) this.drop(prop)
+    this.from.plans = null
   }
 }

@@ -1,4 +1,4 @@
-import { smoothstep } from '@gf/core'
+import { hypot, smoothstep } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
 import { mix3, ngon, rect, roundRect, spline, spline2, type V2, type V3 } from '../geo/shapes.ts'
 import { fish } from './camp.ts'
@@ -885,9 +885,9 @@ defineProp({
         z += face * 0.0055 * bump((y - 0.124) / 0.008) * smoothstep(0.062, 0.03, side)
         z += face * 0.007 * bump((y - 0.101) / 0.016) * bump(side / 0.008)
         // Sockets, tilted down toward the outside, and the opening of the nose.
-        const socket = Math.hypot((side - 0.0305) / 0.0185, (y - 0.1035 + (side - 0.03) * 0.22) / 0.0155)
+        const socket = hypot((side - 0.0305) / 0.0185, (y - 0.1035 + (side - 0.03) * 0.22) / 0.0155)
         z -= face * 0.036 * smoothstep(1.12, 0.62, socket)
-        const nose = Math.hypot(side / (0.0065 + 0.007 * smoothstep(0.09, 0.07, y)), (y - 0.0775) / 0.0135)
+        const nose = hypot(side / (0.0065 + 0.007 * smoothstep(0.09, 0.07, y)), (y - 0.0775) / 0.0135)
         z -= face * 0.024 * smoothstep(1.15, 0.7, nose)
         // The bone over the teeth stands out a little.
         z += face * 0.004 * bump((y - 0.047) / 0.01) * bump(side / 0.03)

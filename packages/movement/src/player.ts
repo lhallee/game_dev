@@ -1,4 +1,4 @@
-import { angleDelta, defineComponent, type Entity, type Game, type GameModule, Order, Player, Transform, yawOf } from '@gf/core'
+import { angleDelta, defineComponent, type Entity, type Game, type GameModule, hypot, Order, Player, Transform, yawOf } from '@gf/core'
 import { Layer, Solid } from '@gf/physics'
 import { Vector3 } from 'three'
 import { type CameraService, focusOf } from './camera/index.ts'
@@ -90,7 +90,7 @@ export class PlayerDriver {
     i.fly = c.fly
 
     // --- held and toggled buttons ---
-    const moving = Math.hypot(x, y) > 0.6
+    const moving = hypot(x, y) > 0.6
     if (assist.toggleSprint) {
       if (playing && input.consume('sprint', 0.2)) c.sprint = !c.sprint
       if (!moving) c.sprint = false

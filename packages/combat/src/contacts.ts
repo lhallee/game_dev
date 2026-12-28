@@ -1,4 +1,4 @@
-import { type Entity, lerp, Transform } from '@gf/core'
+import { type Entity, hypot, lerp, Transform } from '@gf/core'
 import { Body, Layer, type Shape } from '@gf/physics'
 import { Vector3 } from 'three'
 import type { Combat } from './combat.ts'
@@ -253,7 +253,7 @@ function strikeThings(combat: Combat, e: Entity, run: AttackRun, v: ArcVolume | 
 function extent(s: Shape): { radius: number; half: number } {
   switch (s.kind) {
     case 'box':
-      return { radius: Math.hypot(s.half[0], s.half[2]) * 0.85, half: s.half[1] }
+      return { radius: hypot(s.half[0], s.half[2]) * 0.85, half: s.half[1] }
     case 'sphere':
       return { radius: s.radius, half: s.radius }
     case 'capsule':
@@ -262,7 +262,7 @@ function extent(s: Shape): { radius: number; half: number } {
       return { radius: s.radius, half: s.halfHeight }
     case 'hull': {
       let r = 0
-      for (let i = 0; i < s.points.length; i += 3) r = Math.max(r, Math.hypot(s.points[i], s.points[i + 1], s.points[i + 2]))
+      for (let i = 0; i < s.points.length; i += 3) r = Math.max(r, hypot(s.points[i], s.points[i + 1], s.points[i + 2]))
       return { radius: r * 0.8, half: r * 0.8 }
     }
     default:

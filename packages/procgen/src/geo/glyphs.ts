@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder } from './builder.ts'
 import type { V2, V3 } from './shapes.ts'
 
@@ -127,7 +128,7 @@ export function glyphs(b: Builder, o: GlyphOptions) {
         const lines = [...b.rng.pick(STEMS), ...b.rng.shuffle([...BRANCHES]).slice(0, b.rng.int(1, 3))]
         for (const [p, q] of lines) {
           const [ax, ay, bx, by] = [x0 + (p[0] / 2) * w, y0 + (p[1] / 4) * h, x0 + (q[0] / 2) * w, y0 + (q[1] / 4) * h]
-          const long = Math.hypot(bx - ax, by - ay)
+          const long = hypot(bx - ax, by - ay)
           b.box([thick, long + thick, raise * 2], {
             at: [(ax + bx) / 2, (ay + by) / 2, 0],
             turn: [0, 0, Math.atan2(by - ay, bx - ax) - Math.PI / 2],

@@ -1,6 +1,6 @@
 // Type only: this makes combat events known without depending on how combat works.
 import type {} from '@gf/combat'
-import { type Entity, type Game, type GameModule, Order, Player, Transform, teleport, tune, yawToDir } from '@gf/core'
+import { type Entity, type Game, type GameModule, hypot, Order, Player, Transform, teleport, tune, yawToDir } from '@gf/core'
 import { Vector3 } from 'three'
 import { Actor, Interactable, Interaction, type Look } from './interact.ts'
 import { Story, type StoryOptions, type StorySave } from './story.ts'
@@ -148,7 +148,7 @@ function placePlayer(game: Game): (player: Entity) => void {
     waiting = e === undefined ? { x, z } : null
     if (e === undefined) return
     const p = game.world.need(e, Transform).position
-    if (why !== 'load' || Math.hypot(p.x - x, p.z - z) > 0.5) put(e, x, z)
+    if (why !== 'load' || hypot(p.x - x, p.z - z) > 0.5) put(e, x, z)
   })
   return (player) => {
     if (waiting) put(player, waiting.x, waiting.z)

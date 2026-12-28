@@ -1,5 +1,5 @@
 import type { MoveInput } from '@gf/combat'
-import { clamp, type Element, type Entity, lerp, Rng, Sequence, Transform } from '@gf/core'
+import { clamp, type Element, type Entity, hypot, lerp, Rng, Sequence, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import type { Effect, EffectOptions } from '@gf/vfx'
 import { Vector3 } from 'three'
@@ -316,7 +316,7 @@ export class Cast {
       const feet = this.feet()
       const dx = v.x - feet.x
       const dz = v.z - feet.z
-      const d = Math.hypot(dx, dz)
+      const d = hypot(dx, dz)
       const k = d > reach ? reach / d : 1
       this.point.set(feet.x + dx * k, v.y, feet.z + dz * k)
       const ground = magic.surfaceAt(this.point.x, this.point.z, v.y)

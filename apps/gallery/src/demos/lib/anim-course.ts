@@ -2,7 +2,7 @@
  * Old steps, a slope, and rubble, and a walker with a dog who go over them and
  * stop where standing is awkward. No rendering in here, so tools can run it.
  */
-import { at, clamp, DEG, type Entity, type Game, Order, Rng, Transform } from '@gf/core'
+import { at, clamp, DEG, type Entity, type Game, hypot, Order, Rng, Transform } from '@gf/core'
 import { Motor, type MotorData } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { type Model, makeModel, type V3 } from '@gf/procgen'
@@ -39,7 +39,7 @@ export const stair = (): Model =>
       slab([1.02, TOP - 0.16, HALF * 2 - 0.1], [LANDING + 0.53, 0, 0])
       // Flagstones on a bank of earth, each settled a little its own way.
       const angle = Math.atan2(TOP, RUBBLE - RAMP - 0.1)
-      const long = Math.hypot(TOP, RUBBLE - RAMP - 0.1)
+      const long = hypot(TOP, RUBBLE - RAMP - 0.1)
       b.group({ at: [RAMP + 0.02, TOP, 0], turn: [0, 0, -angle] }, () => {
         for (let i = 0; i < 5; i++)
           for (let k = 0; k < 2; k++)
@@ -195,8 +195,8 @@ export class Walkers {
     if (!last || last.distanceTo(ahead) > 0.12) trail.push(ahead.clone())
     if (trail.length > 90) trail.shift()
     const { m, p } = this.body(this.dog)
-    const far = Math.hypot(ahead.x - p.x, ahead.z - p.z)
-    while (trail.length > 1 && Math.hypot(trail[0].x - p.x, trail[0].z - p.z) < 0.25) trail.shift()
+    const far = hypot(ahead.x - p.x, ahead.z - p.z)
+    while (trail.length > 1 && hypot(trail[0].x - p.x, trail[0].z - p.z) < 0.25) trail.shift()
     const to = trail[0]
     // On the way back the two would meet on the stair, so the dog steps aside.
     const aside = (ahead.x - p.x) * this.heading.x < 0 ? -0.75 : 0

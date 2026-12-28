@@ -1,4 +1,4 @@
-import { lerp, saturate } from '@gf/core'
+import { hypot, lerp, saturate } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
 
 /** Where a camera is, which way it points, and how wide it sees. */
@@ -52,7 +52,7 @@ export function lookFrom(from: Vector3, to: Vector3, roll: number, out: Quaterni
   const x = to.x - from.x
   const y = to.y - from.y
   const z = to.z - from.z
-  const level = Math.hypot(x, z)
+  const level = hypot(x, z)
   if (level < 1e-6 && Math.abs(y) < 1e-6) return out
   return aim(Math.atan2(-x, -z), Math.atan2(y, level), roll, out)
 }

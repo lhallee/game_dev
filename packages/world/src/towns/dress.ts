@@ -1,4 +1,4 @@
-import { clamp, lerp, Rng, yawOf } from '@gf/core'
+import { clamp, hypot, lerp, Rng, yawOf } from '@gf/core'
 import type { Collider } from '@gf/procgen'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { GroundKind } from '../types.ts'
@@ -53,7 +53,7 @@ export class Dressing {
     const { t } = this
     const prop: TownProp = { prop: p.prop, variant: p.variant, x: at.x, z: at.z, yaw, seed: o.seed ?? 1 }
     const r = rectOf(at.x, at.z, yaw, sketchProp(prop).box)
-    const reach = Math.hypot(r.hw, r.hd) + 1
+    const reach = hypot(r.hw, r.hd) + 1
     if (t.wet(r.x, r.z, reach - 0.6)) return false
     if (t.solids.some(r.x, r.z, reach, (s) => s !== o.own && touching(r, s, o.gap ?? 0.05))) return false
     // Streets may lose a little of their edge to a lamp or a cart. Paths from doors never do.
@@ -71,7 +71,7 @@ export class Dressing {
     const form = sketch(l.model)
     const own =
       [...t.solids.near(l.x, l.z, 2)].find(
-        (r) => Math.hypot(r.x - rectOf(l.x, l.z, l.yaw, l.box).x, r.z - rectOf(l.x, l.z, l.yaw, l.box).z) < 0.01,
+        (r) => hypot(r.x - rectOf(l.x, l.z, l.yaw, l.box).x, r.z - rectOf(l.x, l.z, l.yaw, l.box).z) < 0.01,
       ) ?? null
     for (const y of rng.shuffle([...list])) {
       if ((y.kinds && !y.kinds.includes(kind)) || !rng.chance(y.chance)) continue
@@ -149,7 +149,7 @@ export class Dressing {
 
   private standByStreet(l: Lot, y: YardProp, rng: Rng) {
     const [dx, dz] = [l.way.x - l.door.x, l.way.z - l.door.z]
-    const d = Math.hypot(dx, dz)
+    const d = hypot(dx, dz)
     if (d < 0.6) return
     const [ux, uz] = [dx / d, dz / d]
     const shape = rectOf(0, 0, ((y.turn ?? 0) * Math.PI) / 180, sketchProp({ prop: y.prop, variant: y.variant, seed: 1 }).box)
@@ -166,7 +166,7 @@ export class Dressing {
 
   /** Sections in a row from `a` to `b`, stretched a little to come out even. They step aside for streets and paths. */
   private fence(prop: string, variant: string | undefined, a: Spot, b: Spot, skip: (x: number, z: number) => boolean = () => false) {
-    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const length = hypot(b.x - a.x, b.z - a.z)
     if (length < 0.8) return
     const n = Math.max(1, Math.round(length / sectionOf(prop)))
     // Sections have their post on the +X end, and runs start with a post.
@@ -208,7 +208,7 @@ export class Dressing {
       const r = rect(at.x, at.z, l.yaw, width, deep)
       if (this.t.away(at.x, at.z) > t.radius * 1.35 || t.relief(r) > 3.4) continue
       if (t.square && touching(r, t.squareRect(t.square), 0.6)) continue
-      const reach = Math.hypot(r.hw, r.hd) + 1
+      const reach = hypot(r.hw, r.hd) + 1
       if (t.solids.some(r.x, r.z, reach, (s) => touching(r, s, 0.5))) continue
       if (t.lines.some(r.x, r.z, reach, (s) => segmentToRect(s.a, s.b, r) < s.half + 0.7)) continue
       if (this.clutter.some(r.x, r.z, reach, (c) => touching(r, c, 0.1))) continue
@@ -352,7 +352,7 @@ export class Dressing {
       for (let i = 0; i < n; i++) {
         const [a, b] = [line.point((i / n) * line.length), line.point(((i + 1) / n) * line.length)]
         const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2]
-        if (w.gates.some((g) => Math.hypot(g.x - x, g.z - z) < g.width / 2 + sectionOf(prop) * 0.45)) continue
+        if (w.gates.some((g) => hypot(g.x - x, g.z - z) < g.width / 2 + sectionOf(prop) * 0.45)) continue
         if (t.wet(x, z)) continue
         let yaw = Math.atan2(b.z - a.z, a.x - b.x)
         // Its face is the outside.
@@ -364,7 +364,7 @@ export class Dressing {
           z,
           yaw,
           seed: 1 + (i % SEEDS),
-          length: Math.hypot(b.x - a.x, b.z - a.z),
+          length: hypot(b.x - a.x, b.z - a.z),
         })
       }
     }
@@ -393,7 +393,7 @@ export class Dressing {
       const near = t.nearestStreet(x, z)
       const p = near ? near.way.line.pose(near.way.line.nearest(x, z).s, 20) : { tx: 1, tz: 0 }
       // Plows follow the slope around where there is one, and the road where there isn't.
-      const along = Math.hypot(g.x, g.z) > 0.05 ? yawOf(-g.z, g.x) : yawOf(p.tx, p.tz) + (rng.chance(0.4) ? Math.PI / 2 : 0)
+      const along = hypot(g.x, g.z) > 0.05 ? yawOf(-g.z, g.x) : yawOf(p.tx, p.tz) + (rng.chance(0.4) ? Math.PI / 2 : 0)
       const yaw = along + rng.range(-0.12, 0.12)
       const [wide, deep] = [rng.range(13, 24), rng.range(44, 88)]
       const n = Math.min(left, rng.int(2, 5))
@@ -402,7 +402,7 @@ export class Dressing {
         const long = deep * rng.range(0.88, 1)
         const at = turned(x, z, yaw, (k - (n - 1) / 2) * (wide + 1.4), rng.range(-2, 2))
         const f = rect(at.x, at.z, yaw, wide, long)
-        const size = Math.hypot(f.hw, f.hd)
+        const size = hypot(f.hw, f.hd)
         if (t.away(at.x, at.z) > reach || outsideRing(f, t.middle, inner) || t.relief(f, 4) > long * 0.17) continue
         if (taken.some(f.x, f.z, size + 2, (o) => touching(f, o, 1))) continue
         if (t.solids.some(f.x, f.z, size + 5, (o) => touching(f, o, 4))) continue
@@ -422,7 +422,7 @@ export class Dressing {
           ]
           const gap = rng.pick(c)
           for (let e = 0; e < 4; e++)
-            this.fence(custom.fence, undefined, c[e], c[(e + 1) % 4], (px, pz) => Math.hypot(px - gap.x, pz - gap.z) < 3)
+            this.fence(custom.fence, undefined, c[e], c[(e + 1) % 4], (px, pz) => hypot(px - gap.x, pz - gap.z) < 3)
         }
         if (custom.stacks && ground !== 'crops' && rng.chance(0.6))
           for (let j = rng.int(1, 4); j > 0; j--)
@@ -450,7 +450,7 @@ export class Dressing {
 
 const outsideRing = (r: Rect, middle: Spot, inner: number) => {
   const p = nearestIn(r, middle)
-  return Math.hypot(p.x - middle.x, p.z - middle.z) < inner && outside(r, middle.x, middle.z) < inner
+  return hypot(p.x - middle.x, p.z - middle.z) < inner && outside(r, middle.x, middle.z) < inner
 }
 
 /** Where the front door is along the front. */

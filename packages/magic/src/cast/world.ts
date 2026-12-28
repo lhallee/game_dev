@@ -1,5 +1,5 @@
 import { Combatant } from '@gf/combat'
-import { type Entity, type Game, Transform } from '@gf/core'
+import { type Entity, type Game, hypot, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -13,6 +13,11 @@ export interface BodyShape {
   z: number
   radius: number
   height: number
+}
+
+interface Counted extends BodyShape {
+  /** The last time everyone was counted that they were there. */
+  count: number
 }
 
 const WALLS = Layer.terrain | Layer.static | Layer.dynamic
@@ -31,8 +36,8 @@ export abstract class Surroundings {
   /** Everyone who can be hit, refreshed twice per step. */
   readonly bodies: BodyShape[] = []
   readonly game: Game
-  private readonly index = new Map<Entity, BodyShape>()
-  private readonly spare: BodyShape[] = []
+  private readonly index = new Map<Entity, Counted>()
+  private count = 0
 
   constructor(game: Game) {
     this.game = game
@@ -40,21 +45,21 @@ export abstract class Surroundings {
 
   /** @internal */
   _census() {
-    this.spare.push(...this.bodies)
+    const count = ++this.count
     this.bodies.length = 0
-    this.index.clear()
     this.game.world.each([Combatant, Transform], (e, c, t) => {
       if (c.dead || c.protected) return
-      const b = this.spare.pop() ?? { entity: 0, x: 0, y: 0, z: 0, radius: 0, height: 0 }
-      b.entity = e
+      let b = this.index.get(e)
+      if (!b) this.index.set(e, (b = { entity: e, x: 0, y: 0, z: 0, radius: 0, height: 0, count }))
+      b.count = count
       b.x = t.position.x
       b.y = t.position.y
       b.z = t.position.z
       b.radius = c.radius
       b.height = this.game.world.get(e, Motor)?.bodyHeight ?? c.height
       this.bodies.push(b)
-      this.index.set(e, b)
     })
+    if (this.index.size > this.bodies.length) for (const [e, b] of this.index) if (b.count !== count) this.index.delete(e)
   }
 
   alive(e: Entity): boolean {
@@ -197,7 +202,7 @@ export abstract class Surroundings {
     let best: Entity | null = null
     let near = radius
     for (const b of this.bodies) {
-      const d = Math.hypot(b.x - at.x, b.y + b.height * 0.5 - at.y, b.z - at.z) - b.radius
+      const d = hypot(b.x - at.x, b.y + b.height * 0.5 - at.y, b.z - at.z) - b.radius
       if (d < near && accept(b.entity)) {
         near = d
         best = b.entity

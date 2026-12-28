@@ -1,4 +1,4 @@
-import { DEG, type Entity, type Game, saturate, Transform } from '@gf/core'
+import { DEG, type Entity, type Game, hypot, saturate, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -218,7 +218,7 @@ export class Combat implements CombatService {
     const a = from.attacker === null ? undefined : world.get(from.attacker, Transform)
     if (a && b) {
       toward.subVectors(a.position, b.position)
-      const d = Math.hypot(toward.x, toward.z)
+      const d = hypot(toward.x, toward.z)
       if (d > 0.05 && d < 6) return flat(toward, toward)
     }
     return flat({ x: -from.direction.x, z: -from.direction.z }, toward)

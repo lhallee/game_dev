@@ -1,4 +1,4 @@
-import { approach } from '@gf/core'
+import { approach, hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Move } from '../mover.ts'
 import { wallJump } from './jump.ts'
@@ -18,7 +18,7 @@ export const wallrun: Move = {
     const n = s.wallNormal
     if (n.dot(s.lastWall) > 0.9 || m.velocity.y < -11) return false
     const w = s.wallVelocity
-    const speed = Math.hypot(w.x, w.z)
+    const speed = hypot(w.x, w.z)
     if (speed < k.enter) return false
     const into = -(w.x * n.x + w.z * n.z) / speed
     if (into > 0.82) return false
@@ -66,7 +66,7 @@ export const wallrun: Move = {
     const hull = c.full()
     const front = c.collide.move(c.feet, v, dt, hull, false, c.walkable, c.report)
     s.stride += (speed * dt) / 1.5
-    if (front.wall && Math.hypot(v.x, v.z) < speed * 0.5) return leave()
+    if (front.wall && hypot(v.x, v.z) < speed * 0.5) return leave()
     if (v.y < 0 && c.collide.ground(c.feet, m.radius, c.knee, 0.03, c.walkable, c.ground)) {
       c.land(v)
       return

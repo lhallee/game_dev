@@ -1,4 +1,4 @@
-import { clamp, hash01, lerp, smoothstep } from '@gf/core'
+import { clamp, hash01, hypot, lerp, smoothstep } from '@gf/core'
 import type { Vector3 } from 'three'
 import { mixRgb, type PatternName, rgb, scaleRgb } from '../model/mesh.ts'
 import type { CoatDef } from './define.ts'
@@ -35,7 +35,7 @@ function cells(x: number, y: number, z: number): [near: number, wall: number, id
         const cx = xi + i
         const cy = yi + j
         const cz = zi + k
-        const d = Math.hypot(cx + hash01(cx, cy, cz, 1) - x, cy + hash01(cx, cy, cz, 2) - y, cz + hash01(cx, cy, cz, 3) - z)
+        const d = hypot(cx + hash01(cx, cy, cz, 1) - x, cy + hash01(cx, cy, cz, 2) - y, cz + hash01(cx, cy, cz, 3) - z)
         if (d < a) {
           b = a
           a = d

@@ -1,5 +1,5 @@
 import { Combatant, type CombatantData, type CombatService, type HitEvent, type HitSpec, type PendingHit, type Strike } from '@gf/combat'
-import { at, type Entity, Game, MemoryStorage, Order, Player, Transform } from '@gf/core'
+import { at, type Entity, Game, hypot, MemoryStorage, Order, Player, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -82,7 +82,7 @@ export class PlainCombat
   near(p: Vector3, radius: number, accept: (e: Entity) => boolean = () => true) {
     const out: [number, Entity][] = []
     this.game.world.each([Combatant, Transform], (e, c, t) => {
-      const d = Math.hypot(t.position.x - p.x, t.position.z - p.z) - c.radius
+      const d = hypot(t.position.x - p.x, t.position.z - p.z) - c.radius
       if (!c.dead && d < radius && Math.abs(t.position.y + c.height / 2 - p.y) < radius + c.height && accept(e)) out.push([d, e])
     })
     return out.sort((a, b) => a[0] - b[0]).map((x) => x[1])

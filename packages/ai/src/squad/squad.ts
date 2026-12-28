@@ -1,4 +1,4 @@
-import { angleDelta, clamp, type Entity, TAU, tune, yawOf } from '@gf/core'
+import { angleDelta, clamp, type Entity, hypot, TAU, tune, yawOf } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
 import { radiusOf } from '../crowd.ts'
@@ -219,7 +219,7 @@ export class Squads {
       for (const s of this.all)
         for (const o of s.members) {
           if (o.team !== m.team) break
-          const d = Math.hypot(o.at.x - m.at.x, o.at.z - m.at.z)
+          const d = hypot(o.at.x - m.at.x, o.at.z - m.at.z)
           if (d < near) {
             near = d
             best = s

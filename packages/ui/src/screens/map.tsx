@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Button,
@@ -252,8 +253,8 @@ export function MapScreen({ focus }: { focus?: string }) {
       v.tx -= ((p.x - old.x) * share) / v.s
       v.tz -= ((p.y - old.y) * share) / v.s
       if (other) {
-        const a = Math.hypot(old.x - other.x, old.y - other.y)
-        const b = Math.hypot(p.x - other.x, p.y - other.y)
+        const a = hypot(old.x - other.x, old.y - other.y)
+        const b = hypot(p.x - other.x, p.y - other.y)
         if (a > 0) zoomBy(b / a, (p.x + other.x) / 2, (p.y + other.y) / 2)
       }
       moved += Math.abs(p.x - old.x) + Math.abs(p.y - old.y)
@@ -312,7 +313,7 @@ export function MapScreen({ focus }: { focus?: string }) {
     const at = { x: v.x + p.x / v.s, z: v.z + p.y / v.s }
     const old = m.markers.peek().find((x) => x.kind === 'waypoint')
     // Marking the same place again clears it.
-    const same = old && Math.hypot(old.x - at.x, old.z - at.z) * v.s < 30 * unit
+    const same = old && hypot(old.x - at.x, old.z - at.z) * v.s < 30 * unit
     m.actions.setWaypoint(same ? null : at)
     ui.sound(same ? 'back' : 'select')
   }
@@ -320,7 +321,7 @@ export function MapScreen({ focus }: { focus?: string }) {
     if (!p.travel) return
     if (await ui.confirm({ title: t('map.travelTitle', { name: t(p.name) }), confirm: 'map.travel' })) m.actions.travel(p.id)
   }
-  const away = (p: MapMarker) => (player ? Math.hypot(p.x - player.x, p.z - player.z) : 0)
+  const away = (p: MapMarker) => (player ? hypot(p.x - player.x, p.z - player.z) : 0)
   const follow = (p: MapMarker) => {
     setChosen(p.id)
     if (ui.device.peek() === 'touch') return

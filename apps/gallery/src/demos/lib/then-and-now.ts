@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import {
   anomalyAt,
   Climate,
@@ -191,7 +192,7 @@ export class ThenAndNow {
         const name = s.today ?? s.name
         return { id: `today/${s.name}`, kind: 'settlement', name, points: [this.frame.toWorld(...s.at)], size: 1500, data: {} }
       })
-      .filter((f) => !towns.some((t) => Math.hypot(t.x - f.points[0].x, t.z - f.points[0].z) < 4000))
+      .filter((f) => !towns.some((t) => hypot(t.x - f.points[0].x, t.z - f.points[0].z) < 4000))
   }
 
   // --- maps ---
@@ -375,7 +376,7 @@ export class ThenAndNow {
       const year = climate.year(g.lat, g.lon, Math.max(h, water), anomalyAt(s.era, g.lat, g.lon))
       const town = s.features
         .filter((f) => f.kind === 'settlement')
-        .map((f) => ({ name: f.name, away: Math.hypot(f.points[0].x - spot.x, f.points[0].z - spot.z), size: f.size }))
+        .map((f) => ({ name: f.name, away: hypot(f.points[0].x - spot.x, f.points[0].z - spot.z), size: f.size }))
         .sort((a, b) => a.away - b.away)[0]
       const degrees = (v: number) => `${v.toFixed(0).replace('-', '−')}°`
       return [

@@ -1,4 +1,4 @@
-import { clamp, lerp, saturate, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, saturate, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
 
@@ -82,7 +82,7 @@ export function paintMap(t: LandTile, o: MapOptions = {}): MapImage {
         mix(WOODS, (t.trees[i] / 255) * 0.45)
         const gx = ((h[e] - h[w]) / ((e - w) * step || 1)) * relief
         const gy = ((h[d] - h[u]) / (((d - u) / n) * step || 1)) * relief
-        const long = Math.hypot(gx, gy, 1)
+        const long = hypot(gx, gy, 1)
         // Sun in the northwest, with some sky from the west and north so no valley goes black.
         const sun = (0.5 * gx + 0.5 * gy + Math.SQRT1_2) / long
         const sky = (Math.max(gx, gy) * 0.6 + 0.8) / long
@@ -91,8 +91,7 @@ export function paintMap(t: LandTile, o: MapOptions = {}): MapImage {
         else mix(LIGHT, saturate(lit * 1.5) * 0.55)
         if (o.contours) {
           const line = (v: number) => Math.floor(v / (o.contours as number))
-          if (line(h[i]) !== line(h[e]) || line(h[i]) !== line(h[d]))
-            mix([92, 70, 48], 0.35 * smoothstep(1.2, 0.4, Math.hypot(gx, gy) / relief))
+          if (line(h[i]) !== line(h[e]) || line(h[i]) !== line(h[d])) mix([92, 70, 48], 0.35 * smoothstep(1.2, 0.4, hypot(gx, gy) / relief))
         }
       }
       for (let c = 0; c < 3; c++) data[i * 4 + c] = clamp(rgb[c], 0, 255)

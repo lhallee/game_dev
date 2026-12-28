@@ -215,7 +215,8 @@ export class UiService {
       return
     }
     if (input.context !== 'gameplay' || this.screens.top.peek()) return
-    for (const [action, screen] of Object.entries(this.hotkeys)) {
+    for (const action in this.hotkeys) {
+      const screen = this.hotkeys[action]
       if (screen && this.screens.definition(screen) && input.consume(action, 0.1)) {
         this.screens.open(screen)
         return

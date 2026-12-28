@@ -1,4 +1,4 @@
-import { DEG } from '@gf/core'
+import { DEG, hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Move, Mover } from '../mover.ts'
 import { jumpGravity } from './jump.ts'
@@ -56,7 +56,7 @@ export const grapple: Move = {
       return leave(false)
     }
     // Going by the anchor lets go, which slings the body onward. Steering around it holds on for a swing.
-    const level = Math.hypot(line.x, line.z)
+    const level = hypot(line.x, line.z)
     const leaving = v.x * line.x + v.z * line.z < 0
     const swinging = c.amount > 0.1 && level > 0.2 && Math.abs(c.wish.dot(line)) < 0.6 * level
     const past = m.modeTime > 0.3 && ((leaving && !swinging) || line.y < -0.35)

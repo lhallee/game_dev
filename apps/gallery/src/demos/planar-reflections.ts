@@ -1,4 +1,4 @@
-import { hash01, lerp, smoothstep } from '@gf/core'
+import { hash01, hypot, lerp, smoothstep } from '@gf/core'
 import { SurfaceMaterial } from '@gf/render'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -53,7 +53,7 @@ export default demo({
   setup({ render, look }) {
     const isle = (x: number, z: number) => 4.6 * Math.exp(-(((x - 3) / 11) ** 2) - ((z + 42) / 8) ** 2)
     const shore = (x: number, z: number) => {
-      const d = Math.hypot(x * 0.8, z + 40)
+      const d = hypot(x * 0.8, z + 40)
       return smoothstep(62, 210, d) * (26 + rolling(x, z, 120, 2) * 16) + smoothstep(190, 1100, d) * (150 + rolling(x, z, 520, 6) * 260)
     }
     const near = (x: number, z: number) => 1.5 * Math.exp(-(((x + 9) / 6) ** 2) - ((z - 3) / 5) ** 2)

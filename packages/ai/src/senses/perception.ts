@@ -1,4 +1,4 @@
-import { angleDelta, clamp, type Entity, lerp, yawOf } from '@gf/core'
+import { angleDelta, clamp, type Entity, hypot, lerp, yawOf } from '@gf/core'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
@@ -128,7 +128,7 @@ export class Perception {
     p.checked = me.now
     const seen = this.look(me, b)
     const pos = b.t.position
-    const d = Math.hypot(pos.x - me.at.x, pos.z - me.at.z)
+    const d = hypot(pos.x - me.at.x, pos.z - me.at.z)
     const gap = d - radiusOf(b) - radiusOf(me.being)
     p.visible = seen > 0
     let certain = p.suspicion >= 1
@@ -140,7 +140,7 @@ export class Perception {
       p.suspicion += dt * (heightOf(b) < 1.4 ? 0.8 : 3)
     } else {
       const v = b.motor?.velocity
-      const moving = b.motor?.grounded === true && v !== undefined && Math.hypot(v.x, v.z) > (heightOf(b) < 1.4 ? 3 : 0.6)
+      const moving = b.motor?.grounded === true && v !== undefined && hypot(v.x, v.z) > (heightOf(b) < 1.4 ? 3 : 0.6)
       const wind = this.ai.conditions.wind
       // Scent travels downwind: from the other toward the nose.
       const downwind =
@@ -181,12 +181,12 @@ export class Perception {
     const pos = b.t.position
     const dx = pos.x - me.at.x
     const dz = pos.z - me.at.z
-    const d = Math.hypot(dx, pos.y - me.at.y, dz)
+    const d = hypot(dx, pos.y - me.at.y, dz)
     const hunting = me.aware.mood === 'alert' || me.aware.mood === 'searching'
     if (d > s.sight * 1.7) return 0
     const size = clamp(heightOf(b) / 1.7, 0.4, 1.6)
     const v = b.motor?.velocity
-    const speed = v ? Math.hypot(v.x, v.z) : 0
+    const speed = v ? hypot(v.x, v.z) : 0
     // Movement draws the eye, and standing still helps to blend in.
     const motion = 0.8 + 0.3 * clamp(speed / 6, 0, 1)
     const light = lerp(s.nightSight, 1, clamp(c.light(pos), 0, 1))
@@ -214,7 +214,7 @@ export class Perception {
     const p = b.t.position
     if (land) {
       // Hills hide people even where the ground has no collision loaded.
-      const d = Math.hypot(p.x - eye.x, p.z - eye.z)
+      const d = hypot(p.x - eye.x, p.z - eye.z)
       const n = Math.min(10, Math.floor(d / 6))
       for (let i = 1; i < n; i++) {
         const k = i / n
@@ -241,7 +241,7 @@ export class Perception {
       const range = reach * me.senses.hearing * (me.asleep ? 0.35 : 1)
       const dx = n.at.x - me.at.x
       const dz = n.at.z - me.at.z
-      const d = Math.hypot(dx, dz)
+      const d = hypot(dx, dz)
       if (d > range) continue
       const view = source ? this.regards(me, source) : null
       const friend = source?.body !== undefined && view === null
@@ -295,7 +295,7 @@ export class Perception {
     this.ai.noise({ at: me.at.clone(), loudness: me.senses.call, kind: 'alarm', source: me.entity })
     for (const o of this.ai.minds) {
       if (o === me || o.dead || o.team !== me.team || o.mood === 'alert') continue
-      const d = Math.hypot(o.at.x - me.at.x, o.at.z - me.at.z)
+      const d = hypot(o.at.x - me.at.x, o.at.z - me.at.z)
       const mates = me.squad !== null && me.squad === o.squad
       if (d > me.senses.call * o.senses.hearing * (mates ? 1.6 : 1)) continue
       this.news.push({ when: me.now + 0.2 + d * 0.02 + me.rng.range(0, 0.35), to: o, about: p.entity, at: p.at.clone() })
@@ -332,7 +332,7 @@ export class Perception {
       if (f.team !== me.team || f.seen.has(me.entity)) continue
       const dx = f.at.x - me.at.x
       const dz = f.at.z - me.at.z
-      if (Math.hypot(dx, dz) > me.senses.sight * 0.5 || me.offFront(f.at) > me.senses.fov / 2) continue
+      if (hypot(dx, dz) > me.senses.sight * 0.5 || me.offFront(f.at) > me.senses.fov / 2) continue
       if (
         this.ai.physics &&
         !this.ai.physics.clear(eye.set(me.at.x, me.at.y + me.eyes, me.at.z), spot.set(f.at.x, f.at.y + 0.4, f.at.z), {

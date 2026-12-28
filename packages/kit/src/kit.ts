@@ -1,5 +1,5 @@
 import { Combatant } from '@gf/combat'
-import { applyTunables, type Entity, Game, MemoryStorage, Order, Player, Transform, yawToDir } from '@gf/core'
+import { applyTunables, type Entity, Game, hypot, MemoryStorage, Order, Player, Transform, yawToDir } from '@gf/core'
 import { Motor, OrbitRig } from '@gf/movement'
 import type { LandService, LandSource, LatLon, Towns } from '@gf/world'
 import { Vector3 } from 'three'
@@ -194,7 +194,7 @@ export class Kit {
     if (e !== undefined) p.copy(this.game.world.need(e, Transform).position)
     const turned = e === undefined ? 0 : (this.game.world.get(e, Motor)?.yaw ?? 0)
     const way = this.game.maybe('camera')?.forward() ?? yawToDir(turned, new Vector3())
-    const length = Math.hypot(way.x, way.z) || 1
+    const length = hypot(way.x, way.z) || 1
     const [x, z] = [way.x / length, way.z / length]
     p.x += x * forward - z * right
     p.z += z * forward + x * right
@@ -311,7 +311,7 @@ export class Kit {
     if (mine !== this.turn) return false
     const yaw = game.world.get(e, Motor)?.yaw ?? 0
     placeHero(game, this.def.hero ?? {}, x, z, yaw)
-    const hours = o.hours ?? Math.hypot(x - from.x, z - from.z) / STROLL
+    const hours = o.hours ?? hypot(x - from.x, z - from.z) / STROLL
     if (hours > 0) story?.clock.advance(hours)
     this.followPlayer(yaw)
     this.sky.jump()

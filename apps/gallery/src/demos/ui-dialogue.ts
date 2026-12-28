@@ -1,15 +1,16 @@
+import { hypot } from '@gf/core'
 import { SurfaceMaterial } from '@gf/render'
 import * as THREE from 'three/webgpu'
 import { type DemoContext, demo } from '../demo.ts'
 import { land, meadow, pine, place, rock, rolling, stoneMaterial, traveler } from './lib/props.ts'
 import { uiStage } from './lib/ui-stage.ts'
 
-const height = (x: number, z: number) => rolling(x, z, 34, 7) * 1.4 * Math.min(1, Math.hypot(x, z) / 12)
+const height = (x: number, z: number) => rolling(x, z, 34, 7) * 1.4 * Math.min(1, hypot(x, z) / 12)
 
 /** Two people and a lantern, just after sunset. */
 function meeting({ game, render, look }: DemoContext) {
   render.add(land({ size: 240, segments: 80, height, grass: '#566b48', dry: '#8d8258' }))
-  render.add(meadow({ count: 2600, x: [-12, 12], z: [-22, 1], height, where: (x, z) => Math.min(1, Math.hypot(x, z + 1) / 5), size: 0.4 }))
+  render.add(meadow({ count: 2600, x: [-12, 12], z: [-22, 1], height, where: (x, z) => Math.min(1, hypot(x, z + 1) / 5), size: 0.4 }))
   const stone = stoneMaterial('#7d7c76', '#616f48')
   for (const [x, z, s] of [
     [-2.7, -3.2, 0.7],

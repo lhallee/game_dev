@@ -1,4 +1,4 @@
-import { clamp, smoothstep, tune } from '@gf/core'
+import { clamp, hypot, smoothstep, tune } from '@gf/core'
 import type { Quaternion, Vector3 } from 'three'
 import type { Loudness } from '../synth/types.ts'
 
@@ -91,8 +91,8 @@ export function place(ears: Ears, at: Vector3, c: Carry, blocked: number, out: P
   const x = dx + w * tx + (qz * ty - qy * tz)
   const y = dy + w * ty + (qx * tz - qz * tx)
   const z = dz + w * tz + (qy * tx - qx * ty)
-  const r = Math.hypot(x, y, z)
-  const d = Math.hypot(at.x - ears.center.x, at.y - ears.center.y, at.z - ears.center.z)
+  const r = hypot(x, y, z)
+  const d = hypot(at.x - ears.center.x, at.y - ears.center.y, at.z - ears.center.z)
 
   // Something in your lap has no direction. Blend toward straight ahead up close.
   const sure = smoothstep(0.3, 3, r)

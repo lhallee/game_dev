@@ -1,4 +1,4 @@
-import { approach, clamp, damp } from '@gf/core'
+import { approach, clamp, damp, hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Move } from '../mover.ts'
 
@@ -50,7 +50,7 @@ export const swim: Move = {
     want.set(i.move.x, 0, i.move.z)
     if (s.diving) {
       // Under water, forward follows the look direction.
-      const ahead = c.amount > 0.05 ? (c.wish.x * i.look.x + c.wish.z * i.look.z) / Math.max(0.05, Math.hypot(i.look.x, i.look.z)) : 0
+      const ahead = c.amount > 0.05 ? (c.wish.x * i.look.x + c.wish.z * i.look.z) / Math.max(0.05, hypot(i.look.x, i.look.z)) : 0
       // Cameras sit a little above, so looking slightly down counts as level.
       const pitch = i.look.y < 0 ? Math.min(0, i.look.y + 0.22) * 1.25 : i.look.y
       want.y = pitch * ahead * c.amount + (i.jumpHeld ? 1 : 0) - (i.slide ? 0.8 : 0)
@@ -73,7 +73,7 @@ export const swim: Move = {
 
     c.collide.move(c.feet, v, dt, c.full(), false, c.walkable, c.report)
     if (c.report.wall) c.touchWall(v)
-    s.stride += (Math.hypot(v.x, v.z) * dt) / 1.6
+    s.stride += (hypot(v.x, v.z) * dt) / 1.6
     c.service.wet(c)
     if (m.waterDepth < float * 0.96) {
       if (c.collide.ground(c.feet, m.radius, c.knee, 0.2, c.walkable, c.ground)) {

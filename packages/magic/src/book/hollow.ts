@@ -1,5 +1,6 @@
 import { Combatant } from '@gf/combat'
 import type { Entity } from '@gf/core'
+import { hypot } from '@gf/core'
 import { defineParticles } from '@gf/vfx'
 import { climbers, crack, embers, gone, infall, inflow, kick, rays, rising, rush, scar, shock, stones, wisps } from '@gf/vfx/library/index'
 import { Vector3 } from 'three'
@@ -362,7 +363,7 @@ function feed(f: Field, dt: number) {
   const at = f.heart.clone()
   for (const e of f.inside) {
     const b = magic.bodyOf(e)
-    if (!b || Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z) > 5.5 * c.scale) continue
+    if (!b || hypot(b.x - at.x, b.y - at.y, b.z - at.z) > 5.5 * c.scale) continue
     c.land(
       { hit: { damage: 11, poise: 12, knockback: 0, hitStop: 0, shake: 0.03, blockable: false, parryable: false }, status: 12 },
       new Vector3(b.x, b.y + b.height / 2, b.z),
@@ -378,7 +379,7 @@ function letGo(c: Cast, f: Field) {
   const aim = magic.aimOf(c).clone()
   const way = aim.clone().sub(at)
   // Still pointing at the star itself: send it on past, away from the caster.
-  if (Math.hypot(way.x, way.z) < 5) {
+  if (hypot(way.x, way.z) < 5) {
     c.look(way).setY(0)
     if (way.lengthSq() < 1e-6) way.set(0, 0, -1)
     way.normalize().multiplyScalar(34)

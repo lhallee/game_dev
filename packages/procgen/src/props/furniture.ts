@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
 import { mix3, ngon, rect, spline, type V2, type V3 } from '../geo/shapes.ts'
 import { apple } from './containers.ts'
@@ -6,7 +7,7 @@ import { boards, cushion, dyes, vessel } from './parts.ts'
 
 /** A turned leg or spindle, bottom at `from`. */
 export function turned(b: Builder, from: V3, to: V3, r: number) {
-  const l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])
+  const l = hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])
   const p: V2[] = [
     [0.62, 0],
     [0.74, 0.04],
@@ -22,7 +23,7 @@ export function turned(b: Builder, from: V3, to: V3, r: number) {
   b.piece('wood', () => {
     b.group({ at: from }, () => {
       const d: V3 = [(to[0] - from[0]) / l, (to[1] - from[1]) / l, (to[2] - from[2]) / l]
-      b.group({ turn: [Math.asin(Math.max(-1, Math.min(1, Math.hypot(d[0], d[2])))), Math.atan2(d[0], d[2]), 0] }, () =>
+      b.group({ turn: [Math.asin(Math.max(-1, Math.min(1, hypot(d[0], d[2])))), Math.atan2(d[0], d[2]), 0] }, () =>
         b.lathe(
           p.map(([x, y]): V2 => [x * r, y * l]),
           { segments: 10, crease: 40 },
@@ -47,9 +48,7 @@ defineProp({
         const edge = (x: number) => Math.sqrt(Math.max(0, r * r - x * x))
         const xs = Array.from({ length: 7 }, (_, k) => x0 + ((x1 - x0) * k) / 6)
         const line: V2[] = [...xs.map((x): V2 => [x, -edge(x)]), ...[...xs].reverse().map((x): V2 => [x, edge(x)])]
-        const clean = line.filter(
-          (p, k) => Math.hypot(p[0] - line[(k + 1) % line.length][0], p[1] - line[(k + 1) % line.length][1]) > 0.004,
-        )
+        const clean = line.filter((p, k) => hypot(p[0] - line[(k + 1) % line.length][0], p[1] - line[(k + 1) % line.length][1]) > 0.004)
         b.piece('wood', () => b.extrude(clean, 0.038, { at: [0, h - 0.019, 0], turn: [-Math.PI / 2, 0, 0], crease: 30 }))
       }
       b.piece('wood', () =>

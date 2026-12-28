@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { LandNode } from '../terrain/quadtree.ts'
 import type { ShapedTile } from '../terrain/shape.ts'
 
@@ -60,7 +61,7 @@ export class WaterSight {
 
   /** Nothing but air between two points, as far as the land goes. */
   private clear(eye: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
-    const far = Math.hypot(x - eye.x, z - eye.z)
+    const far = hypot(x - eye.x, z - eye.z)
     // The planet curves away under both the water and whatever stands in between.
     const end = y - far ** 2 / BEND
     for (let k = 1; k < STEPS; k++) {

@@ -1,4 +1,4 @@
-import { hash01, lerp } from '@gf/core'
+import { hash01, hypot, lerp } from '@gf/core'
 import { noiseAt, SurfaceMaterial } from '@gf/render'
 import { attribute, mix, positionLocal, sin, smoothstep, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
@@ -14,7 +14,7 @@ export default demo({
   setup({ render, look }) {
     const off = new URLSearchParams(location.search).has('off')
     const hill = (x: number, z: number) => {
-      const d = Math.hypot(x * 0.8, (z + 1) * 1.1)
+      const d = hypot(x * 0.8, (z + 1) * 1.1)
       return 1.75 * Math.exp(-(d * d) / 22) + rolling(x, z, 9, 5) * 0.55 - 0.4 + Math.max(0, -z - 9) * 0.05
     }
     render.add(land({ size: 110, segments: 230, height: hill, grass: '#33463a', dry: '#4b5341', rock: '#4a4c55' }))

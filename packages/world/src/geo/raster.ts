@@ -4,6 +4,7 @@
  * flat arrays and avoid creating objects.
  */
 
+import { hypot } from '@gf/core'
 /** Make a mask by asking about every cell. */
 export function maskOf(count: number, test: (i: number) => boolean | number): Uint8Array {
   const out = new Uint8Array(count)
@@ -297,7 +298,7 @@ export function fillPits(a: Float32Array, w: number, h: number, length: number):
     [1, -1],
   ]) {
     // Diagonal steps are longer.
-    const n = Math.max(1, Math.round(length / Math.hypot(dx, dy)))
+    const n = Math.max(1, Math.round(length / hypot(dx, dy)))
     const step = dy * w + dx
     const run = (start: number, count: number) => {
       if (count <= n) return

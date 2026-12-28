@@ -79,6 +79,14 @@ export class Query {
 
 type Hook = (e: Entity, value: any) => void
 
+const NONE: Map<Entity, any> = new Map()
+
+/** Finds a query by its components, one after the other, without making anything. */
+interface Lookup {
+  query: Query | null
+  next: Map<ComponentDef<any>, Lookup>
+}
+
 /** Entities, components, and queries. Systems live in `Game`, not here. */
 export class World {
   private next = 1
@@ -87,6 +95,9 @@ export class World {
   private readonly stores: Map<Entity, any>[] = []
   private readonly defs: ComponentDef<any>[] = []
   private readonly queries = new Map<string, Query>()
+  private readonly lookup: Lookup = { query: null, next: new Map() }
+  /** Lists for `each` to work from, used again and again. */
+  private readonly spare: Entity[][] = []
   private readonly byComponent: Query[][] = []
   private readonly addHooks: Hook[][] = []
   private readonly removeHooks: Hook[][] = []
@@ -158,6 +169,22 @@ export class World {
   }
 
   query(...defs: ComponentDef<any>[]): Query {
+    return this.find(defs)
+  }
+
+  private find(defs: readonly ComponentDef<any>[]): Query {
+    let at = this.lookup
+    // Looping by index here and in `each`, because an iterator would be garbage.
+    for (let i = 0; i < defs.length; i++) {
+      let next = at.next.get(defs[i])
+      if (!next) at.next.set(defs[i], (next = { query: null, next: new Map() }))
+      at = next
+    }
+    return (at.query ??= this.make(defs))
+  }
+
+  /** The same components in another order share one query. */
+  private make(defs: readonly ComponentDef<any>[]): Query {
     const key = defs
       .map((d) => d.id)
       .sort((a, b) => a - b)
@@ -175,19 +202,50 @@ export class World {
     return q
   }
 
-  /** Run `fn` for each entity with all the components, skipping destroyed ones. */
+  /**
+   * Run `fn` for each entity with all the components, skipping destroyed ones.
+   * `fn` may spawn, destroy, and re-tag freely. This runs hundreds of times a
+   * frame, so it leaves nothing behind for the garbage collector.
+   */
   each<const C extends readonly ComponentDef<any>[]>(defs: C, fn: (e: Entity, ...values: Values<C>) => void) {
-    for (const e of this.query(...defs)) {
-      if (this.doomed.has(e)) continue
-      const values = defs.map((d) => this.stores[d.id].get(e))
-      if (values.includes(undefined)) continue
-      fn(e, ...(values as unknown as Values<C>))
+    const { entities } = this.find(defs)
+    const count = entities.length
+    if (count === 0) return
+    const list = this.spare.pop() ?? []
+    for (let i = 0; i < count; i++) list[i] = entities[i]
+    const { stores, doomed } = this
+    const run = fn as (e: Entity, ...values: any[]) => void
+    const size = defs.length
+    const a = size > 0 ? stores[defs[0].id] : NONE
+    const b = size > 1 ? stores[defs[1].id] : NONE
+    const c = size > 2 ? stores[defs[2].id] : NONE
+    const d = size > 3 ? stores[defs[3].id] : NONE
+    for (let i = 0; i < count; i++) {
+      const e = list[i]
+      if (doomed.has(e)) continue
+      // An earlier turn of this loop may have taken a component away.
+      const x = a.get(e)
+      const y = b.get(e)
+      const z = c.get(e)
+      const w = d.get(e)
+      if ((size > 0 && !x) || (size > 1 && !y) || (size > 2 && !z) || (size > 3 && !w)) continue
+      if (size === 1) run(e, x)
+      else if (size === 2) run(e, x, y)
+      else if (size === 3) run(e, x, y, z)
+      else if (size === 4) run(e, x, y, z, w)
+      else {
+        const values = defs.map((k) => stores[k.id].get(e))
+        if (!values.includes(undefined)) run(e, ...values)
+      }
     }
+    this.spare.push(list)
   }
 
   /** The first match, for singletons such as the player. */
   first(...defs: ComponentDef<any>[]): Entity | undefined {
-    return this.query(...defs).entities.find((e) => !this.doomed.has(e))
+    const { entities } = this.find(defs)
+    for (let i = 0; i < entities.length; i++) if (!this.doomed.has(entities[i])) return entities[i]
+    return undefined
   }
 
   onAdd<T extends object>(def: ComponentDef<T>, fn: (e: Entity, value: T) => void) {

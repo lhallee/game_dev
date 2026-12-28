@@ -7,7 +7,7 @@ import { Transform, teleport } from '@gf/core'
 import { castAssist } from '@gf/magic'
 import { Motor, movementProfile } from '@gf/movement'
 import { village } from '@gf/rpg/samples/village/index'
-import { collectContent, defineCampaign, defineEncounter, defineNpc, definePlace, startFight } from '@gf/story'
+import { collectContent, defeat, defineCampaign, defineEncounter, defineNpc, definePlace, defineQuest, startFight } from '@gf/story'
 import { noiseSource, routeFrame } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -328,6 +328,36 @@ describe('the fallen', () => {
     expect(game.world.exists(e)).toBe(false)
     // The player is never cleared away.
     expect(kit.player).toBeDefined()
+  })
+})
+
+describe('the way to a quest', () => {
+  it('is shown until the player is there', async () => {
+    const hunt = defineQuest({
+      id: 'hunt',
+      name: 'The Hunt',
+      kind: 'main',
+      summary: 'A brute at the ford.',
+      start: 'go',
+      stages: { go: { journal: 'Beat it.', objectives: { brute: defeat('test-brute', 1, 'Beat the brute', { at: ford }) }, next: 'done' } },
+      outcomes: { done: {} },
+    })
+    const world = { land: noiseSource({ preset: 'plains', seed: 1 }), towns: false as const }
+    kit = await headless(def({ content: story(hunt), world }))
+    const { game } = kit
+    const { quests, places } = game.service('story')
+    quests.start('hunt')
+    const mid = places.positionOf('ford')
+    const shown = async (dx: number) => {
+      game.service('movement').place(kit!.player!, mid.x + dx, game.service('land').heightAt(mid.x + dx, mid.z) + 0.05, mid.z, 0)
+      await settle(kit!, 1.5)
+      const { hud } = game.service('ui')
+      return { ways: hud.waypoints.value.map((w) => w.label), compass: hud.markers.value.some((m) => m.id === 'q:brute') }
+    }
+    expect(await shown(90)).toEqual({ ways: ['Beat the brute'], compass: true })
+    // In the middle of the fight, a label would only be in the way.
+    expect(await shown(3)).toEqual({ ways: [], compass: true })
+    expect(await shown(90)).toEqual({ ways: ['Beat the brute'], compass: true })
   })
 })
 

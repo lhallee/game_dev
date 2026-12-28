@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder, LatheOptions, PartOptions } from '../geo/builder.ts'
 import { glyphs } from '../geo/glyphs.ts'
 import { arch, ngon, rect, type V2, type V3 } from '../geo/shapes.ts'
@@ -1026,7 +1027,7 @@ const cable = (b: Builder, path: V3[]) => {
     b.tube(
       path.map(([px, py, pz], i): V3 => {
         const [a, c] = [path[Math.max(0, i - 1)], path[Math.min(path.length - 1, i + 1)]]
-        const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1
+        const l = hypot(c[0] - a[0], c[1] - a[1]) || 1
         return [px + ((c[1] - a[1]) / l) * x, py - ((c[0] - a[0]) / l) * x, pz]
       }),
       r,

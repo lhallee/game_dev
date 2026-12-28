@@ -1,4 +1,4 @@
-import { clamp } from '@gf/core'
+import { clamp, hypot } from '@gf/core'
 import * as THREE from 'three/webgpu'
 import type { Environment } from './environment.ts'
 import { type N, positionWorld, smoothstep, texture, uniform, vec2 } from './tsl.ts'
@@ -130,7 +130,7 @@ export class GroundField {
         if (!this.covers(wx, wz)) continue
         const dx = wx - x
         const dz = wz - z
-        const dist = Math.hypot(dx, dz)
+        const dist = hypot(dx, dz)
         if (dist > r) continue
         const k = clamp((1 - dist / r) / Math.max(0.01, 1 - hardness), 0, 1)
         const at = this.index(wx, wz)

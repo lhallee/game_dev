@@ -1,4 +1,4 @@
-import { angleDelta, approachAngle, DEG, type Entity, ease, lerp, Transform, yawOf, yawToDir } from '@gf/core'
+import { angleDelta, approachAngle, DEG, type Entity, ease, hypot, lerp, Transform, yawOf, yawToDir } from '@gf/core'
 import { Motor, type MotorData, requestMove } from '@gf/movement'
 import { Vector3 } from 'three'
 import type { Combat } from './combat.ts'
@@ -113,7 +113,7 @@ export class Attacks {
       const reach = reachOf(move)
       const dx = me.position.x - t.position.x
       const dz = me.position.z - t.position.z
-      const d = Math.hypot(dx, dz)
+      const d = hypot(dx, dz)
       if (d > reach + body.radius + 0.5) return
       // Aimed elsewhere, and not something that sweeps all the way around.
       const around = move.volumes.some((v) => v.kind === 'burst' || (v.kind === 'arc' && Math.abs(v.to - v.from) > 270))
@@ -181,7 +181,7 @@ export class Attacks {
    * else means turning to hit them, not backing off.
    */
   private branches(e: Entity, f: FighterData, m: MotorData | undefined, input: MoveInput): Branch[] {
-    if (!m || Math.hypot(m.intent.move.x, m.intent.move.z) < 0.5) return [input]
+    if (!m || hypot(m.intent.move.x, m.intent.move.z) < 0.5) return [input]
     const stick = yawOf(m.intent.move.x, m.intent.move.z)
     const foe = this.opponent(e, f, m)
     const off = Math.abs(angleDelta(foe?.bearing ?? m.yaw, stick))
@@ -229,7 +229,7 @@ export class Attacks {
     }
     if (m.mode === 'slide') add('slide')
     if (m.mode === 'dash' || f.sinceDash < 0.22) add('dash')
-    if (m.intent.sprint && Math.hypot(m.velocity.x, m.velocity.z) > 6) add('sprint')
+    if (m.intent.sprint && hypot(m.velocity.x, m.velocity.z) > 6) add('sprint')
     add('ground')
     return out
   }
@@ -245,8 +245,7 @@ export class Attacks {
     const { world } = this.game
     const t = world.get(e, Transform)
     if (!t || (m && !m.grounded)) return null
-    const heading =
-      m && Math.hypot(m.intent.move.x, m.intent.move.z) > 0.3 ? yawOf(m.intent.move.x, m.intent.move.z) : facingOf(this.game, e)
+    const heading = m && hypot(m.intent.move.x, m.intent.move.z) > 0.3 ? yawOf(m.intent.move.x, m.intent.move.z) : facingOf(this.game, e)
     const [o] = this.combat.near(t.position, 2.6, (o) => {
       if (!this.combat.hostile(e, o) || world.get(o, Reaction)?.kind !== 'stagger') return false
       const p = world.need(o, Transform).position
@@ -267,7 +266,7 @@ export class Attacks {
     f.queued = null
     f.chain = null
 
-    const pushed = m && Math.hypot(m.intent.move.x, m.intent.move.z) > 0.3
+    const pushed = m && hypot(m.intent.move.x, m.intent.move.z) > 0.3
     const aim = pushed && !pick.back ? yawOf(m.intent.move.x, m.intent.move.z) : null
     const countering = f.counter !== null
     const dodged = this.counterOn(e, f, aim)
@@ -434,7 +433,7 @@ export class Attacks {
       return
     }
     if (run.fromAir && m.grounded && run.phase === 'recovery' && !run.move.plunge) this.end(e, false)
-    else if (!f.queued && Math.hypot(m.intent.move.x, m.intent.move.z) > 0.3 && allows(run, 'move')) this.end(e, false)
+    else if (!f.queued && hypot(m.intent.move.x, m.intent.move.z) > 0.3 && allows(run, 'move')) this.end(e, false)
   }
 
   private follow(e: Entity, f: FighterData, m: MotorData | undefined) {
@@ -529,7 +528,7 @@ export class Attacks {
     if (from && to) {
       const dx = to.position.x - from.position.x
       const dz = to.position.z - from.position.z
-      if (Math.hypot(dx, dz) > 0.1) want = yawOf(dx, dz)
+      if (hypot(dx, dz) > 0.1) want = yawOf(dx, dz)
     }
     let yaw = now
     // Tracking stops just before the swing, so a late step aside always works.

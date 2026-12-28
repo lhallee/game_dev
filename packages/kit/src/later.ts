@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Rpg } from '@gf/rpg'
 import { type Content, type Point, playAhead, type StorySave } from '@gf/story'
 import type { GameDef } from './define.ts'
@@ -31,11 +32,11 @@ export function storyAt(def: GameDef, content: Content, part: string, map: (lat:
     const middle = places.positionOf(here.id)
     const far = (id: string) => {
       const p = places.positionOf(id)
-      return Math.hypot(p.x - middle.x, p.z - middle.z)
+      return hypot(p.x - middle.x, p.z - middle.z)
     }
     const before = [...places.found].filter((id) => id !== here.id).sort((a, b) => far(a) - far(b))[0]
     const from = before === undefined ? { x: middle.x, z: middle.z + 1 } : places.positionOf(before)
-    const k = (here.radius * 0.9) / (Math.hypot(from.x - middle.x, from.z - middle.z) || 1)
+    const k = (here.radius * 0.9) / (hypot(from.x - middle.x, from.z - middle.z) || 1)
     at = { x: middle.x + (from.x - middle.x) * k, z: middle.z + (from.z - middle.z) * k }
     yaw = Math.atan2(at.x - middle.x, at.z - middle.z)
   }

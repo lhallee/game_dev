@@ -1,5 +1,5 @@
 /** A small moody place to show effects in: worn ground, standing stones, a distant tree line, and a figure for scale. */
-import { hash01 } from '@gf/core'
+import { hash01, hypot } from '@gf/core'
 import { type VfxService, vfxModule } from '@gf/vfx'
 import * as THREE from 'three/webgpu'
 import type { DemoContext } from '../../demo.ts'
@@ -21,7 +21,7 @@ export interface StageOptions {
 export async function stage({ game, render }: DemoContext, o: StageOptions = {}): Promise<VfxService> {
   await game.use(vfxModule())
   const height = (x: number, z: number) => {
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     const k = Math.min(1, Math.max(0, (d - 14) / 60))
     return rolling(x, z, 60, 3) * 9 * k * k
   }

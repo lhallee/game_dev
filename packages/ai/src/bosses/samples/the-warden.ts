@@ -1,4 +1,4 @@
-import { clamp, DEG, damp, saturate } from '@gf/core'
+import { clamp, DEG, damp, hypot, saturate } from '@gf/core'
 import { Vector3 } from 'three'
 import { area } from '../../attacks/area.ts'
 import { step } from '../../attacks/def.ts'
@@ -80,7 +80,7 @@ function mount(p: Part, x: number, y: number, z: number, g: Gait) {
 function pose(b: Boss, dt: number) {
   const g = gaitOf(b)
   const { mind } = b
-  const speed = Math.hypot(mind.motor.velocity.x, mind.motor.velocity.z)
+  const speed = hypot(mind.motor.velocity.x, mind.motor.velocity.z)
   const down = b.broken || b.down
   g.lean = damp(g.lean, down ? 1 : g.leanTo, down ? 5 : 3.2, dt)
   g.lift = damp(g.lift, down ? 0 : g.liftTo, g.liftTo > g.lift ? 4 : 26, dt)

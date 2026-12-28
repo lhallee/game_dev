@@ -1,6 +1,6 @@
 /** A meadow to act in: level in the middle, with hills around it and trees at the back. */
 import { animModule } from '@gf/anim'
-import { smoothstep } from '@gf/core'
+import { hypot, smoothstep } from '@gf/core'
 import { movementModule } from '@gf/movement'
 import { Layer, physicsModule } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
@@ -39,7 +39,7 @@ export async function meadowStage(ctx: DemoContext, o: MeadowStage) {
   await game.use(physicsModule(), movementModule(), procgenModule(), animModule())
   const level = o.level ?? 9
   const land = (x: number, z: number) => {
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     const far = smoothstep(level, level + 26, d)
     return far * (rolling(x, z, 26, 4) * 1.5 + 0.4) + smoothstep(40, 240, d) * (rolling(x, z, 120, 9) * 13 + 9)
   }

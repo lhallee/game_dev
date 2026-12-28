@@ -3,7 +3,7 @@ import '@gf/ai/life/samples'
 import { defineCharacter, dressFolk, folkById, looks } from '@gf/anim'
 import { Voice } from '@gf/audio'
 import { Combatant } from '@gf/combat'
-import { type Entity, type Game, hash01, hashString, Order, Player, Transform, tune } from '@gf/core'
+import { type Entity, type Game, hash01, hashString, hypot, Order, Player, Transform, tune } from '@gf/core'
 import { Interactable, type Passerby } from '@gf/story'
 import type { TownPlan } from '@gf/world'
 import { Vector3 } from 'three'
@@ -193,7 +193,7 @@ export class Townsfolk {
     const worn = new Set<string>()
     for (const { e, look } of this.out.values()) {
       const p = world.get(e, Transform)?.position
-      if (p && Math.hypot(p.x - at.x, p.z - at.z) < 22) worn.add(look)
+      if (p && hypot(p.x - at.x, p.z - at.z) < 22) worn.add(look)
     }
     const free = [colleagues, peers].map((l) => l.filter((x) => !worn.has(x.id))).find((l) => l.length)
     const from = free ?? [colleagues, peers, all].find((l) => l.length) ?? all
@@ -239,7 +239,7 @@ export class Townsfolk {
           continue
         }
         if (!stay || (this.hiding.get(r.id) ?? 0) > now) continue
-        const d = Math.hypot(stay.x - here.x, stay.z - here.z)
+        const d = hypot(stay.x - here.x, stay.z - here.z)
         if (d < folkTuning.near) waiting.push({ r, town, stay, d })
       }
     }
@@ -267,7 +267,7 @@ export class Townsfolk {
     const out = Math.min(stay.radius * 0.7, 5) * Math.sqrt(r.luck)
     const there = openSpot(town.plan, stay.x + Math.cos(a) * out, stay.z + Math.sin(a) * out)
     if (all || !this.seen(there)) return there
-    if (here && Math.hypot(r.home.x - here.x, r.home.z - here.z) < folkTuning.far * 0.9) return r.home
+    if (here && hypot(r.home.x - here.x, r.home.z - here.z) < folkTuning.far * 0.9) return r.home
     return d > 45 ? there : null
   }
   private seen({ x, z }: { x: number; z: number }) {
@@ -319,10 +319,10 @@ export class Townsfolk {
       this.out.delete(w.r.id)
       return
     }
-    const away = Math.hypot(p.x - here.x, p.z - here.z)
+    const away = hypot(p.x - here.x, p.z - here.z)
     if (away > folkTuning.far) return this.vanish(w.r.id)
     const afraid = mind.recall('danger') !== undefined
-    const home = Math.hypot(p.x - w.r.home.x, p.z - w.r.home.z)
+    const home = hypot(p.x - w.r.home.x, p.z - w.r.home.z)
     if (home < DOOR && (afraid || !stay)) {
       if (afraid) this.hiding.set(w.r.id, ai.now + 20 + 25 * w.r.luck)
       return this.vanish(w.r.id)

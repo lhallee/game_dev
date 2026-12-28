@@ -1,4 +1,5 @@
 import type { Game } from '@gf/core'
+import { hypot } from '@gf/core'
 import { noiseAtCpu, type RenderService, SHADOW_LAYER, type SurfaceMapStack } from '@gf/render'
 import type * as THREE from 'three/webgpu'
 import { GROUND_KINDS } from '../source.ts'
@@ -285,7 +286,7 @@ export class LandView {
         for (const n of chosen) {
           if (n.away > far) continue
           const [half, tall] = [n.size / 2, (n.maxY - n.minY) / 2]
-          if (shadowCull.reaches(i, n.x + half - o.x, n.minY + tall - o.y, n.z + half - o.z, Math.hypot(half, tall, half))) caster.add(n, o)
+          if (shadowCull.reaches(i, n.x + half - o.x, n.minY + tall - o.y, n.z + half - o.z, hypot(half, tall, half))) caster.add(n, o)
         }
       caster.end()
     }

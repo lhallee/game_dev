@@ -1,4 +1,4 @@
-import { at, type Entity, Game, MemoryStorage, Player, Rng, Transform, yawOf, yawToDir } from '@gf/core'
+import { at, type Entity, Game, hypot, MemoryStorage, Player, Rng, Transform, yawOf, yawToDir } from '@gf/core'
 import { Motor, type MotorData, movementModule, requestMove } from '@gf/movement'
 import { Layer, physicsModule } from '@gf/physics'
 import { Vector3 } from 'three'
@@ -211,7 +211,7 @@ function view(combat: Combat, self: Entity, foe: Entity, rng: Rng): DuelView {
       return time.tick / 60
     },
     get distance() {
-      return Math.max(0, Math.hypot(there.x - here.x, there.z - here.z) - me.radius - them.radius)
+      return Math.max(0, hypot(there.x - here.x, there.z - here.z) - me.radius - them.radius)
     },
     get threat() {
       return combat.threats(self)[0] ?? null

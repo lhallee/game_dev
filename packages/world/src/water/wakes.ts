@@ -1,4 +1,4 @@
-import { clamp, type Entity, type Game, type Impact, Player, saturate, Transform } from '@gf/core'
+import { clamp, type Entity, type Game, hypot, type Impact, Player, saturate, Transform } from '@gf/core'
 import { Body, type Shape } from '@gf/physics'
 import type { Vector3 } from 'three'
 import type { Water } from './water.ts'
@@ -81,7 +81,7 @@ export class Wakes {
         return
       }
       last.seen = this.frame
-      const moved = Math.hypot(p.x - last.x, p.z - last.z)
+      const moved = hypot(p.x - last.x, p.z - last.z)
       if (moved > 3 || (depth === 0 && last.depth === 0)) {
         dents.delete(e)
         return

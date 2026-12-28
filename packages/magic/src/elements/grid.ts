@@ -1,4 +1,4 @@
-import { clamp, hash01, tune } from '@gf/core'
+import { clamp, hash01, hypot, tune } from '@gf/core'
 import type { Environment } from '@gf/render'
 import { GroundField } from '@gf/render/ground-field'
 import { Vector3 } from 'three'
@@ -188,7 +188,7 @@ export class ElementGrid {
         const wz = (j + 0.5) * c
         const dx = wx - x
         const dz = wz - z
-        const dist = Math.hypot(dx, dz)
+        const dist = hypot(dx, dz)
         if (dist > r || !this.field.covers(wx, wz)) continue
         const w = clamp((1 - dist / r) / Math.max(0.01, 1 - hardness), 0, 1)
         const s = this.own(i, j) * 8
@@ -244,7 +244,7 @@ export class ElementGrid {
   /** A gust: throws sparks downwind, clears steam, and lays plants flat. */
   gust(x: number, z: number, radius: number, dirX: number, dirZ: number, strength = 1) {
     const { cell: c, data: d } = this.field
-    const len = Math.hypot(dirX, dirZ) || 1
+    const len = hypot(dirX, dirZ) || 1
     const ux = dirX / len
     const uz = dirZ / len
     const sparks: [number, number, number][] = []
@@ -294,7 +294,7 @@ export class ElementGrid {
       for (let i = Math.floor((x - radius) / c); i <= Math.floor((x + radius) / c); i++) {
         const wx = (i + 0.5) * c
         const wz = (j + 0.5) * c
-        const dist = Math.hypot(wx - x, wz - z)
+        const dist = hypot(wx - x, wz - z)
         if (dist > radius || !this.field.covers(wx, wz)) continue
         this.wake(i, j)
         fn(i, j, this.own(i, j), clamp((1 - dist / radius) * 2, 0, 1))
@@ -382,7 +382,7 @@ export class ElementGrid {
     const d = this.field.data
     const m = this.more
     const { warmth, windX, windZ } = this.climate
-    const wind = Math.hypot(windX, windZ)
+    const wind = hypot(windX, windZ)
     const w = this.w
     const { reactions, spreads } = this.rules
     const warm = Math.max(0, warmth)

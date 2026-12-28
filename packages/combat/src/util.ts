@@ -1,4 +1,4 @@
-import { type Entity, type Game, Transform, yawOf } from '@gf/core'
+import { type Entity, type Game, hypot, Transform, yawOf } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { Reaction } from './state.ts'
@@ -19,7 +19,7 @@ export function facingOf(game: Game, e: Entity): number {
 
 /** A direction laid flat and made unit length, or null if it has no horizontal part. */
 export function flat(d: { x: number; z: number }, out = new Vector3()): Vector3 | null {
-  const len = Math.hypot(d.x, d.z)
+  const len = hypot(d.x, d.z)
   return len < 1e-4 ? null : out.set(d.x / len, 0, d.z / len)
 }
 

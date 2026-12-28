@@ -1,4 +1,4 @@
-import { hash01 } from '@gf/core'
+import { hash01, hypot } from '@gf/core'
 import type { RenderService } from '@gf/render'
 import { demo } from '../demo.ts'
 import { land, oak, place, rolling, traveler } from './lib/props.ts'
@@ -46,7 +46,7 @@ export default demo({
   techniques: ['atmospheric-scattering', 'atmospheric-perspective'],
   setup({ render, look }) {
     const height = (x: number, z: number) => {
-      const d = Math.hypot(x, z)
+      const d = hypot(x, z)
       return (
         rolling(x, z, 210, 3) * 26 * Math.min(1, 0.12 + d / 420) + rolling(x, z, 1400, 5) * 150 * Math.min(1, Math.max(0, (d - 300) / 2400))
       )

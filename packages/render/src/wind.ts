@@ -1,4 +1,4 @@
-import { type Impact, Order, tune } from '@gf/core'
+import { hypot, type Impact, Order, tune } from '@gf/core'
 import { Vector2, Vector3, Vector4 } from 'three'
 import type { Environment } from './environment.ts'
 import { noiseAt, noiseAtCpu } from './noise-texture.ts'
@@ -186,7 +186,7 @@ export function windAtCpu(env: Environment, x: number, z: number, out: Vector3):
     const age = env.u.time.value - b.born
     const dx = x - b.x
     const dz = z - b.z
-    const r = Math.hypot(dx, dz) + 0.01
+    const r = hypot(dx, dz) + 0.01
     const passed = (age * feel.speed - r) / feel.width
     if (age <= 0 || age >= feel.life || passed <= 0) continue
     const push = (Math.sin(passed * Math.PI * 2) * Math.exp(passed * -2.4) * strengthOf(b, age)) / (r / feel.fade + 1) / r

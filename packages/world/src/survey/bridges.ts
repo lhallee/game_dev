@@ -1,4 +1,4 @@
-import { clamp, lerp } from '@gf/core'
+import { clamp, hypot, lerp } from '@gf/core'
 import { DRY, type LandSource } from '../source.ts'
 import { heightIn, type LandRaster, readLand, sampleAt } from './ground.ts'
 
@@ -106,7 +106,7 @@ export async function findBridges(
       y: Math.max(banks, w.level + CLEAR),
       z: (p.z + q.z) / 2,
       yaw: Math.atan2(q.x - p.x, q.z - p.z),
-      length: Math.hypot(q.x - p.x, q.z - p.z),
+      length: hypot(q.x - p.x, q.z - p.z),
       from: start,
       to: stop,
     })

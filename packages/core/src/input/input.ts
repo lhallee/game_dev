@@ -1,3 +1,4 @@
+import { hypot } from '../math/scalar.ts'
 import { type Bindings, type ButtonState, defaultBindings, type InputCode } from './actions.ts'
 
 export interface InputSettings {
@@ -160,7 +161,7 @@ export class Input {
   /** @internal */
   setStick(which: 'move' | 'look', x: number, y: number) {
     const dz = this.settings.deadzone
-    const len = Math.hypot(x, y)
+    const len = hypot(x, y)
     const k = len <= dz ? 0 : Math.min(1, (len - dz) / (1 - dz)) / len
     const s = which === 'move' ? this.stickMove : this.stickLook
     s.x = x * k
@@ -199,35 +200,43 @@ export class Input {
 
   // --- frame ---
 
+  private pushed(codes: readonly InputCode[]): number {
+    for (const c of codes) if (this.codes.has(c)) return 1
+    return 0
+  }
+
+  /** Find out how far a button is down, whatever presses it. */
+  private read(name: string, now: number) {
+    let value = this.virtual.get(name) ?? 0
+    const codes = this.bindings.buttons[name]
+    if (codes) for (const code of codes) value = Math.max(value, this.codes.get(code) ?? (this.pulses.has(code) ? 1 : 0))
+    const s = this.state(name)
+    const down = value > 0.3
+    s.justPressed = down && !s.down
+    s.justReleased = !down && s.down
+    if (s.justPressed) {
+      s.pressedAt = now
+      s.consumed = false
+    }
+    if (s.justReleased) s.releasedAt = now
+    s.down = down
+    s.value = value
+  }
+
   /** @internal Called by `Game` at the start of each frame. */
   _begin(now: number, realDt: number) {
     this.now = now
-    const names = new Set([...Object.keys(this.bindings.buttons), ...this.virtual.keys(), ...this.actions.keys()])
-    for (const name of names) {
-      let value = this.virtual.get(name) ?? 0
-      for (const code of this.bindings.buttons[name] ?? []) {
-        value = Math.max(value, this.codes.get(code) ?? (this.pulses.has(code) ? 1 : 0))
-      }
-      const s = this.state(name)
-      const down = value > 0.3
-      s.justPressed = down && !s.down
-      s.justReleased = !down && s.down
-      if (s.justPressed) {
-        s.pressedAt = now
-        s.consumed = false
-      }
-      if (s.justReleased) s.releasedAt = now
-      s.down = down
-      s.value = value
-    }
+    const { buttons } = this.bindings
+    for (const name in buttons) this.read(name, now)
+    for (const name of this.virtual.keys()) if (!(name in buttons)) this.read(name, now)
+    for (const name of this.actions.keys()) if (!(name in buttons) && !this.virtual.has(name)) this.read(name, now)
     this.pulses.clear()
 
-    const axis = (codes: InputCode[]) => (codes.some((c) => this.codes.has(c)) ? 1 : 0)
     const m = this.bindings.move
-    let x = axis(m.right) - axis(m.left) + this.stickMove.x
-    let y = axis(m.up) - axis(m.down) + this.stickMove.y
+    let x = this.pushed(m.right) - this.pushed(m.left) + this.stickMove.x
+    let y = this.pushed(m.up) - this.pushed(m.down) + this.stickMove.y
     if (this.virtualMove) ({ x, y } = this.virtualMove)
-    const len = Math.hypot(x, y)
+    const len = hypot(x, y)
     const k = len > 1 ? 1 / len : 1
     this.move.x = x * k
     this.move.y = y * k

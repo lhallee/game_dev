@@ -1,4 +1,4 @@
-import { clamp, hash01, type Saveable } from '@gf/core'
+import { clamp, hash01, hypot, type Saveable } from '@gf/core'
 import type { ElementGrid } from './grid.ts'
 
 /** Meters per remembered cell, and cells per side of a chunk. */
@@ -74,7 +74,7 @@ export class GroundMemory implements Saveable<SavedGround> {
     const r = Math.max(COARSE, radius)
     for (let cz = Math.floor((z - r) / COARSE); cz <= Math.floor((z + r) / COARSE); cz++)
       for (let cx = Math.floor((x - r) / COARSE); cx <= Math.floor((x + r) / COARSE); cx++) {
-        const k = clamp((1 - Math.hypot((cx + 0.5) * COARSE - x, (cz + 0.5) * COARSE - z) / r) * 2, 0, 1)
+        const k = clamp((1 - hypot((cx + 0.5) * COARSE - x, (cz + 0.5) * COARSE - z) / r) * 2, 0, 1)
         if (k <= 0) continue
         const { chunk, at } = this.cell(cx, cz, true)
         const amounts = [add.char ?? 0, add.frost ?? 0, add.growth ?? 0]

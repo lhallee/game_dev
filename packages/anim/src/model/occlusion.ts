@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { type MeshBuilder, PATTERNS } from './mesh.ts'
 
 const HAIR = PATTERNS.indexOf('hair')
@@ -73,7 +74,7 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1,
       let tx = ay * nz1
       let ty = -ax * nz1
       let tz = ax * ny1 - ay * nx1
-      const tl = Math.hypot(tx, ty, tz) || 1
+      const tl = hypot(tx, ty, tz) || 1
       tx /= tl
       ty /= tl
       tz /= tl

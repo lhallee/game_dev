@@ -1,4 +1,4 @@
-import { clamp, lerp, smoothstep } from '@gf/core'
+import { clamp, hypot, lerp, smoothstep } from '@gf/core'
 
 /** Changes made to the land after it was generated. Plain data, so they can be saved and sent to workers. */
 export type LandEdit =
@@ -47,7 +47,7 @@ export function applyEdits(edits: LandEdit[], x0: number, z0: number, step: numb
           if (near.distance < half) kinds[k] = e.ground
           continue
         }
-        const d = Math.hypot(x - e.x, z - e.z)
+        const d = hypot(x - e.x, z - e.z)
         if (e.kind === 'pad') {
           heights[k] = lerp(e.height, heights[k], smoothstep(e.radius, e.radius + e.ease, d))
           if (e.ground !== undefined && d < e.radius) kinds[k] = e.ground

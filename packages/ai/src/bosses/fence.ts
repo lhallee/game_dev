@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Vector3 } from 'three'
 import { type Being, radiusOf } from '../crowd.ts'
 
@@ -17,7 +18,7 @@ export function confine(f: Fenced, b: Being) {
   const p = b.t.position
   const x = p.x - f.at.x
   const z = p.z - f.at.z
-  const d = Math.hypot(x, z)
+  const d = hypot(x, z)
   const most = f.radius - radiusOf(b)
   // Someone far outside was never in the fight.
   if (d <= most || d > f.radius + 8) return
@@ -65,7 +66,7 @@ export class Fence implements Fenced {
   _update(players: readonly Being[]) {
     if (!this.locked)
       this.locked = players.some(
-        (p) => !p.body?.dead && Math.hypot(p.t.position.x - this.at.x, p.t.position.z - this.at.z) < this.radius * INSIDE,
+        (p) => !p.body?.dead && hypot(p.t.position.x - this.at.x, p.t.position.z - this.at.z) < this.radius * INSIDE,
       )
     if (this.locked) for (const p of players) confine(this, p)
   }

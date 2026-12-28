@@ -2,6 +2,7 @@ import { Combatant, hitSpec } from '@gf/combat'
 import {
   defineComponent,
   type Entity,
+  hypot,
   Name,
   at as place,
   SequenceRunner,
@@ -10,6 +11,7 @@ import {
   type TransformData,
   yawToDir,
 } from '@gf/core'
+import { LockTarget } from '@gf/movement'
 import { Body, Layer, type Shape } from '@gf/physics'
 import { Quaternion, Vector3 } from 'three'
 import { grown } from '../attacks/area.ts'
@@ -377,6 +379,7 @@ export class BossFight {
         maxPoise: 1e9,
         protected: true,
       }),
+      LockTarget({ height: height / 2, half: height / 2 }),
     )
     this.ai.attach(entity, b.entity)
     let solid: Entity | null = null
@@ -732,7 +735,7 @@ export class BossFight {
       Body({ type: 'kinematic', shape: o.shape, surface: o.surface ?? 'stone' }),
       Fixture({ look: o.look ?? 'pillar', shape: o.shape, top, rise: o.height, risen: 0, seconds }),
     )
-    const size = o.shape.kind === 'box' ? Math.hypot(o.shape.half[0], o.shape.half[2]) : 'radius' in o.shape ? o.shape.radius : 1
+    const size = o.shape.kind === 'box' ? hypot(o.shape.half[0], o.shape.half[2]) : 'radius' in o.shape ? o.shape.radius : 1
     if (o.hp)
       world.add(e, Combatant({ team: 'object', hp: o.hp, maxHp: o.hp, radius: size, height: o.height, weight: Number.POSITIVE_INFINITY }))
     this.fixtures.add(e)
@@ -796,14 +799,14 @@ export class BossFight {
     if (p.body?.dead || (p.motor?.invulnerable ?? 0) > 0) return
     const x = w.at.x - p.t.position.x
     const z = w.at.z - p.t.position.z
-    const d = Math.hypot(x, z)
+    const d = hypot(x, z)
     if (d > w.radius || d < 1) return
     p.t.position.x += (x / d) * w.speed * dt
     p.t.position.z += (z / d) * w.speed * dt
   }
 
   private distance(b: Being) {
-    return Math.hypot(b.t.position.x - this.at.x, b.t.position.z - this.at.z)
+    return hypot(b.t.position.x - this.at.x, b.t.position.z - this.at.z)
   }
 
   // --- how it ends ---

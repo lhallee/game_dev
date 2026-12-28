@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { useRef } from 'preact/hooks'
 import { Icon } from '../components/atoms.tsx'
 import { useFrame, useUi } from '../context.tsx'
@@ -69,7 +70,7 @@ function MinimapFace() {
     const was = last.current
     const marks = map.markers.peek()
     const route = map.route.peek()
-    const moved = Math.hypot(m.x - was.x, m.z - was.z) * scale
+    const moved = hypot(m.x - was.x, m.z - was.z) * scale
     if (!(moved < 0.5) || was.px !== px || was.radius !== m.radius || was.carto !== carto || carto.dirty || was.route !== route) {
       if (el.width !== px) {
         el.width = el.height = px
@@ -93,7 +94,7 @@ function MinimapFace() {
       const dz = ((p.z - m.z) / m.radius) * r
       let x = dx * Math.cos(a) - dz * Math.sin(a)
       let y = dx * Math.sin(a) + dz * Math.cos(a)
-      const d = Math.hypot(x, y)
+      const d = hypot(x, y)
       const keep = p.kind === 'quest' || p.kind === 'waypoint'
       // The goal waits on the rim until it comes into range.
       if (keep && d > r) {

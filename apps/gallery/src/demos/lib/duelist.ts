@@ -20,7 +20,7 @@ import {
   Reaction,
   type ReactionData,
 } from '@gf/combat'
-import { clamp, dampAngle, type Entity, type Game, lerp, Order, smoothstep, Transform, type TransformData, yawToDir } from '@gf/core'
+import { clamp, dampAngle, type Entity, type Game, hypot, lerp, Order, smoothstep, Transform, type TransformData, yawToDir } from '@gf/core'
 import { Motor, type MotorData } from '@gf/movement'
 import { type Model, weapons } from '@gf/procgen'
 import { windAtCpu } from '@gf/render'
@@ -280,7 +280,7 @@ export class Duelist {
     }
     if (m.mode === 'dash') {
       const facing = yawToDir(m.yaw)
-      const speed = Math.max(0.1, Math.hypot(m.velocity.x, m.velocity.z))
+      const speed = Math.max(0.1, hypot(m.velocity.x, m.velocity.z))
       const ahead = (m.velocity.x * facing.x + m.velocity.z * facing.z) / speed
       const right = (-m.velocity.x * facing.z + m.velocity.z * facing.x) / speed
       const name = ahead < -0.6 ? 'dodge-back' : Math.abs(right) > 0.6 ? (right > 0 ? 'dodge-left~' : 'dodge-left') : 'dash'
@@ -304,7 +304,7 @@ export class Duelist {
     const facing = yawToDir(m.yaw)
     const ahead = m.velocity.x * facing.x + m.velocity.z * facing.z
     const right = -m.velocity.x * facing.z + m.velocity.z * facing.x
-    const speed = Math.hypot(ahead, right)
+    const speed = hypot(ahead, right)
     const guarding = c.guarding
     const calm = !guarding && !this.threatened()
     if (speed > 0.35) {

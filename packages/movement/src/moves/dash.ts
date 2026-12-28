@@ -1,4 +1,4 @@
-import { yawToDir } from '@gf/core'
+import { hypot, yawToDir } from '@gf/core'
 import type { Move } from '../mover.ts'
 import { airJump, groundJump, turn, wallJump } from './jump.ts'
 
@@ -74,7 +74,7 @@ export const dash: Move = {
     if (m.modeTime >= k.seconds) finish()
 
     function finish() {
-      const level = Math.hypot(d.x, d.z)
+      const level = hypot(d.x, d.z)
       const left = Math.min(s.dashExit, Math.max(c.speed, 0.01))
       if (level > 0.01 && !c.report.wall) v.set((d.x / level) * s.dashExit, d.y * s.dashExit, (d.z / level) * s.dashExit)
       else v.setLength(left)

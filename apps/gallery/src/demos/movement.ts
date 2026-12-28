@@ -1,4 +1,4 @@
-import { Order, Transform } from '@gf/core'
+import { hypot, Order, Transform } from '@gf/core'
 import { cameraModule, Motor, type MoveEvent, type MoveMode, MoveState, movementModule, playerModule, touchControls } from '@gf/movement'
 import { physicsModule } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
@@ -48,7 +48,7 @@ export default demo({
       trail.update(dt, figure.center, m.velocity.length(), render.view.position)
       // With the camera right against its back, the figure would only block the view.
       figure.object.visible = cam.follow.visibility > 0.3
-      hud.update(dt, m.mode, Math.hypot(m.velocity.x, m.velocity.z), m.velocity.y, s.crouching)
+      hud.update(dt, m.mode, hypot(m.velocity.x, m.velocity.z), m.velocity.y, s.crouching)
     })
 
     restart(game, player)
@@ -220,7 +220,7 @@ class Hud {
   }
 
   update(dt: number, mode: MoveMode, flat: number, rise: number, crouching: boolean) {
-    const speed = mode === 'climb' || mode === 'air' || mode === 'glide' || mode === 'grapple' ? Math.hypot(flat, rise) : flat
+    const speed = mode === 'climb' || mode === 'air' || mode === 'glide' || mode === 'grapple' ? hypot(flat, rise) : flat
     this.shown += (speed - this.shown) * (1 - Math.exp(-16 * dt))
     this.speed.textContent = this.shown.toFixed(0)
     this.bar.style.transform = `scaleX(${Math.min(1, this.shown / 26)})`

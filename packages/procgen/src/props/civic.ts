@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Builder } from '../geo/builder.ts'
 import { glyphs } from '../geo/glyphs.ts'
 import { arch, ngon, rect, spline, spline2, type V2, type V3 } from '../geo/shapes.ts'
@@ -44,7 +45,7 @@ function courses(b: Builder, o: { radius: number; deep: number; rows: number; ta
 /** A small roof over a frame: two slopes of shingles on boards. Ridge along X at height `y`. */
 export function lychRoof(b: Builder, o: { width: number; depth: number; y: number; rise: number; surface?: string; thick?: number }) {
   const { width, depth, y, rise, surface = 'shingles', thick = 0.035 } = o
-  const slope = Math.hypot(depth / 2, rise)
+  const slope = hypot(depth / 2, rise)
   const tilt = Math.atan2(rise, depth / 2)
   for (const s of [-1, 1])
     b.group({ at: [0, y, 0], turn: s > 0 ? 0 : Math.PI }, () => {
@@ -298,7 +299,7 @@ defineProp({
       'stone',
       () =>
         b.extrude(
-          outline.filter((p, i, all) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 0.02),
+          outline.filter((p, i, all) => i === 0 || hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 0.02),
           w - 0.1,
           { turn: Math.PI / 2, surface: 'fieldstone', bevel: 0.02, crease: 30 },
         ),

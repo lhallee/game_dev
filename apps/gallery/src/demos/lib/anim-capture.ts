@@ -5,7 +5,7 @@ import { BALL, REFERENCE } from '@gf/anim/clip/posing'
 import { Body } from '@gf/anim/model/body'
 import { blendPose, HIPS, PLANT, restPose } from '@gf/anim/rig/pose'
 import { humanShape } from '@gf/anim/rig/skeleton'
-import { DEG, simplex2, smoothstep } from '@gf/core'
+import { DEG, hypot, simplex2, smoothstep } from '@gf/core'
 import * as THREE from 'three/webgpu'
 
 /** Which of our clips play one after another, from when, and how many seconds one takes to turn into the next. */
@@ -173,7 +173,7 @@ export class Prints {
     if (stands && !this.down[foot]) {
       from.copy(to)
       this.mark(from, to, 0.055, STILL)
-    } else if (stands && Math.hypot(to.x - from.x, to.z - from.z) > 0.012) {
+    } else if (stands && hypot(to.x - from.x, to.z - from.z) > 0.012) {
       this.mark(from, to, 0.034, SLID)
       from.copy(to)
     }
@@ -182,7 +182,7 @@ export class Prints {
   private mark(a: THREE.Vector3, b: THREE.Vector3, wide: number, color: THREE.Color) {
     if (this.count >= MOST) return
     const { object } = this
-    const long = Math.hypot(b.x - a.x, b.z - a.z)
+    const long = hypot(b.x - a.x, b.z - a.z)
     const turn = new THREE.Quaternion().setFromAxisAngle(Y, Math.atan2(b.x - a.x, b.z - a.z))
     // Streaks lie on top of dots, so that neither flickers.
     const high = color === SLID ? 0.006 : 0.004
@@ -225,7 +225,7 @@ export function slip(of: Clip, clean: Clip): number {
         steps++
       }
       if (now) {
-        const far = Math.hypot(at.x - landed[k].x, at.z - landed[k].z)
+        const far = hypot(at.x - landed[k].x, at.z - landed[k].z)
         sum += Math.max(0, far - off[k])
         off[k] = Math.max(off[k], far)
       }

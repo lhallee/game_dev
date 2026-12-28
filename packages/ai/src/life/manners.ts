@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { Mind } from '../brain/mind.ts'
 import type { Option } from '../brain/script.ts'
 import { type Being, radiusOf } from '../crowd.ts'
@@ -16,7 +17,7 @@ export function oncoming(me: Mind): Being | null {
     if (speed2 < 1.2 || x * x + z * z > 64 || Math.abs(me.at.y - b.t.position.y) > 2) continue
     const t = (x * m.velocity.x + z * m.velocity.z) / speed2
     if (t < 0 || t > 0.9) continue
-    if (Math.hypot(x - m.velocity.x * t, z - m.velocity.z * t) < radiusOf(b) + radiusOf(me.being) + 0.25) return b
+    if (hypot(x - m.velocity.x * t, z - m.velocity.z * t) < radiusOf(b) + radiusOf(me.being) + 0.25) return b
   }
   return null
 }
@@ -34,7 +35,7 @@ export const makeWay = (): Option => ({
     // To whichever side is already closer to clear.
     const x = me.at.x - b.t.position.x
     const z = me.at.z - b.t.position.z
-    const speed = Math.hypot(m.velocity.x, m.velocity.z) || 1
+    const speed = hypot(m.velocity.x, m.velocity.z) || 1
     const side = m.velocity.x * z - m.velocity.z * x >= 0 ? 1 : -1
     const end = me.now + 0.55
     while (me.now < end) {
@@ -50,4 +51,4 @@ export const makeWay = (): Option => ({
   },
 })
 
-export const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+export const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => hypot(a.x - b.x, a.z - b.z)

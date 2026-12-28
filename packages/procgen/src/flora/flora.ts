@@ -1,4 +1,4 @@
-import { hashString } from '@gf/core'
+import { hashString, hypot } from '@gf/core'
 import {
   type Environment,
   ImpostorBaker,
@@ -204,7 +204,7 @@ function extent(l: BuiltLod): { side: number; top: number; bottom: number } {
   let top = 0.05
   let bottom = 0
   const grow = (x: number, y: number, z: number, by: number) => {
-    side = Math.max(side, Math.hypot(x, z) + by)
+    side = Math.max(side, hypot(x, z) + by)
     top = Math.max(top, y + by)
     bottom = Math.min(bottom, Math.max(y - by, -0.3))
   }

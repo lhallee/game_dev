@@ -2,7 +2,7 @@ import { Combatant } from '@gf/combat'
 import { Fighter } from '@gf/combat/state'
 import { type ComponentInit, defineComponent, type Element, type Entity, Name, at as place } from '@gf/core'
 import { Caster } from '@gf/magic/types'
-import { Motor } from '@gf/movement'
+import { LockTarget, Motor } from '@gf/movement'
 import type { Vector3 } from 'three'
 import { type AttackDef, checkAttack } from '../attacks/def.ts'
 import type { Mind, Role, Temper } from '../brain/mind.ts'
@@ -186,6 +186,8 @@ export function spawnEnemy(ai: Ai, def: EnemyDef, at: Vector3, o: SpawnOptions):
       affinity: { ...def.affinity },
     }),
     Enemy({ kind: def.id, level, summoned: false, voice: def.voice ?? '' }),
+    // What walks on a small round base is much bigger than that to a camera.
+    ...(def.walks ? [LockTarget({ height: def.height / 2, half: def.height / 2 })] : []),
     ...(def.components?.() ?? []),
   )
   if (def.weapons?.length) world.add(e, Fighter({ weapons: [...def.weapons] }))

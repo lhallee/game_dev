@@ -1,4 +1,4 @@
-import { clamp, DEG, type EaseName, ease } from '@gf/core'
+import { clamp, DEG, type EaseName, ease, hypot } from '@gf/core'
 import { Vector3 } from 'three'
 import type { HitSpec } from './types.ts'
 
@@ -252,8 +252,8 @@ const stand = new Vector3()
 export function sweep(v: ArcVolume | ThrustVolume, u0: number, u1: number, from: Stance, to: Stance, body: HitBody): Contact | null {
   // Skip bodies nowhere near the swing before doing the fine work.
   const near = v.reach + Math.abs(v.forward) + v.thickness + body.radius
-  const travel = Math.hypot(to.at.x - from.at.x, to.at.z - from.at.z)
-  if (Math.hypot(body.at.x - to.at.x, body.at.z - to.at.z) > near + travel) return null
+  const travel = hypot(to.at.x - from.at.x, to.at.z - from.at.z)
+  if (hypot(body.at.x - to.at.x, body.at.z - to.at.z) > near + travel) return null
 
   const turn = Math.abs(yawGap(from.yaw, to.yaw))
   const swing = v.kind === 'arc' ? Math.abs(v.to - v.from) * DEG * Math.abs(ease(v.ease, u1) - ease(v.ease, u0)) : 0
@@ -274,7 +274,7 @@ export function sweep(v: ArcVolume | ThrustVolume, u0: number, u1: number, from:
     const travelDir = new Vector3().lerpVectors(b.base, b.tip, hit.s).sub(tmp.lerpVectors(a.base, a.tip, hit.s))
     if (travelDir.lengthSq() < 1e-8) travelDir.subVectors(a.tip, a.base)
     // A thrust is measured against its full reach, not how far out it is so far.
-    const along = Math.hypot(hit.at.x - a.base.x, hit.at.y - a.base.y, hit.at.z - a.base.z) / Math.max(0.1, v.reach - 0.1)
+    const along = hypot(hit.at.x - a.base.x, hit.at.y - a.base.y, hit.at.z - a.base.z) / Math.max(0.1, v.reach - 0.1)
     return { at: hit.at, travel: travelDir.normalize(), u, along: Math.min(1, along) }
   }
   return null
@@ -343,6 +343,6 @@ function capsuleGap(blade: Blade, body: HitBody, limit: number): { at: Vector3; 
 /** Does a flat circle on the ground reach a body? Returns the gap from its center to the body's edge, or null. */
 export function burstGap(at: Vector3, radius: number, tall: number, body: HitBody): number | null {
   if (body.at.y > at.y + tall || body.at.y + body.height < at.y - 0.6) return null
-  const gap = Math.max(0, Math.hypot(body.at.x - at.x, body.at.z - at.z) - body.radius)
+  const gap = Math.max(0, hypot(body.at.x - at.x, body.at.z - at.z) - body.radius)
   return gap <= radius ? gap : null
 }

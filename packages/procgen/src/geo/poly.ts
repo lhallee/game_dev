@@ -1,4 +1,5 @@
 import type { Rng } from '@gf/core'
+import { hypot } from '@gf/core'
 import { add, cross3, dot3, mix3, mul, sub, unit, type V3 } from './shapes.ts'
 
 /** A solid with flat faces. Loops are counterclockwise seen from outside. */
@@ -140,7 +141,7 @@ export function tidy(p: Poly, min: number): Poly {
   const map: number[] = []
   const verts: V3[] = []
   for (const v of p.verts) {
-    let k = verts.findIndex((w) => Math.hypot(v[0] - w[0], v[1] - w[1], v[2] - w[2]) < min)
+    let k = verts.findIndex((w) => hypot(v[0] - w[0], v[1] - w[1], v[2] - w[2]) < min)
     if (k < 0) k = verts.push(v) - 1
     map.push(k)
   }

@@ -1,4 +1,4 @@
-import { clamp, type Entity } from '@gf/core'
+import { clamp, type Entity, hypot } from '@gf/core'
 import { defineParticles, type Effect } from '@gf/vfx'
 import { crack, crackle, gone, mist, rays, rush } from '@gf/vfx/library/index'
 import { Vector3 } from 'three'
@@ -357,7 +357,7 @@ function storm(f: Field, dt: number) {
     (b) =>
       magic.hostile(f.owner, b.entity) &&
       f.age - (struck.get(b.entity) ?? -9) > REST &&
-      Math.hypot(b.x - position.x, b.z - position.z) < f.radius,
+      hypot(b.x - position.x, b.z - position.z) < f.radius,
   )
   const at = new Vector3()
   let chosen: Entity | null = null

@@ -1,4 +1,4 @@
-import { clamp, tune } from '@gf/core'
+import { clamp, hypot, tune } from '@gf/core'
 import { type Condition, testCondition } from './conditions.ts'
 import { contentKind, idOf, type Made, made, type Ref } from './content.ts'
 import type { Effects } from './effects.ts'
@@ -312,7 +312,7 @@ export class Journey {
       const dx = b.x - a.x
       const dz = b.z - a.z
       const f = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / Math.max(1e-9, dx * dx + dz * dz), 0, 1)
-      const off = Math.hypot(a.x + dx * f - p.x, a.z + dz * f - p.z) / 1000
+      const off = hypot(a.x + dx * f - p.x, a.z + dz * f - p.z) / 1000
       if (!best || off < best.off - 1e-6) best = { off, km: t.at[i - 1] + (t.at[i] - t.at[i - 1]) * f }
     }
     return best
@@ -324,8 +324,7 @@ export class Journey {
       return 'lat' in p ? places.project(p.lat, p.lon) : { x: p[0], z: p[1] }
     })
     const at = [0]
-    for (let i = 1; i < points.length; i++)
-      at.push(at[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z) / 1000)
+    for (let i = 1; i < points.length; i++) at.push(at[i - 1] + hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z) / 1000)
     this.track = { points, at, stops: [] }
     const stops = (def.stops ?? []).map((s) => ({ def: s, km: this.project(places.positionOf(s.at))?.km ?? 0 }))
     return { points, at, stops: stops.sort((a, b) => a.km - b.km) }

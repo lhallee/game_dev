@@ -1,4 +1,5 @@
 import type { Entity } from '@gf/core'
+import { hypot } from '@gf/core'
 import type { Vector3 } from 'three'
 import type { Mind } from '../brain/mind.ts'
 
@@ -50,9 +51,9 @@ export class Spots {
       if ((s.owner !== undefined && s.owner !== me.entity) || !accept(s)) continue
       const user = this.userOf(s)
       if (user && user !== me) continue
-      const far = Math.hypot(s.at.x - near.x, s.at.z - near.z)
+      const far = hypot(s.at.x - near.x, s.at.z - near.z)
       if (far > radius) continue
-      const d = Math.hypot(s.at.x - me.at.x, s.at.z - me.at.z) - (user === me ? 3 : 0) - (s.owner === me.entity ? 100 : 0)
+      const d = hypot(s.at.x - me.at.x, s.at.z - me.at.z) - (user === me ? 3 : 0) - (s.owner === me.entity ? 100 : 0)
       if (d < top) {
         top = d
         best = s

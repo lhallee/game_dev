@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { type Condition, testCondition } from './conditions.ts'
 import { type Content, contentKind, idOf, type Made, made, type Ref, unknown } from './content.ts'
 import type { Effects } from './effects.ts'
@@ -450,10 +451,10 @@ export class Quests {
         this.go(def, p, s.late)
         continue
       }
-      for (const [key, o] of Object.entries(s.objectives)) {
-        if (p.finished.includes(`${p.stage}/${key}`)) continue
+      for (const key in s.objectives) {
+        const o = s.objectives[key]
         const lasts = o.kind === 'survive' ? o.seconds : o.kind === 'protect' ? o.seconds : undefined
-        if (lasts === undefined || !testCondition(o.if, this.story)) continue
+        if (lasts === undefined || p.finished.includes(`${p.stage}/${key}`) || !testCondition(o.if, this.story)) continue
         if (o.kind === 'survive' && o.at !== undefined && !this.story.places.isInside(o.at)) continue
         this.count(def, p, key, dt, lasts)
         if (p.state !== 'active') break
@@ -682,7 +683,7 @@ export class Quests {
     let [best, near]: [string | null, number] = [null, Number.POSITIVE_INFINITY]
     for (const f of open) {
       const at = places.positionOf(f.at)
-      const far = Math.hypot(at.x - places.player.x, at.z - places.player.z)
+      const far = hypot(at.x - places.player.x, at.z - places.player.z)
       if (far < near) [best, near] = [idOf(f.at), far]
     }
     return best

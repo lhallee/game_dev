@@ -1,5 +1,5 @@
 /** A walled courtyard at night: arches down one side let in long bars of moonlight, and fires burn at the corners. */
-import { DEG, hash01, Order, yawToDir } from '@gf/core'
+import { DEG, hash01, hypot, Order, yawToDir } from '@gf/core'
 import { Layer, type Shape } from '@gf/physics'
 import { type Builder, type Model, makeModel, props, type V2 } from '@gf/procgen'
 import { Flora } from '@gf/procgen/flora/index'
@@ -102,7 +102,7 @@ function archWall(b: Builder, blind: boolean) {
 /** A strip of roof leaning on the wall behind it. */
 function roof(b: Builder, deep: number, rise: number) {
   const slope = Math.atan2(rise, deep)
-  const length = Math.hypot(deep, rise)
+  const length = hypot(deep, rise)
   b.group({ at: [0, TOP + 0.28, 0.72], turn: [slope, 0, 0] }, () => {
     b.box([BAY + 0.02, 0.1, length], { at: [0, 0, -length / 2], surface: 'planks' })
     // Rows of half-round tiles, each lapping the one below.
@@ -416,7 +416,7 @@ export function courtyard({ game, render }: DemoContext, o: CourtyardOptions = {
     dry: '#6d6a4c',
     rock: '#6f6b70',
     height(x, z) {
-      const d = Math.hypot(x, z)
+      const d = hypot(x, z)
       const k = Math.min(1, Math.max(0, (d - 160) / 1100))
       return -46 + (rolling(x, z, 420, 3) * 0.5 + 0.55) * 520 * k ** 1.5 + rolling(x, z, 90, 5) * 20 * Math.min(1, d / 200)
     },

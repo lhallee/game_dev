@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { chips, dust, gone, kick, leaves, motes, petals, rush, scar, shock, stones } from '@gf/vfx/library/index'
 import { Vector3 } from 'three'
 import type { Cast } from '../cast/cast.ts'
@@ -435,7 +436,7 @@ function erupt(c: Cast) {
   // Roots keep hold of whoever it only pushed aside.
   c.after(0.45, () => {
     for (const b of magic.bodies)
-      if (magic.hostile(c.caster, b.entity) && Math.hypot(b.x - at.x, b.z - at.z) < REACH * 1.7 * k) magic.bind(b.entity, 1.8, c.caster)
+      if (magic.hostile(c.caster, b.entity) && hypot(b.x - at.x, b.z - at.z) < REACH * 1.7 * k) magic.bind(b.entity, 1.8, c.caster)
   })
 
   // The shape first: a green-white spear out of the ground, one frame before the wood.

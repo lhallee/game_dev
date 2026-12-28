@@ -1,4 +1,4 @@
-import { type Game, Order, Player, Transform, tune } from '@gf/core'
+import { type Game, hypot, Order, Player, Transform, tune } from '@gf/core'
 import type { ColorDirector, ColorScript } from '@gf/render'
 import { Clock } from '@gf/story'
 import {
@@ -221,7 +221,7 @@ export class Sky {
     if (!climate || !frame) return null
     const ground = land.heightAt(at.x, at.z)
     const { local } = this
-    const far = local ? Math.hypot(at.x - local.x, at.z - local.z) : Number.POSITIVE_INFINITY
+    const far = local ? hypot(at.x - local.x, at.z - local.z) : Number.POSITIVE_INFINITY
     const climbed = local && Number.isFinite(ground) ? Math.abs(ground - local.weather.elevation) : 0
     if (local && far < skyTuning.region && climbed < skyTuning.climb) return local.weather
     const { lat, lon } = frame.toGeo(at.x, at.z)

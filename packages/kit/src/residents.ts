@@ -1,4 +1,4 @@
-import { clamp, Rng } from '@gf/core'
+import { clamp, hypot, Rng } from '@gf/core'
 import { type TownPlan, townCustoms } from '@gf/world'
 import { uses } from './spots.ts'
 
@@ -46,7 +46,7 @@ export interface Haunts {
   seats: Point[]
 }
 
-const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+const far = (a: Point, b: Point) => hypot(a.x - b.x, a.z - b.z)
 const nearest = <T extends Point>(from: Point, all: readonly T[], within: number): T | null => {
   let best: T | null = null
   let top = within

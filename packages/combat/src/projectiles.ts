@@ -1,4 +1,4 @@
-import { angleDelta, clamp, DEG, defineComponent, type Entity, Player, at as place, Transform, yawOf } from '@gf/core'
+import { angleDelta, clamp, DEG, defineComponent, type Entity, hypot, Player, at as place, Transform, yawOf } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Solid } from '@gf/physics'
 import { Quaternion, Vector3 } from 'three'
@@ -424,7 +424,7 @@ function rayBody(from: Vector3, dir: Vector3, at: Vector3, radius: number, heigh
   for (const y of [at.y, at.y + height]) {
     if (Math.abs(dir.y) < 1e-8) continue
     const d = (y - from.y) / dir.y
-    if (d >= 0 && Math.hypot(ox + dir.x * d, oz + dir.z * d) <= radius) caps.push(d)
+    if (d >= 0 && hypot(ox + dir.x * d, oz + dir.z * d) <= radius) caps.push(d)
   }
   return caps.length ? Math.min(...caps) : null
 }

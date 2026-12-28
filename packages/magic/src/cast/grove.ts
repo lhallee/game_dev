@@ -1,4 +1,4 @@
-import { hash01 } from '@gf/core'
+import { hash01, hypot } from '@gf/core'
 import type { Vector3 } from 'three'
 import type { Magic } from './service.ts'
 
@@ -41,11 +41,11 @@ export function cutTrees(magic: Magic, at: Vector3, normal: Vector3, extent: num
     // A blade that dips into the ground on its low side takes trees off at the root.
     if (height < -5 || height > t.height * 0.9) continue
     if (++n > MOST) break
-    const far = Math.hypot(x - from.x, z - from.z)
+    const far = hypot(x - from.x, z - from.z)
     // Downhill along the cut, and never two quite the same way.
     const turn = (hash01(Math.round(x * 8), Math.round(z * 8)) - 0.5) * 1.6
     const slope = Math.atan2(normal.z, normal.x)
-    const steep = Math.hypot(normal.x, normal.z) > 0.04
+    const steep = hypot(normal.x, normal.z) > 0.04
     const way = steep ? slope + turn : Math.atan2(z - from.z, x - from.x) + turn
     magic.timeline.after(far / 130, () => grove.fell(t, { x: Math.cos(way), z: Math.sin(way) }, 0.1 + hash01(n, 3) * 0.12))
   }

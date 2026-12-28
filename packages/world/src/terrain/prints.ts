@@ -1,4 +1,4 @@
-import { clamp, type Entity, type Game, saturate, Transform } from '@gf/core'
+import { clamp, type Entity, type Game, hypot, saturate, Transform } from '@gf/core'
 import type { RenderService } from '@gf/render'
 import {
   Fn,
@@ -156,7 +156,7 @@ export class Prints {
       // Narrower at the arch, wider at the ball, round at both ends.
       const w = b * (v > 0 ? 1 : 0.8) * (1 - 0.22 * Math.exp(-(((v / a + 0.12) / 0.26) ** 2)))
       const end = Math.max(0, Math.abs(v) - (a - w))
-      const d = Math.hypot(end, u) - w
+      const d = hypot(end, u) - w
       // The heel and the ball carry the weight.
       if (d < 0) return depth * Math.min(1, -d / 0.018) * (0.82 + 0.18 * Math.cos((v / a) * Math.PI * 1.6) ** 2)
       return -depth * 0.32 * Math.exp(-(((d - 0.016) / 0.02) ** 2))
@@ -169,11 +169,11 @@ export class Prints {
     const deep = depth ?? this.sinkAt(mx, mz)
     if (deep < 0.004 || !this.near(mx, mz)) return
     const [ex, ez] = [(x1 - x0) / 2, (z1 - z0) / 2]
-    const half = Math.hypot(ex, ez)
+    const half = hypot(ex, ez)
     const r = width / 2
     this.paint(mx, mz, Math.min(BLOCK, half + r + 0.1), (dx, dz) => {
       const t = half > 0 ? clamp((dx * ex + dz * ez) / (half * half), -1, 1) : 0
-      const d = Math.hypot(dx - ex * t, dz - ez * t) - r
+      const d = hypot(dx - ex * t, dz - ez * t) - r
       if (d < 0) return deep * Math.min(1, -d / (r * 0.6))
       return -deep * 0.35 * Math.exp(-(((d - r * 0.25) / (r * 0.3)) ** 2))
     })

@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import type { RenderService } from '@gf/render'
 import { Color, type Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
@@ -69,7 +70,7 @@ export class LightPool {
       this.colors.set(palette, color)
     }
     const r = this.spare.pop() ?? ({} as Request)
-    const far = Math.max(1, Math.hypot(x - camera.x, y - camera.y, z - camera.z) - reach)
+    const far = Math.max(1, hypot(x - camera.x, y - camera.y, z - camera.z) - reach)
     Object.assign(r, { x, y, z, color, bright, reach, floor, row, score: priority * 4 + (bright * reach) / far })
     this.requests.push(r)
   }

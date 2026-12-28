@@ -140,10 +140,10 @@ export class Game {
     const sys: System = { name, order, fn, ms: 0 }
     let i = list.length
     while (i > 0 && list[i - 1].order > order) i--
-    list.splice(i, 0, sys)
+    // Always a new list, because the old one may be running right now.
+    this.systems[phase] = list.toSpliced(i, 0, sys)
     return () => {
-      const at = list.indexOf(sys)
-      if (at >= 0) list.splice(at, 1)
+      this.systems[phase] = this.systems[phase].filter((s) => s !== sys)
     }
   }
 
@@ -267,7 +267,7 @@ export class Game {
   }
 
   private run(phase: Phase, dt: number) {
-    for (const s of this.systems[phase].slice()) this.step(s, dt)
+    for (const s of this.systems[phase]) this.step(s, dt)
     this.world.flush()
   }
 

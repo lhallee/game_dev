@@ -1,4 +1,4 @@
-import { tune } from '@gf/core'
+import { hypot, tune } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Beam } from './beam.ts'
 import type { Bolt } from './bolt.ts'
@@ -106,7 +106,7 @@ export class Ward extends Construct {
     const at = new Vector3().copy(this.position).addScaledVector(normal, this.radius)
     const arc = this.o.arc ?? 360
     if (arc < 360) {
-      const flat = Math.hypot(this.facing.x, this.facing.z) * Math.hypot(normal.x, normal.z)
+      const flat = hypot(this.facing.x, this.facing.z) * hypot(normal.x, normal.z)
       const cos = flat < 1e-6 ? 1 : (this.facing.x * normal.x + this.facing.z * normal.z) / flat
       if (cos < Math.cos((arc * Math.PI) / 360)) return null
     }
@@ -116,14 +116,14 @@ export class Ward extends Construct {
   /** Does it stand between someone and a blow coming from `direction`? `from` is whoever is swinging. */
   shelters(b: { x: number; y: number; z: number; height: number }, direction: Vector3, from: { x: number; z: number } | null): boolean {
     const p = this.position
-    if (Math.hypot(b.x - p.x, b.y + b.height * 0.5 - p.y, b.z - p.z) > this.radius) return false
+    if (hypot(b.x - p.x, b.y + b.height * 0.5 - p.y, b.z - p.z) > this.radius) return false
     // Someone already inside isn't stopped by it.
-    if (from && Math.hypot(from.x - p.x, from.z - p.z) < this.radius * 0.6) return false
+    if (from && hypot(from.x - p.x, from.z - p.z) < this.radius * 0.6) return false
     const arc = this.o.arc ?? 360
     if (arc >= 360) return true
     const x = from ? from.x - p.x : -direction.x
     const z = from ? from.z - p.z : -direction.z
-    const flat = Math.hypot(this.facing.x, this.facing.z) * Math.hypot(x, z)
+    const flat = hypot(this.facing.x, this.facing.z) * hypot(x, z)
     return flat < 1e-6 || (this.facing.x * x + this.facing.z * z) / flat >= Math.cos((arc * Math.PI) / 360)
   }
 

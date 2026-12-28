@@ -1,4 +1,4 @@
-import { type Game, simplex2 } from '@gf/core'
+import { type Game, hypot, simplex2 } from '@gf/core'
 
 /** Plants that need less room than this, in meters around the foot, may stay: grass, flowers, and low bushes. */
 const TREE = 0.9
@@ -32,7 +32,7 @@ export function clearing(game: Game, x: number, z: number, radius: number): void
   game.maybe('plants')?.keepOut(x - reach, z - reach, x + reach, z + reach, (px, pz, room) => {
     if (room < TREE) return false
     const edge = radius * (1 + 0.2 * simplex2(px / radius + x, pz / radius + z))
-    return Math.hypot(px - x, pz - z) < edge + room * 0.5
+    return hypot(px - x, pz - z) < edge + room * 0.5
   })
 }
 
@@ -45,6 +45,6 @@ export function lane(game: Game, ax: number, az: number, bx: number, bz: number,
   game.maybe('plants')?.keepOut(...box, (px, pz, room) => {
     if (room < TREE) return false
     const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / length))
-    return Math.hypot(px - ax - dx * t, pz - az - dz * t) < width + room
+    return hypot(px - ax - dx * t, pz - az - dz * t) < width + room
   })
 }

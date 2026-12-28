@@ -1,4 +1,4 @@
-import { Rng } from '@gf/core'
+import { hypot, Rng } from '@gf/core'
 import { Vector3 } from 'three'
 import type { Triple } from '../particle-def.ts'
 import type { ShapeOptions, StripKind } from '../shape.ts'
@@ -45,7 +45,7 @@ export function drawLine(
     const least = view.length() * pixel * THINNEST
     if (l > 1e-9) side.multiplyScalar((Math.max(wide, least) * 0.5) / l)
     else side.set(0, 0, 0)
-    if (i > 0) u += Math.hypot(pts[k] - pts[k - 4], pts[k + 1] - pts[k - 3], pts[k + 2] - pts[k - 2])
+    if (i > 0) u += hypot(pts[k] - pts[k - 4], pts[k + 1] - pts[k - 3], pts[k + 2] - pts[k - 2])
     strips.rib(
       a.x - side.x,
       a.y - side.y,
@@ -272,7 +272,7 @@ export const trail: StripKind<TrailOptions> = {
       }
       const p = pts.at(-1)
       const moved = p
-        ? Math.hypot(tmpA.x - p[0], tmpA.y - p[1], tmpA.z - p[2]) + (o.edges ? Math.hypot(tmpB.x - p[3], tmpB.y - p[4], tmpB.z - p[5]) : 0)
+        ? hypot(tmpA.x - p[0], tmpA.y - p[1], tmpA.z - p[2]) + (o.edges ? hypot(tmpB.x - p[3], tmpB.y - p[4], tmpB.z - p[5]) : 0)
         : 1
       if (moved > 1e-4) pts.push([tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, s.age, (p?.[7] ?? 0) + moved])
     }

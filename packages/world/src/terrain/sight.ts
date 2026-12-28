@@ -1,3 +1,4 @@
+import { hypot } from '@gf/core'
 import { Box3, type Camera, Frustum, Matrix4, Vector3 } from 'three'
 import type { LandNode } from './quadtree.ts'
 
@@ -26,7 +27,7 @@ export class Sight {
     // The planet curves away, so far tiles sit lower than their data says.
     const dx = Math.max(Math.abs(n.x + n.size / 2 - eye.x) - n.size / 2, 0)
     const dz = Math.max(Math.abs(n.z + n.size / 2 - eye.z) - n.size / 2, 0)
-    const near = Math.hypot(dx, dz)
+    const near = hypot(dx, dz)
     const distant = near + n.size * 1.42
     // Below the horizon of an observer at this height, looking over the sea.
     const horizon = Math.sqrt(BEND * Math.max(2, eye.y))
