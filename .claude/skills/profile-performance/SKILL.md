@@ -25,7 +25,10 @@ Software rendering is about a hundred times slower than a real card, so never qu
 ```bash
 pnpm shot --game <slug> --at 8 --query perf=1        # draws, triangles, memory, and the slowest systems, on the picture
 pnpm shot --game <slug> --at 8 --query "perf=1&quality=low"
+pnpm shot --game <slug> --at 8 --count               # the same, listed by what it belongs to and by pass
 ```
+
+`--count` names the heaviest things first and says how much of each is the picture itself and how much is its shadow or reflection. Shadows often cost more than the picture.
 
 Do it at the worst spot in the game, not at the start. `--eval "await kit.travel('<place>', { hours: 0 })"` goes there first.
 

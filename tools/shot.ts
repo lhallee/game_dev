@@ -8,6 +8,7 @@
  *   pnpm shot --game starter --title            its title screen
  *   pnpm shot --game starter --from the-warden  at a later act, chapter, or beat of its story
  *   pnpm shot --game starter --built            what `pnpm build` made, instead of the source
+ *   pnpm shot --game starter --at 8 --count     also list what was drawn, heaviest first
  *   pnpm shot --all --thumbs                    every demo, and refresh the gallery's pictures
  *
  * --eval runs code in the page first, with `game` in scope. In a game it also has
@@ -24,6 +25,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Page } from 'playwright-core'
 import { launchBrowser, openPage } from './lib/browser.ts'
+import { countDraws, formatCount } from './lib/count.ts'
 import { ensureServer } from './lib/server.ts'
 import { contactSheet } from './lib/sheet.ts'
 import { takeSlot } from './lib/slots.ts'
@@ -47,6 +49,8 @@ const { values: o, positionals } = parseArgs({
     /** Seconds. A whole game takes longer to load than a gallery page. */
     timeout: { type: 'string' },
     thumbs: { type: 'boolean' },
+    /** List draw calls and triangles by what they belong to, and by pass: the picture, its shadows, reflections. */
+    count: { type: 'boolean' },
     jobs: { type: 'string', default: '2' },
     quiet: { type: 'boolean' },
   },
@@ -106,6 +110,7 @@ async function render(name: string): Promise<boolean> {
       if (o.thumbs && !o.game) await saveThumb(page, name, png)
       taken.push({ path, label: `${at ?? ''} s` })
       console.log(`${name}${suffix}: ${path} (${((Date.now() - t0) / 1000).toFixed(1)}s)`)
+      if (o.count) console.log(formatCount(await within(page.evaluate(countDraws))))
     }
     if (taken.length > 1) {
       const sheet = o.out ? resolve(o.out.replace(/(\.\w+)?$/, '-sheet.png')) : join(outDir, `${name}-sheet.png`)
