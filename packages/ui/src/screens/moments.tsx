@@ -230,15 +230,15 @@ sheet(
   .card-line { height: 3u; width: 420u; margin-block: 26u 18u; background: var(--ornament); transform-origin: left; animation: gf-grow 1s 0.4s var(--ease) both; }
   .card h2 { animation: gf-rise 1.1s 0.15s var(--ease) both; }
   /* In a small window letters shrink less than the picture does. A name mustn't take more than its half. */
-  .card .display { font-size: min(var(--size-title), 9.8vw); }
+  .card .display { font-size: min(var(--size-title), 10vw); }
   .card-detail { animation: gf-rise 1.1s 0.55s var(--ease) both; font-size: var(--size-h3); }
   .card-boss .card-body { inset-block-end: 13%; }
   .card-boss .card-shade { background: linear-gradient(0deg, ${fade(90, 0, 4, 64)}); }
-  &:not([data-size="compact"]) .card[data-side="left"] .card-body { left: max(120u, env(safe-area-inset-left)); right: auto; text-align: left; }
-  &:not([data-size="compact"]) .card[data-side="right"] .card-body { left: auto; right: max(120u, env(safe-area-inset-right)); text-align: right; }
-  .card[data-side="right"] .card-line { margin-inline-start: auto; transform-origin: right; }
-  &[data-size="compact"] .card-body { inset-inline: 34u; }
-  &[data-size="compact"] .card .display { font-size: calc(var(--size-title) * 0.66); }
+  .card[data-side="left"] .card-body { left: max(120u, env(safe-area-inset-left)); right: auto; text-align: left; }
+  .card[data-side="right"] .card-body { left: auto; right: max(120u, env(safe-area-inset-right)); text-align: right; }
+  .card[data-side="right"] .card-line { margin-inline: auto 0; transform-origin: right; }
+  &[data-size="compact"] .card .card-body { left: max(34u, env(safe-area-inset-left)); right: max(34u, env(safe-area-inset-right)); }
+  &[data-orient="portrait"] .card .display { font-size: min(var(--size-title), 14vw); }
 `,
 )
 /** The start of a chapter: `ui.screens.open('chapter', { number: 2, title: 'Low Water' })`. */
