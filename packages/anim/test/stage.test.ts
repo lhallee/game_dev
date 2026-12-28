@@ -117,7 +117,10 @@ describe('animModule with a renderer', () => {
     for (let i = 0; i < 170; i++) {
       game.advance(1 / 60)
       const [right, , ahead, turn] = act.clip.travelAt(act.time)
-      want.set(right, 0, -ahead).multiplyScalar(a.stride).applyAxisAngle(new Vector3(0, 1, 0), 0.7)
+      want
+        .set(right, 0, -ahead)
+        .multiplyScalar(a.stride)
+        .applyAxisAngle(new Vector3(0, 1, 0), 0.7)
       if (i > 5) expect(a.position.distanceTo(want), `at ${i}`).toBeLessThan(0.03)
       if (i > 5) expect(Math.abs(a.yaw - 0.7 - turn)).toBeLessThan(0.03)
       a.footing.forEach((f, k) => {

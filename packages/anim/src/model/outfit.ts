@@ -5,7 +5,7 @@ import type { Body } from './body.ts'
 import type { HeadBuild } from './head.ts'
 import { armTube, buildFoot, legTube, torsoTube } from './limbs.ts'
 import { type MeshBuilder, mixSkin, type Paint, type PatternName, paint, rgb, type Skin, scaleRgb } from './mesh.ts'
-import { FEEL, type FeelName, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
+import { FEEL, type FeelName, offSheet, type Padding, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
 import { AXES, blob, facing, type Surface, shell, strap, type Trim } from './shell.ts'
 
 /** What cloth is made of: how it shines, how it's woven, and how it moves. */
@@ -203,6 +203,25 @@ const folded = (p: Paint, deep: number): Paint => (deep <= 0 ? p : { ...p, color
 /** Columns packed toward the front of the body, where necklines and faces are. */
 const frontal = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n + (0.4 / TAU) * Math.sin((i / n) * TAU))
 
+/** Whether a garment closes around the hips, or lies on what does, as aprons do. */
+const goesAround = (g: Garment): g is Top | Skirt => (g.wear === 'skirt' ? !!g.apron || !g.slit : g.wear === 'top' && !g.open)
+
+/** How cloth below the hips moves, and the heights of its rows from the root down. */
+interface Drape {
+  sheet: Sheet
+  levels: number[]
+}
+interface Hung {
+  yRoot: number
+  yHem: number
+  off: number
+  flare: number
+  depth: number
+  drape: Drape
+  /** A place on top of it, for things that lie there and move with it. */
+  on(a: number, y: number, lift: number, out: Vector3): Skin
+}
+
 /** Dresses a body, piece by piece from the inside out. Each layer sits on top of the ones before it. */
 export class Tailor {
   readonly mesh: MeshBuilder
@@ -224,7 +243,9 @@ export class Tailor {
   /** Thickness already worn, in meters. */
   private readonly worn = { torso: 0.0025, hips: 0.0025, arms: 0.0025, legs: 0.0025 }
   /** Cloth already hanging from the hips. Whatever comes over it has to stay outside. */
-  private readonly hung: { yRoot: number; yHem: number; off: number; flare: number; depth: number }[] = []
+  private readonly hung: Hung[] = []
+  /** The lowest hem and the widest flare of what will go around the hips over the garment being made. */
+  private ahead = { yHem: Infinity, flare: 0 }
   /** Heights where a later belt or waistband pulls cloth in. */
   private cinched: number[] = []
   private readonly head: HeadBuild
@@ -261,6 +282,12 @@ export class Tailor {
       this.cinched = outfit
         .slice(i + 1)
         .flatMap((o) => (o.wear === 'belt' ? [this.beltY(o.at ?? 0.72)] : o.wear === 'skirt' ? [body.torsoY(0.24), body.torsoY(0.1)] : []))
+      this.ahead = { yHem: Infinity, flare: 0 }
+      for (const o of outfit.slice(i + 1)) {
+        if (!goesAround(o)) continue
+        this.ahead.yHem = Math.min(this.ahead.yHem, this.hem(o.length ?? (o.wear === 'skirt' ? 'knee' : 'hip')))
+        this.ahead.flare = Math.max(this.ahead.flare, o.flare ?? (o.wear === 'skirt' ? 0.35 : 0.2))
+      }
       this.wear(g)
     })
   }
@@ -323,6 +350,12 @@ export class Tailor {
     }
   }
 
+  /** How thick everything put on so far is, for cloth and hair to stay outside of. */
+  get padding(): Padding {
+    const { torso, arms, legs } = this.worn
+    return { torso, arms, legs }
+  }
+
   private n(x: number, min = 3) {
     return Math.max(min, Math.round(x * this.detail))
   }
@@ -365,14 +398,13 @@ export class Tailor {
       hemShape?: (a: number) => number
       behind?: boolean
     },
-  ): { surface: Surface; sheet: Sheet; crease: (u: number, v: number) => number } {
+  ): { surface: Surface; crease: (u: number, v: number) => number } {
     const { body } = this
     const k = body.k
     const wide = body.joints[B.leftUpperLeg].y - 0.01 * k
     const gap = o.gap ?? (() => 0)
     const closed = !o.gap
     const len = o.yRoot - o.yHem
-    const rows = clamp(Math.round(len / (0.13 * k)), 1, 6)
     const cols = o.cols ?? (closed ? 12 : 11)
     const angle = (u: number, v: number) => {
       const g = gap(v)
@@ -387,21 +419,25 @@ export class Tailor {
     // A short hem has no room for deep folds.
     const depth = o.depth * lerp(0.3, 1, smoothstep(0.04 * k, 0.3 * k, len))
     const under = [...this.hung]
-    this.hung.push({ ...o, depth })
-    const hang = (a: number, down: number, lift: number, fold: number, out: Vector3) => {
-      const y = o.yRoot - down * len
-      const drop = Math.max(0, wide - y)
-      let spread = falls(o.flare, drop)
-      // Folds go in as well as out. Keep both this cloth's and those of the layers beneath clear of each other.
-      const inward = 0.65 * depth * grown(down)
+    /** How much farther out this layer lies than the innermost one. */
+    const layer = under.length ? Math.max(0, o.off - under[0].off) : 0
+    /** Folds go in as well as out. This keeps both the cloth's own and those of the layers beneath clear of each other. */
+    const roomAt = (y: number) => {
+      const inward = 0.65 * depth * grown(Math.min(1, (o.yRoot - y) / len))
       let room = inward
       for (const h of under) {
-        // Past the end of what is underneath, cloth falls straight from there.
-        const at = Math.max(y, h.yHem)
-        const folds = 1.35 * h.depth * grown((h.yRoot - at) / (h.yRoot - h.yHem))
+        const folds = 1.35 * h.depth * grown((h.yRoot - Math.max(y, h.yHem)) / (h.yRoot - h.yHem))
         room = Math.max(room, folds + inward + 0.006 * k)
-        spread = Math.max(spread, falls(h.flare, Math.max(0, wide - at)) + h.off - o.off)
       }
+      return room
+    }
+    const hang = (a: number, y: number, lift: number, fold: number, out: Vector3, flare = o.flare) => {
+      const down = Math.min(1, (o.yRoot - y) / len)
+      const drop = Math.max(0, wide - y)
+      let spread = falls(flare, drop)
+      // Past the end of what is underneath, cloth falls straight from there.
+      for (const h of under) spread = Math.max(spread, falls(h.flare, Math.max(0, wide - Math.max(y, h.yHem))) + h.off - o.off)
+      const room = roomAt(y)
       const clear = under.length ? room * smoothstep(0, 0.04 * k, o.yRoot - y) : 0
       // Above the widest part of the hips it follows the body. Below, it falls straight and spreads.
       const c = new Vector3()
@@ -421,11 +457,12 @@ export class Tailor {
       const t = (hip.y - y) / (hip.y - knee.y)
       if (t > -0.4) {
         const leg = body.legShape(clamp(t, 0.05, 2))
-        const past = this.worn.legs + 0.005 + lift + room
+        const past = this.worn.legs + 0.005 + lift + room + layer
         const ex = Math.abs(hip.x) + leg.x + leg.across + past
         const ez = leg.deep + 0.006 * k + past
         const inside = (Math.abs(out.x / ex) ** 2.6 + Math.abs((out.z - leg.z) / ez) ** 2.6) ** (1 / 2.6)
-        const need = smoothstep(-0.4, -0.05, t)
+        // Not at the root, which is sewn to the part above.
+        const need = smoothstep(-0.4, -0.05, t) * smoothstep(0, 0.05 * k, o.yRoot - y)
         if (inside < 1 && inside > 1e-3) {
           out.x = lerp(out.x, out.x / inside, need)
           out.z = lerp(out.z, leg.z + (out.z - leg.z) / inside, need)
@@ -437,25 +474,62 @@ export class Tailor {
       if (o.hemShape) out.y += o.hemShape(a) * down * down
       return out
     }
-    const points: Vector3[] = []
-    const anchor: Skin[] = []
-    for (let r = 0; r <= rows; r++)
-      for (let c = 0; c < cols; c++) {
-        const v = 1 - r / rows
-        const a = angle(closed ? c / cols : c / (cols - 1), v)
-        const p = hang(a, r / rows, 0, 0, new Vector3())
-        points.push(p)
-        if (r === 0) anchor.push(this.hipSkin(p))
+    // Layers that go around the hips move as one. Each on its own, the inner one would come through the outer one.
+    let drape = under.findLast((h) => h.drape.sheet.closed && h.drape.levels[h.drape.sheet.rows] <= o.yHem + 1e-3)?.drape
+    if (!drape) {
+      const low = closed ? Math.min(o.yHem, this.ahead.yHem) : o.yHem
+      const flare = closed ? Math.max(o.flare, this.ahead.flare) : o.flare
+      // The first row lies over the bend of the hips, where a thigh pushes hardest.
+      const bend = Math.min(o.yRoot - low, 0.085 * k)
+      const rest = o.yRoot - bend - low
+      const more = rest < 0.02 * k ? 0 : clamp(Math.round(rest / (0.13 * k)), 1, 6)
+      const levels = [o.yRoot, ...Array.from({ length: more + 1 }, (_, i) => o.yRoot - bend - (more ? (i / more) * rest : rest))]
+      const rows = levels.length - 1
+      const points: Vector3[] = []
+      const anchor: Skin[] = []
+      levels.forEach((y, r) => {
+        for (let c = 0; c < cols; c++) {
+          const a = angle(closed ? c / cols : c / (cols - 1), 1 - Math.min(1, (o.yRoot - y) / len))
+          const p = hang(a, y, 0, 0, new Vector3(), flare)
+          points.push(p)
+          if (r === 0) anchor.push(this.hipSkin(p))
+        }
+      })
+      const room = levels.map((y) => Math.max(layer, roomAt(y)))
+      drape = {
+        sheet: this.sheets.add({ name, cols, rows, closed, points, anchor, feel: FEEL[o.feel], avoid: ['legs'], room }),
+        levels,
       }
-    const sheet = this.sheets.add({ name, cols, rows, closed, points, anchor, feel: FEEL[o.feel], avoid: ['legs'] })
+    }
+    const { sheet, levels } = drape
+    /** Bones for a place at angle `a`, which is `u` of the way across an open sheet. */
+    const skinAt = (a: number, u: number, y: number, out: Vector3): Skin => {
+      const i = levels.findIndex((l) => l <= y)
+      const r = i < 0 ? sheet.rows : i === 0 ? 0 : i - (y - levels[i]) / (levels[i - 1] - levels[i])
+      const c = sheet.closed ? (a / TAU) * sheet.cols : u * (sheet.cols - 1)
+      return mixSkin(this.hipSkin(out), sheetSkin(sheet, c, r), smoothstep(0, 0.55, r))
+    }
     const surface: Surface = (u, v, lift, out) => {
       const a = angle(u, v)
-      hang(a, 1 - v, lift, 1, out)
-      const r = (1 - v) * rows
-      return mixSkin(this.hipSkin(out), sheetSkin(sheet, closed ? u * cols : u * (cols - 1), r), smoothstep(0, 0.55, r))
+      const y = o.yRoot - (1 - v) * len
+      hang(a, y, lift, 1, out)
+      return skinAt(a, u, y, out)
     }
+    this.hung.push({
+      ...o,
+      depth,
+      drape,
+      on: (a, y, lift, out) => {
+        const at = Math.max(y, o.yHem)
+        const v = clamp(1 - (o.yRoot - at) / len, 0, 1)
+        hang(a, at, lift + 1.35 * depth * grown(1 - v), 0, out)
+        out.y += y - at
+        const [from, to] = [angle(0, v), angle(1, v)]
+        return skinAt(a, clamp((a + (a < from ? TAU : 0) - from) / (to - from), 0, 1), y, out)
+      },
+    })
     const crease = (u: number, v: number) => clamp(-wave(angle(u, v)) * 0.8 + 0.1, 0, 1) * grown(1 - v)
-    return { surface, sheet, crease }
+    return { surface, crease }
   }
 
   /** Bones for cloth at hip height: mostly the pelvis, so skirts don't stretch with each thigh. */
@@ -865,7 +939,7 @@ export class Tailor {
       rims: ['bottom', 'left', 'right'],
       trims: tr ? [{ edge: 'bottom', width: ((tr.width ?? 0.022) * 1.6) / (root - yHem), paint: cloth(tr.color, tr.of ?? of) }] : [],
     })
-    torsoTube(mesh, body, root - 0.004, waist, { offset: off + 0.001, paint: main, cols: this.n(28, 10), rows: 5 })
+    torsoTube(mesh, body, root - 0.008 * k, waist, { offset: off + 0.001, paint: main, cols: this.n(28, 10), rows: 5 })
     const band = cloth(tr?.color ?? g.color, tr?.of ?? of)
     torsoTube(mesh, body, waist - 0.028 * k, waist, {
       offset: (v) => off + 0.004 * k * Math.sin(v * Math.PI) ** 0.4,
@@ -1078,6 +1152,23 @@ export class Tailor {
     )
   }
 
+  /** How far a strip has to stay off the cloth under it when it hangs down at angle `a`, folds and all. */
+  private folds({ drape: { sheet, levels }, on }: Hung, a: number, gap: number) {
+    const points = sheet.points.flatMap((p) => p.toArray())
+    const p = new Vector3()
+    const at = new Float64Array(4)
+    let most = 0
+    return levels.map((y) => {
+      // Strips swing, so also a little to both sides.
+      for (const turn of [-0.2, -0.1, 0, 0.1, 0.2]) {
+        on(a + turn, y, 0, p)
+        const off = offSheet(sheet, points, 0, p.x, p.y, p.z, at)
+        if (off < 1) most = Math.max(most, off)
+      }
+      return most + gap
+    })
+  }
+
   /** A free-hanging strip: sash ends, scarf tails, hair ribbons. */
   ribbon(
     name: string,
@@ -1094,16 +1185,29 @@ export class Tailor {
       thick?: number
       spread?: number
       curve?: number
+      /** Another strip that it lies on. */
+      on?: Sheet
     },
   ) {
+    const { k } = this.body
     const rows = clamp(Math.round(o.length / 0.09), 2, 6)
     const f = facing(new Vector3(out.x, 0, out.z))
-    const at = (u: number, d: number, p: Vector3) =>
-      p
-        .copy(top)
+    const gap = (o.thick ?? 0.004) + 0.005 * k
+    const over: Sheet['over'] = o.on ? [{ sheet: o.on, lift: Array(o.on.rows + 1).fill(gap) }] : []
+    const under = this.hung.findLast((h) => top.y - o.length < h.yRoot)
+    if (under) over.push({ sheet: under.drape.sheet, lift: this.folds(under, Math.atan2(top.x, top.z), gap) })
+    const q = new Vector3()
+    const at = (u: number, d: number, p: Vector3) => {
+      p.copy(top)
         .addScaledVector(f.x, (u - 0.5) * o.width * (1 + (o.spread ?? 0.25) * d))
         .addScaledVector(f.z, (o.curve ?? 0.02) * Math.sin(d * 2.6) + Math.sin(u * TAU) * 0.004 * d)
-        .add(new Vector3(0, -d * o.length, 0))
+      p.y -= d * o.length
+      if (under && p.y < under.yRoot) {
+        under.on(Math.atan2(p.x, p.z), Math.max(p.y, under.yHem), o.on ? gap * 2 : gap, q)
+        p.addScaledVector(f.z, Math.max(0, q.sub(p).dot(f.z)))
+      }
+      return p
+    }
     const points: Vector3[] = []
     for (let r = 0; r <= rows; r++) for (let c = 0; c < 2; c++) points.push(at(c, r / rows, new Vector3()))
     const sheet = this.sheets.add({
@@ -1115,6 +1219,7 @@ export class Tailor {
       anchor: [anchor, anchor],
       feel: FEEL[o.feel],
       avoid: o.avoid ?? ['torso', 'legs'],
+      over,
     })
     const s: Surface = (u, v, lift, p) => {
       const d = 1 - v
@@ -1159,7 +1264,7 @@ export class Tailor {
       // The outline the cloth drapes over: the torso behind, the shoulders at the sides.
       const s = Math.sin(a)
       const c = Math.cos(a)
-      const w = Math.abs(sh.x) + armR + 0.014 * k + lift
+      const w = Math.abs(sh.x) + armR + 0.04 * k + lift
       const back = body.torso(fallY, 0, off + 0.012 * k + lift).z
       const front = -body.torso(body.torsoY(0.72), Math.PI, off + 0.014 * k + lift).z
       const e = 0.82
@@ -1203,25 +1308,19 @@ export class Tailor {
       }
       return a
     }
-    const cols = 9
-    const rows = clamp(Math.round(len / (0.15 * k)), 2, 6)
+    // An arm fits between columns that are too far apart, and comes through.
+    const cols = Math.max(9, Math.round((half * 2) / 0.46) + 1)
+    // The first row goes from the collar over the shoulders, where an arm that swings has to push the cloth along.
+    const rows = 1 + clamp(Math.round(len / (0.15 * k)), 2, 6)
     const points: Vector3[] = []
     const anchor: Skin[] = []
-    const shoulderSkin = (p: Vector3): Skin => {
-      const t = smoothstep(0.35, 1.05, Math.abs(p.x) / Math.abs(sh.x))
-      const side: Side = p.x < 0 ? 'left' : 'right'
-      return [
-        [B.upperChest, 1 - t * 0.55],
-        [bone(side, 'Shoulder'), t * 0.42],
-        [bone(side, 'UpperArm'), t * 0.13],
-      ]
-    }
+    const chest: Skin = [[B.upperChest, 1]]
     for (let r = 0; r <= rows; r++)
       for (let c = 0; c < cols; c++) {
         const p = new Vector3()
-        at(c / (cols - 1), (1 - r / rows) * (1 - top), 0, 0, p)
+        at(c / (cols - 1), r === 0 ? 1 : (1 - (r - 1) / (rows - 1)) * (1 - top), 0, 0, p)
         points.push(p)
-        if (r === 0) anchor.push(shoulderSkin(p))
+        if (r === 0) anchor.push(chest)
       }
     const sheet = this.sheets.add({
       name: 'cloak',
@@ -1232,12 +1331,12 @@ export class Tailor {
       anchor,
       feel: FEEL[fabric.feel],
       avoid: ['torso', 'legs', 'arms'],
+      lies: 1,
     })
     const s: Surface = (u, v, lift, p) => {
       at(u, v, lift, 1, p)
-      const r = (1 - v / (1 - top)) * rows
-      const onBody = shoulderSkin(p)
-      return r <= 0 ? onBody : mixSkin(onBody, sheetSkin(sheet, u * (cols - 1), r), smoothstep(0, 0.5, r))
+      const r = v > 1 - top ? (1 - v) / top : 1 + (1 - v / (1 - top)) * (rows - 1)
+      return mixSkin(chest, sheetSkin(sheet, u * (cols - 1), r), smoothstep(0, 0.5, r))
     }
     const tr = g.trim
     const trims: Trim[] = tr
@@ -1431,7 +1530,7 @@ export class Tailor {
       const out = new Vector3(Math.sin(a), 0, Math.cos(a))
       const skin: Skin = [[B.upperChest, 1]]
       const chest = g.side === 'back' ? 0.02 : 0.045
-      this.ribbon('scarf-a', p, out, skin, {
+      const under = this.ribbon('scarf-a', p, out, skin, {
         length: tail * k,
         width: 0.085 * k,
         paint: main,
@@ -1442,13 +1541,15 @@ export class Tailor {
         spread: 0.12,
         curve: chest * k,
       })
-      this.ribbon('scarf-b', p.clone().add(new Vector3(0.028 * k, -0.004, 0.006)), out, skin, {
+      const beside = new Vector3(0.028 * k, -0.004, 0).add(p).addScaledVector(out, 0.012 * k)
+      this.ribbon('scarf-b', beside, out, skin, {
         length: tail * 0.72 * k,
         width: 0.08 * k,
         paint: main,
         ends: g.stripes ? stripe : undefined,
         feel: FABRICS[of].feel === 'silk' ? 'silk' : 'cloth',
         avoid: ['torso', 'legs'],
+        on: under,
         thick: 0.007,
         spread: 0.12,
         curve: (chest + 0.012) * k,
@@ -1571,9 +1672,17 @@ export class Tailor {
           const s: Surface = (u, v, lift, out) => {
             const a = ang + (u - 0.5) * 2 * wide * lerp(1.12, 1, v)
             const y = lerp(body.joints[B.leftUpperLeg].y - 0.1 * k, body.joints[B.leftUpperLeg].y + 0.06 * k, v)
+            const round = 0.02 * k * (1 - v) * (1 - (2 * u - 1) ** 2)
+            const beneath = this.hung.at(-1)
+            if (beneath) {
+              // Sewn to the cloth under it, or that would swallow it.
+              const skin = beneath.on(a, y, (0.006 + 0.008 * (1 - v)) * k + lift, out)
+              out.y -= round
+              return skin
+            }
             const probe = Math.max(y, body.joints[B.leftUpperLeg].y)
             body.torso(probe, a, this.worn.torso + (0.012 + 0.022 * (1 - v)) * k + lift, out)
-            out.y = y - 0.02 * k * (1 - v) * (1 - (2 * u - 1) ** 2)
+            out.y = y - round
             return [
               [B.hips, 0.45 + 0.4 * v],
               [bone(side, 'UpperLeg'), 0.55 - 0.4 * v],

@@ -1,9 +1,9 @@
-import { smoothstep } from '@gf/core'
+import { lerp, smoothstep } from '@gf/core'
 import { type Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES } from '../bones.ts'
 import type { Body } from '../model/body.ts'
 import { strongest } from '../model/mesh.ts'
-import type { ColliderGroup, Sheet } from '../model/sheet.ts'
+import { type ColliderGroup, offSheet, type Padding, type Sheet } from '../model/sheet.ts'
 import { qBetween, qInvMul, qLerp, qMul, qRot } from './quat.ts'
 import { type Rig, writeMatrix } from './skeleton.ts'
 
@@ -20,9 +20,10 @@ export interface BodyCollider {
 }
 
 const GROUPS: readonly ColliderGroup[] = ['head', 'torso', 'arms', 'legs']
+const ARMS = 1 << GROUPS.indexOf('arms')
 
 /** Capsules that follow a person's shape. */
-export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
+export function bodyColliders(body: Body, worn: Padding): BodyCollider[] {
   const k = body.k
   const j = body.joints
   const out: BodyCollider[] = []
@@ -45,9 +46,9 @@ export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
   const back = (y: number) => body.torso(y, 0).z
   const front = (y: number) => body.torso(y, Math.PI).z
   const wide = (y: number) => body.torso(y, Math.PI / 2).x
-  const slice = (y: number) => {
-    const r = ((back(y) - front(y)) / 2) * 0.97 + clothing
-    return { r, z: (back(y) + front(y)) / 2, x: Math.max(0, wide(y) + clothing - r) }
+  const slice = (y: number, clothes = worn.torso) => {
+    const r = ((back(y) - front(y)) / 2) * 0.97 + clothes
+    return { r, z: (back(y) + front(y)) / 2, x: Math.max(0, wide(y) + clothes - r) }
   }
   const hip = slice(body.torsoY(0.06))
   const mid = slice(body.torsoY(0.36))
@@ -74,10 +75,22 @@ export function bodyColliders(body: Body, clothing = 0): BodyCollider[] {
       },
     )
   }
+  // The seat. Someone who bends pushes a tunic out between the legs, too.
+  const seat = slice(j[B.leftUpperLeg].y, worn.legs)
+  const across = Math.abs(j[B.leftUpperLeg].x) * 0.7
+  out.push({
+    group: 'legs',
+    a: B.hips,
+    ao: rel(B.hips, -across, j[B.leftUpperLeg].y, seat.z),
+    b: B.hips,
+    bo: rel(B.hips, across, j[B.leftUpperLeg].y, seat.z),
+    ra: seat.r,
+    rb: seat.r,
+  })
   for (const s of SIDES) {
-    const arm = (t: number) => (body.armShape(t).across + body.armShape(t).deep) / 2 + clothing
+    const arm = (t: number) => (body.armShape(t).across + body.armShape(t).deep) / 2 + worn.arms
     // A little thicker than the leg, because cloth is flat between its points.
-    const leg = (t: number) => ((body.legShape(t).across + body.legShape(t).deep) / 2) * 1.1 + 0.004 * k + clothing
+    const leg = (t: number) => ((body.legShape(t).across + body.legShape(t).deep) / 2) * 1.1 + 0.004 * k + worn.legs
     out.push(
       { group: 'torso', a: bone(s, 'Shoulder'), ao: [0, 0, 0], b: bone(s, 'UpperArm'), bo: [0, 0, 0], ra: arm(0.1) * 0.9, rb: arm(0.1) },
       { group: 'arms', a: bone(s, 'UpperArm'), ao: [0, 0, 0], b: bone(s, 'LowerArm'), bo: [0, 0, 0], ra: arm(0.1), rb: arm(1) },
@@ -106,6 +119,7 @@ const G = 9.81
 const wind = { x: 0, z: 0 }
 const tq = new Float64Array(8)
 const tv = new Float64Array(6)
+const way = new Float64Array(4)
 
 interface Strip {
   start: number
@@ -117,6 +131,8 @@ interface Strip {
   phase: number
   /** A skirt: hangs from the hips and goes around the legs. */
   drapes: boolean
+  /** Strips it hangs over, and how far off each row of theirs it stays, in meters. */
+  over: { base: Strip; lift: readonly number[] }[]
 }
 
 /**
@@ -149,6 +165,8 @@ export class Cloth {
   private readonly colliders: readonly BodyCollider[]
   private readonly capsules: Float64Array
   private readonly capsulesWas: Float64Array
+  /** Where the capsules are during a substep, on the way from one frame to the next. */
+  private readonly caps: Float64Array
   /** How cloth near each leg is turned, in world space. */
   private readonly swung: Float64Array
   private readonly at = new Float64Array(3)
@@ -168,6 +186,7 @@ export class Cloth {
         mask: s.avoid.reduce((m, g) => m | (1 << GROUPS.indexOf(g)), 0),
         phase: i * 1.7,
         drapes: s.cols > 2 && s.avoid.includes('legs') && strongest(s.anchor[0])[0][0] === B.hips,
+        over: this.strips.flatMap((base) => (s.over ?? []).filter((o) => o.sheet === base.sheet).map(({ lift }) => ({ base, lift }))),
       })
       n += s.points.length
     })
@@ -185,6 +204,7 @@ export class Cloth {
     this.colliders = colliders
     this.capsules = new Float64Array(colliders.length * 6)
     this.capsulesWas = new Float64Array(colliders.length * 6)
+    this.caps = new Float64Array(colliders.length * 6)
     this.swung = new Float64Array(colliders.length * 4)
     let columns = 0
     for (const { start, cols, rows, closed, sheet } of this.strips) {
@@ -387,6 +407,7 @@ export class Cloth {
     qLerp(tq, 4, tq, 0, tq, 4, upright)
     for (let c = 0; c < cols; c++) pushed[start + c] = 0
     for (let r = 1; r <= rows; r++) {
+      const radius = sheet.feel.radius + (sheet.room?.[r] ?? 0)
       for (let c = 0; c < cols; c++) {
         const id = start + r * cols + c
         const i = id * 3
@@ -410,7 +431,7 @@ export class Cloth {
               capsules[a + 4],
               capsules[a + 5],
               colliders[k],
-              sheet.feel.radius,
+              radius,
               gap[id],
               swung,
               k * 4,
@@ -497,14 +518,17 @@ export class Cloth {
   }
 
   private substep(h: number, dt: number, t: number, floor: number) {
-    const { pos, prev, goal, goalWas, bind, len, gap, normal, rot, anchorRot, anchorWas, colliders, capsules, capsulesWas, swung } = this
+    const { pos, prev, goal, goalWas, bind, len, gap, normal, rot, anchorRot, anchorWas, colliders, caps, swung } = this
     this.time += h
     const ratio = h / this.h
     this.h = h
     const f = h * 60
+    for (let k = 0; k < caps.length; k++) caps[k] = this.capsulesWas[k] + (this.capsules[k] - this.capsulesWas[k]) * t
     let column = 0
-    for (const { start, cols, rows, closed, sheet, mask, phase, drapes } of this.strips) {
+    for (const { start, cols, rows, closed, sheet, mask, phase, drapes, over } of this.strips) {
       const { feel } = sheet
+      const arms = cols > 2 && (mask & ARMS) !== 0
+      const lies = sheet.lies ?? 0
       const keep = (1 - feel.drag) ** f
       const g = G * feel.weight
       const catches = feel.wind * this.windScale
@@ -519,8 +543,8 @@ export class Cloth {
       }
       column += cols
       for (let r = 1; r <= rows; r++) {
-        const along = rows > 1 ? (r - 1) / (rows - 1) : 0
-        const stiff = feel.hold[0] + (feel.hold[1] - feel.hold[0]) * Math.sqrt(along)
+        const along = rows > 1 + lies ? Math.max(0, (r - 1 - lies) / (rows - 1 - lies)) : 0
+        const stiff = r <= lies ? 0.5 : feel.hold[0] + (feel.hold[1] - feel.hold[0]) * Math.sqrt(along)
         const hold = drapes ? 0.16 + stiff : stiff
         const pull = 1 - (1 - hold) ** f
         // At rest gravity would drag the shape down from how it was modelled, so aim higher by just as much.
@@ -602,6 +626,8 @@ export class Cloth {
               pos[b + 2] -= dz * k
             }
           }
+        const radius = feel.radius + (sheet.room?.[r] ?? 0)
+        if (arms) this.between(start + r * cols, cols, closed, radius, r > lies)
         for (let c = 0; c < cols; c++) {
           const id = start + r * cols + c
           const i = id * 3
@@ -612,58 +638,46 @@ export class Cloth {
             for (let k = 0; k < colliders.length; k++) {
               const col = colliders[k]
               if (!(mask & (1 << GROUPS.indexOf(col.group)))) continue
-              const a = k * 6
-              const ax = capsulesWas[a] + (capsules[a] - capsulesWas[a]) * t
-              const ay = capsulesWas[a + 1] + (capsules[a + 1] - capsulesWas[a + 1]) * t
-              const az = capsulesWas[a + 2] + (capsules[a + 2] - capsulesWas[a + 2]) * t
-              const bx = capsulesWas[a + 3] + (capsules[a + 3] - capsulesWas[a + 3]) * t - ax
-              const by = capsulesWas[a + 4] + (capsules[a + 4] - capsulesWas[a + 4]) * t - ay
-              const bz = capsulesWas[a + 5] + (capsules[a + 5] - capsulesWas[a + 5]) * t - az
-              const px = pos[i] - ax
-              const py = pos[i + 1] - ay
-              const pz = pos[i + 2] - az
-              const l2 = bx * bx + by * by + bz * bz
-              const s = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by + pz * bz) / l2))
-              const rad = col.ra + (col.rb - col.ra) * s + feel.radius
-              let ox = px - bx * s
-              let oy = py - by * s
-              let oz = pz - bz * s
-              const d2 = ox * ox + oy * oy + oz * oz
               if (drapes && col.group === 'legs') {
+                const a = k * 6
                 const x = pos[i]
                 const y = pos[i + 1]
                 const z = pos[i + 2]
-                if (this.clear(pos, i, ax, ay, az, ax + bx, ay + by, az + bz, col, feel.radius, gap[id], swung, k * 4, normal) > 0) {
+                const [ax, ay, az, bx, by, bz] = [caps[a], caps[a + 1], caps[a + 2], caps[a + 3], caps[a + 4], caps[a + 5]]
+                if (this.clear(pos, i, ax, ay, az, bx, by, bz, col, radius, gap[id], swung, k * 4, normal) > 0) {
                   prev[i] += (pos[i] - x) * 0.6
                   prev[i + 1] += (pos[i + 1] - y) * 0.6
                   prev[i + 2] += (pos[i + 2] - z) * 0.6
                 }
+                // A calf can come through in the middle of the segment above as well.
+                if (
+                  r > 1 &&
+                  this.wayOut(k, (pos[i] + pos[u]) / 2, (pos[i + 1] + pos[u + 1]) / 2, (pos[i + 2] + pos[u + 2]) / 2, radius, id, id - cols)
+                )
+                  this.move(i, 1)
                 continue
               }
-              if (d2 >= rad * rad) continue
-              // A fast leg can overtake the cloth. Always push toward the outside, never through to the inside.
-              qRot(tv, 3, rot, (id - cols) * 4, normal[i], normal[i + 1], normal[i + 2])
-              const outward = ox * tv[3] + oy * tv[4] + oz * tv[5]
-              if (outward < 0) {
-                ox -= tv[3] * outward * 1.6
-                oy -= tv[4] * outward * 1.6
-                oz -= tv[5] * outward * 1.6
-              }
-              const d = Math.hypot(ox, oy, oz)
-              if (d < 1e-5) {
-                ox = tv[3]
-                oy = tv[4]
-                oz = tv[5]
-              } else {
-                ox /= d
-                oy /= d
-                oz /= d
-              }
-              pos[i] = ax + bx * s + ox * rad
-              pos[i + 1] = ay + by * s + oy * rad
-              pos[i + 2] = az + bz * s + oz * rad
-              // Rubbing takes away some of the speed.
-              for (let m = 0; m < 3; m++) prev[i + m] += (pos[i + m] - prev[i + m]) * 0.25
+              const near = arms && col.group === 'arms' ? this.bulge(col, radius, id) : 0
+              if (
+                near &&
+                r > lies &&
+                this.wayOut(
+                  k,
+                  (pos[i] + pos[u]) / 2,
+                  (pos[i + 1] + pos[u + 1]) / 2,
+                  (pos[i + 2] + pos[u + 2]) / 2,
+                  radius + near,
+                  id,
+                  id - cols,
+                )
+              )
+                this.move(i, 2)
+              if (this.wayOut(k, pos[i], pos[i + 1], pos[i + 2], radius + near, id, id - cols)) this.move(i, 1)
+            }
+            for (const { base, lift } of over) {
+              if (this.wayOff(base, (pos[i] + pos[u]) / 2, (pos[i + 1] + pos[u + 1]) / 2, (pos[i + 2] + pos[u + 2]) / 2, lift))
+                this.move(i, 2)
+              if (this.wayOff(base, pos[i], pos[i + 1], pos[i + 2], lift)) this.move(i, 1)
             }
             this.length(i, u, len[id])
           }
@@ -685,6 +699,116 @@ export class Cloth {
           qMul(rot, id * 4, tq, 0, rot, (id - cols) * 4)
         }
       }
+    }
+  }
+
+  /**
+   * Push a row away from arms that are between its points. Cloth is flat there, so an arm that keeps clear of every
+   * point can still come through. Looks at the middle between two neighbors, and where the cloth `hangs` also at the
+   * middle of the cell above. What lies on the body bends around it instead.
+   */
+  private between(row: number, cols: number, closed: boolean, radius: number, hangs: boolean) {
+    const { pos, colliders } = this
+    for (let c = 0; c < (closed ? cols : cols - 1); c++) {
+      const id = row + c
+      const [i, j] = [id * 3, (row + ((c + 1) % cols)) * 3]
+      const [u, v] = [i - cols * 3, j - cols * 3]
+      for (let k = 0; k < colliders.length; k++) {
+        if (colliders[k].group !== 'arms') continue
+        const near = radius + this.bulge(colliders[k], radius, id)
+        const x = (pos[i] + pos[j]) / 2
+        const y = (pos[i + 1] + pos[j + 1]) / 2
+        const z = (pos[i + 2] + pos[j + 2]) / 2
+        if (this.wayOut(k, x, y, z, near, id, id - cols)) {
+          this.move(i, 1)
+          this.move(j, 1)
+        }
+        if (
+          hangs &&
+          this.wayOut(
+            k,
+            (pos[i] + pos[j] + pos[u] + pos[v]) / 4,
+            (pos[i + 1] + pos[j + 1] + pos[u + 1] + pos[v + 1]) / 4,
+            (pos[i + 2] + pos[j + 2] + pos[u + 2] + pos[v + 2]) / 4,
+            near,
+            id,
+            id - cols,
+          )
+        ) {
+          // The row above stays, so this one has to move twice as far as the middle.
+          this.move(i, 2)
+          this.move(j, 2)
+        }
+      }
+    }
+  }
+
+  /** How far a round arm bulges past the flat cloth between two places that are half a column apart. */
+  private bulge(col: BodyCollider, radius: number, id: number) {
+    return Math.min(0.015, this.gap[id] ** 2 / (32 * (Math.min(col.ra, col.rb) + radius)))
+  }
+
+  /**
+   * Whether a place on the cloth is inside collider `k`, and how it gets out, in `way`. That is always toward the
+   * outside of the cloth at point `id`: a fast leg can overtake it.
+   */
+  private wayOut(k: number, x: number, y: number, z: number, radius: number, id: number, above: number): boolean {
+    const { caps, normal } = this
+    const col = this.colliders[k]
+    const a = k * 6
+    const bx = caps[a + 3] - caps[a]
+    const by = caps[a + 4] - caps[a + 1]
+    const bz = caps[a + 5] - caps[a + 2]
+    const l2 = bx * bx + by * by + bz * bz
+    const s = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((x - caps[a]) * bx + (y - caps[a + 1]) * by + (z - caps[a + 2]) * bz) / l2))
+    const rad = col.ra + (col.rb - col.ra) * s + radius
+    const cx = caps[a] + bx * s
+    const cy = caps[a + 1] + by * s
+    const cz = caps[a + 2] + bz * s
+    let ox = x - cx
+    let oy = y - cy
+    let oz = z - cz
+    if (ox * ox + oy * oy + oz * oz >= rad * rad) return false
+    qRot(tv, 3, this.rot, above * 4, normal[id * 3], normal[id * 3 + 1], normal[id * 3 + 2])
+    const outward = ox * tv[3] + oy * tv[4] + oz * tv[5]
+    if (outward < 0) {
+      ox -= tv[3] * outward * 1.6
+      oy -= tv[4] * outward * 1.6
+      oz -= tv[5] * outward * 1.6
+    }
+    const d = Math.hypot(ox, oy, oz)
+    if (d < 1e-5) {
+      ox = tv[3]
+      oy = tv[4]
+      oz = tv[5]
+    } else {
+      ox /= d
+      oy /= d
+      oz /= d
+    }
+    way[0] = cx + ox * rad - x
+    way[1] = cy + oy * rad - y
+    way[2] = cz + oz * rad - z
+    return true
+  }
+
+  /** Whether a place is closer than `lift` to the outside of another sheet, and how it gets away, in `way`. */
+  private wayOff({ sheet, start }: Strip, x: number, y: number, z: number, lift: readonly number[]): boolean {
+    const off = offSheet(sheet, this.pos, start, x, y, z, way)
+    if (off === Infinity) return false
+    const r = Math.min(Math.floor(way[3]), sheet.rows - 1)
+    const need = lerp(lift[r], lift[r + 1], way[3] - r) - off
+    if (need <= 0) return false
+    for (let k = 0; k < 3; k++) way[k] *= need
+    return true
+  }
+
+  /** Move a point some of the `way`. Rubbing takes away some of its speed. */
+  private move(i: number, times: number) {
+    const { pos, prev } = this
+    for (let k = 0; k < 3; k++) {
+      pos[i + k] += way[k] * times
+      prev[i + k] += (pos[i + k] - prev[i + k]) * 0.25
     }
   }
 

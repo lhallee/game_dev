@@ -64,6 +64,28 @@ draw one by hand instead, define a clip called `<moveset>/<move>`.
 
 ```ts
 defineClip({
+  name: 'pound',
+  length: 1.3,
+  markers: { hit: 0.42 },
+  keys: [
+    [0, STAND],
+    [0.26, { hips: [0, 0.01, -0.03], spine: [-12, -16, 0], armR: { reach: [0.3, 1.74, 0.04], hand: 'fist' } }, 'quadIn'],
+    [0.42, { hips: [0, -0.08, 0.05], spine: [28, 10, 0], armR: { reach: [0.12, 0.96, 0.5], hand: 'fist' } }, 'expoOut'],
+    [0.75, {}],
+    [1.3, STAND],
+  ],
+})
+```
+
+A key is a time, what has changed since the key before, and how to leave it. A pose gives places in meters for a person
+1.7 m tall, as [right, up, forward], and angles in degrees. The hips lead and the hands follow by themselves, and feet
+stay where they are. End with `STAND`, or the last pose stays. The marker `hit` (or `release`, for something let go) is
+the moment that `act('pound', 0.6)` puts at exactly 0.6 seconds. A clip without one takes 0.6 seconds in all.
+
+For something that repeats, give the pose at each point of a cycle, from 0 to 1:
+
+```ts
+defineClip({
   name: 'shiver',
   length: 1.2,
   loop: true,
@@ -71,7 +93,7 @@ defineClip({
 })
 ```
 
-A pose gives places in meters for a person 1.7 m tall, as [right, up, forward], and angles in degrees. `src/clips` has plenty to copy from.
+`src/clips` has plenty to copy from. A clip exists once its file has been imported.
 
 What happens on top of the clips can be watched and switched off, body by body:
 
@@ -86,14 +108,29 @@ Feel is in the tunables `anim.stretch`, `anim.detail`, and `anim.nerves`.
 
 ## Motion capture
 
-`loadBvh(text, options)` turns a BVH file into a clip. It takes any names for the bones, any unit, and any axis up, and
-finds its way by the shape of the skeleton where names don't help.
+A game can use recordings of real people as clips. Copy the BVH file into the game, along with whose it is and what
+allows you to use it:
+
+```bash
+pnpm assets add ~/Downloads/stroll.bvh --game my-game --license CC-BY-4.0 --author "Name" --source https://...
+```
+
+Then load it once, before the title screen:
 
 ```ts
-const text = await (await fetch('captures/stroll.bvh')).text()
-loadBvh(text, { name: 'stroll', from: 1.2, to: 4.8, loop: true })
-game.service('anim').of(e)?.act('stroll')
+import { loadBvh } from '@gf/anim'
+
+export default defineGame({
+  async setup({ game }) {
+    // Tests run without a picture, and without a server to load from.
+    if (!game.maybe('render')) return
+    const text = await (await fetch('assets/stroll/stroll.bvh')).text()
+    loadBvh(text, { name: 'stroll', from: 1.2, to: 4.8, loop: true })
+  },
+})
 ```
+
+From then on it is a clip like any other, for everybody with a human body: `game.service('anim').of(e)?.act('stroll')`.
 
 | Option | |
 | --- | --- |
@@ -105,7 +142,24 @@ game.service('anim').of(e)?.act('stroll')
 | `face` | Expression to wear |
 | `bones`, `up` | For files that are read wrong: `{ leftHand: 'Bone_12' }`, and the axis that points up |
 
-`new Recording(text)` cuts several clips from one file and gives its bare skeleton for drawing. `writeBvh(clip)` goes the
+What it puts right:
+
+- Any names for the bones, any unit, and any axis up. Where names don't help, the shape of the skeleton does.
+- Other proportions. A child takes shorter steps than the person in the recording, and its feet don't slide.
+- Feet that slide, float, or tilt while they stand, the tracker's tremble, and a first frame in a T-pose.
+- The seam of a loop, and which way it faces: every clip starts at the origin and goes toward -Z.
+
+What it can't do:
+
+- Hands that touch something, another person, or the body itself. Other arms end up somewhere else, so give them a goal
+  with `reach` and `look`.
+- Stairs and slopes. The ground of a recording is level, so whoever climbs stairs in it walks up into the air.
+- Faces. Choose one with `face`. Fingers that nobody recorded are relaxed.
+- A forearm that is twisted by more than 85 degrees.
+- Animals, and other formats. Blender turns FBX files into BVH.
+
+Look at a new recording on the gallery's page `motion-capture`, which takes files that you drop on it. `new
+Recording(text)` cuts several clips from one file and gives its bare skeleton for drawing. `writeBvh(clip)` goes the
 other way, for changing one of our clips in Blender.
 
 A webcam works too. Bring a pose model that gives 33 landmarks in MediaPipe's order, in meters from the hips
@@ -147,10 +201,12 @@ node --import ./games/my-game/src/looks.ts packages/anim/tools/preview.ts out.pn
 Judge materials in a real picture. The gallery loads a game's file with `with`:
 
 ```bash
-pnpm shot rigged-characters --query "who=miller,ice-wolf&with=games/my-game/src/looks.ts"
+pnpm shot rigged-characters --query "who=miller&with=games/my-game/src/looks.ts"
+pnpm shot rigged-characters --query "who=miller,ice-wolf&whole&turn=150&with=games/my-game/src/looks.ts"
 ```
 
-`motion-capture?who=miller` puts a recording on them.
+People alone are shown from close up, and `whole` shows them from head to toe. `turn` shows another side, in degrees,
+`face=happy,angry` gives them expressions, and `motion-capture?who=miller` puts a recording on them.
 
 ## Not here yet
 

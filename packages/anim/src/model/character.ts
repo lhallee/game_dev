@@ -8,7 +8,7 @@ import { armTube, buildFoot, buildHand, legTube, torsoTube } from './limbs.ts'
 import { MeshBuilder, paint } from './mesh.ts'
 import { bakeOcclusion } from './occlusion.ts'
 import { type Garment, Tailor } from './outfit.ts'
-import { type Sheet, SheetSet } from './sheet.ts'
+import { type Padding, type Sheet, SheetSet } from './sheet.ts'
 
 /** A person, described as data. Everything is optional: leave it out and it follows from age and figure. */
 export interface CharacterDef {
@@ -59,6 +59,8 @@ export interface CharacterModel {
   sheets: Sheet[]
   /** Human bones plus one per cloth and hair segment. */
   boneCount: number
+  /** How thick the clothes are. Cloaks and hair stay outside of them. */
+  worn: Padding
   face: FaceData
   headBuild: HeadBuild
 }
@@ -140,7 +142,7 @@ export function buildCharacter(def: CharacterDef, detail = 1): CharacterModel {
     const stylist = new Stylist(rest, body, built, sheets, tailor.clearance(), detail, `${seed}/hair`)
     stylist.build(def.hair, covers, cover.hat ? hatEdge(cover.hat.style) : undefined)
   }
-  bakeOcclusion([head, rest], 0.022 * Math.max(0.6, body.k))
+  bakeOcclusion([head, rest], 0.022 * Math.max(0.6, body.k), 1, BONE_COUNT)
 
   const hairColor = def.hair?.color ?? '#3a2a22'
   const face = faceData(
@@ -152,7 +154,18 @@ export function buildCharacter(def: CharacterDef, detail = 1): CharacterModel {
     tone,
     hairColor,
   )
-  return { def, body, head, faceUv: built.face, rest, sheets: sheets.sheets, boneCount: sheets.boneCount, face, headBuild: built }
+  return {
+    def,
+    body,
+    head,
+    faceUv: built.face,
+    rest,
+    sheets: sheets.sheets,
+    boneCount: sheets.boneCount,
+    worn: tailor.padding,
+    face,
+    headBuild: built,
+  }
 }
 
 /** Height of a hat's lower edge at the sides of the head, in head lengths. Caps and helms sit lower than hats with a brim. */

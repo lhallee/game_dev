@@ -1,12 +1,12 @@
 import { type Clip, looks, type Performer, type Playing, perform, Recording, type Travel } from '@gf/anim'
 import { DEG, Order } from '@gf/core'
 import { procgenModule } from '@gf/procgen'
-import { SurfaceMaterial } from '@gf/render'
 import { abs, fract, fwidth, length, mix, positionLocal, smoothstep, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import { type DemoContext, demo } from '../demo.ts'
 import { Bones, Prints, sampleFile, slip, stands } from './lib/anim-capture.ts'
 import { panel } from './lib/anim-panel.ts'
+import { sweep } from './lib/anim-studio.ts'
 import { showroom } from './lib/showroom.ts'
 
 const query = new URLSearchParams(location.search)
@@ -169,7 +169,8 @@ export default demo({
           `Nobody looks like "${id}". There are: ${[...looks.keys()].join(', ')}. Add a game's own with &with=games/my-game/src/looks.ts`,
         )
       const p = perform(def, { seed: 4 })
-      if (!p.play('idle')) throw new Error(`"${id}" has no human body, so it can't move like the person in a recording. Try hunter, child, or smith.`)
+      if (!p.play('idle'))
+        throw new Error(`"${id}" has no human body, so it can't move like the person in a recording. Try hunter, child, or smith.`)
       p.express('happy')
       render.add(p.object)
       return p
@@ -188,25 +189,15 @@ export default demo({
 const v = new THREE.Vector3()
 const way: Travel = [0, 0, 0, 0]
 
-/** One dark sweep of floor and wall, with a line every meter so that movement over the ground shows. */
+/** Dark, with a line every meter so that movement over the ground shows. */
 function studio(ctx: DemoContext): THREE.Mesh {
   const { render } = ctx
-  const profile: THREE.Vector2[] = [new THREE.Vector2(0.001, 0), new THREE.Vector2(4, 0), new THREE.Vector2(9, 0)]
-  for (let i = 1; i <= 12; i++) {
-    const a = (i / 12) * 90 * DEG
-    profile.push(new THREE.Vector2(9 + 4 * Math.sin(a), 4 - 4 * Math.cos(a)))
-  }
-  profile.push(new THREE.Vector2(13, 9))
-  const m = new SurfaceMaterial({ roughness: 0.88, specularIntensity: 0.35, side: THREE.DoubleSide, traits: { rim: 0 } })
   const p = positionLocal.xz
   const edge = abs(fract(p.add(0.5)).sub(0.5))
   const thin = fwidth(p).mul(1.2)
   const line = smoothstep(thin.add(0.006), vec3(0.006).xy, edge)
   const near = smoothstep(7.5, 2, length(p))
-  m.colorNode = mix(vec3(0.021, 0.027, 0.05), vec3(0.09, 0.125, 0.23), line.x.max(line.y).mul(near).mul(0.8))
-  const room = new THREE.Mesh(new THREE.LatheGeometry(profile, 72), m)
-  room.receiveShadow = true
-  render.add(room)
+  const room = sweep(ctx, { color: mix(vec3(0.021, 0.027, 0.05), vec3(0.09, 0.125, 0.23), line.x.max(line.y).mul(near).mul(0.8)) })
 
   const { lamp } = showroom(ctx)
   lamp(new THREE.Vector3(-3.2, 2.9, -3.4), '#6fa8ff', 3.2, { reach: 12 })

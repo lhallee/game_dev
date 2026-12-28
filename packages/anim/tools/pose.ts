@@ -16,7 +16,7 @@ export interface Puppet {
 export function puppet(name: string, detail = 0.55): Puppet {
   const model = upright(name, detail)
   const rig = new Rig(humanShape(model.body), model.sheets, model.boneCount)
-  return { model, rig, cloth: new Cloth(model.sheets, bodyColliders(model.body, 0.004)) }
+  return { model, rig, cloth: new Cloth(model.sheets, bodyColliders(model.body, model.worn)) }
 }
 
 /** The mesh as it looks now, moved to a spot. */

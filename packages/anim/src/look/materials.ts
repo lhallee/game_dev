@@ -101,7 +101,10 @@ let faceMaterial: SurfaceMaterial | null = null
 /** One material draws every face. What differs between people comes from the object. */
 export function getFaceMaterial(): SurfaceMaterial {
   if (faceMaterial) return faceMaterial
-  const m = new SurfaceMaterial({ side: THREE.DoubleSide, traits: { rim: 0.8, scatter: SKIN_SCATTER, scatterDepth: SKIN_DEPTH, translucency: vec3(0) } })
+  const m = new SurfaceMaterial({
+    side: THREE.DoubleSide,
+    traits: { rim: 0.8, scatter: SKIN_SCATTER, scatterDepth: SKIN_DEPTH, translucency: vec3(0) },
+  })
   const tint = attribute('tint', 'vec3')
   const extra = attribute('extra', 'vec2')
   const f = flash()

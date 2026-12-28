@@ -25,7 +25,10 @@ export interface Panel {
 
 /** The page is laid out this wide and scaled to the window. */
 const WIDTH = 1280
-const SHADOW = 'text-shadow:0 1px 10px rgba(4,8,18,.75),0 0 2px rgba(4,8,18,.6)'
+const SHADOW = 'text-shadow:0 1px 8px rgba(4,8,18,.8),0 0 2px rgba(4,8,18,.7)'
+/** Dark behind the words, so that they can be read over bright clouds, and gone where the scene begins. */
+const SHADE =
+  'position:absolute;left:0;top:0;width:860px;height:330px;background:radial-gradient(100% 100% at 0 0,rgba(5,9,20,.74),rgba(5,9,20,.6) 38%,rgba(5,9,20,.26) 70%,transparent)'
 const BUTTON = 'font:600 13.5px/1 system-ui,sans-serif;color:#fff;border:0;border-radius:5px;padding:9px 13px;cursor:pointer'
 const LIT = '#d9482f'
 const DIM = 'rgba(10,14,26,.66)'
@@ -41,12 +44,13 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text =
 export function panel(title: string, caption: string): Panel {
   const ui = document.getElementById('ui') as HTMLElement
   const root = make('div', `position:absolute;left:0;top:0;width:${WIDTH}px;transform-origin:0 0;pointer-events:none;color:#fff`, '', ui)
+  make('div', SHADE, '', root)
   const head = make('div', `position:absolute;left:40px;top:30px;width:560px;${SHADOW}`, '', root)
   make('div', 'font:650 30px/1.15 system-ui,sans-serif;letter-spacing:-.01em', title, head)
-  const says = make('div', 'font:400 15.5px/1.45 system-ui,sans-serif;margin-top:8px;opacity:.94', caption, head)
+  const says = make('div', 'font:450 15.5px/1.45 system-ui,sans-serif;margin-top:8px', caption, head)
   const readout = make(
     'div',
-    'font:500 13.5px/1.5 system-ui,sans-serif;margin-top:8px;opacity:.85;font-variant-numeric:tabular-nums',
+    'font:500 13.5px/1.5 system-ui,sans-serif;margin-top:8px;opacity:.9;font-variant-numeric:tabular-nums',
     '',
     head,
   )

@@ -31,7 +31,7 @@ Make a clip when a person has something to *say* with their body that none of th
 3. **Contact or extreme:** the longest line of the body. One curve from foot to hand.
 4. **Settle:** past the end, then back. Heavier things settle longer.
 
-Write these with `defineClip`, and leave out everything between. Look at the strip. If the four poses tell the story, add what's missing between them. If they don't, more frames won't help.
+Write these with `defineClip` in `games/<slug>/src/clips.ts`, and leave out everything between. The README has one written this way, under "Motion". `game.ts` has to `import './clips.ts'`, or the game never hears of them. Look at the strip. If the four poses tell the story, add what's missing between them. If they don't, more frames won't help.
 
 ```bash
 node --import ./games/<slug>/src/clips.ts packages/anim/tools/strip.ts .shots/clip.png <clip> traveler 10 side
@@ -51,11 +51,11 @@ node --import ./games/<slug>/src/clips.ts packages/anim/tools/strip.ts .shots/cl
 
 | Problem | Look at |
 |---|---|
-| Feet slide | Stride length against speed. `node packages/anim/tools/strip.ts out.png walk,run <who> 12 side` |
-| Blade misses what it hits | `node packages/anim/tools/swings.ts out.png <moveset>`: the red line is the hit |
-| Blows land late | A clip played with `act(name, seconds)` must land on its last quarter |
-| Creature floats | More fall in the body, faster legs, heavier landing. `tools/motions.ts` |
-| Pop between clips | Start and end near a common pose |
+| Feet slide | Stride length against speed. `node packages/anim/tools/strip.ts .shots/feet.png walk,run <who> 12 side` |
+| Blade misses what it hits | `node packages/anim/tools/swings.ts .shots/swings.png <moveset>`: the red line is the hit |
+| Blows land early or late | Mark the contact with `markers: { hit: 0.42 }`. `act(name, seconds)` then lands it after exactly `seconds` |
+| Creature floats | More fall in the body, faster legs, heavier landing. `node packages/anim/tools/motions.ts .shots/motion.png <creature> walk,bite` |
+| Pop between clips | Start and end near a common pose. `STAND` is the one for people |
 | Crowd is slow | `node packages/anim/tools/crowd.ts 60` |
 
 Then watch it in a fight, drawn in software, or in the game:

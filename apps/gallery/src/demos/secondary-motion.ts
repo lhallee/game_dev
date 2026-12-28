@@ -15,7 +15,7 @@ export default demo({
   title: 'Secondary motion',
   about: 'Hair, a scarf, coats, a cape, ears, and tails that follow the body a moment late and swing on when it stops.',
   techniques: ['secondary-motion'],
-  shotAt: 5.1,
+  shotAt: 5.4,
   async setup(ctx) {
     const { game, render, look } = ctx
     const { put } = await meadowStage(ctx, {
@@ -32,7 +32,7 @@ export default demo({
       season: 'autumn',
     })
     const e = render.environment
-    e.wind.direction.set(1, 0.14).normalize()
+    e.wind.direction.set(-1, 0.14).normalize()
     e.wind.gust = 0.6
 
     const boulder = rocks.make({ kind: 'slab', size: [1.7, 0.8, 1.5], seed: 3 })
@@ -41,6 +41,7 @@ export default demo({
     const top = game.service('physics').raycast(new THREE.Vector3(ROCK.x, 3, ROCK.z), new THREE.Vector3(0, -1, 0), 4, {
       layers: Layer.static,
     })
+    await game.service('anim').prepare(['traveler', 'hound', 'caped-captain'])
     const windy = new Windy(game)
     if (top) game.service('movement').place(windy.captain, ROCK.x, top.point.y, ROCK.z)
     look([0.1, 1.22, 6.5], [0.1, 1.08, 0], 27)

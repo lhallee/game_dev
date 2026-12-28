@@ -98,7 +98,8 @@ export function buildFiend(def: Full): CharacterAsset {
   const full = make(1)
   const { s } = full
   const shape = humanShape(body)
-  const colliders = bodyColliders(body, 0.004)
+  const worn = { torso: 0.004, arms: 0.004, legs: 0.004 }
+  const colliders = bodyColliders(body, worn)
   // The head is not where a person's would be, nor as large.
   colliders[0] = { group: 'head', a: B.head, ao: [0, 0.24 * r, -0.4 * r], b: B.head, bo: [0, 0.1 * r, -0.9 * r], ra: 0.86 * r, rb: 0.6 * r }
   const places: Record<string, Vector3> = { head: full.top, eyes: full.eyes, mouth: full.mouth }
@@ -119,6 +120,7 @@ export function buildFiend(def: Full): CharacterAsset {
       sheets: s.sheets.sheets,
       boneCount: s.sheets.boneCount,
       face: faceData(body, {}, tone, def.coat.back),
+      worn,
       headBuild: buildHead(new MeshBuilder(), body, {}, paint(tone), 0.2),
     },
     shape,

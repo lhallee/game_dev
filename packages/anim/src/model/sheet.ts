@@ -36,9 +36,22 @@ export interface Sheet {
   feel: SheetFeel
   /** Body parts it can't pass through. */
   avoid: ColliderGroup[]
+  /** Distance in meters each row keeps from the body on top of its thickness, where it lies over other cloth. */
+  room?: number[]
+  /** How many rows lie on the body before the rest hangs, such as a cloak's over the shoulders. They keep their shape. */
+  lies?: number
+  /** Sheets it hangs over, such as a coat's under a scarf, and how many meters it stays off each row of theirs. */
+  over?: { sheet: Sheet; lift: number[] }[]
 }
 
 export type ColliderGroup = 'head' | 'torso' | 'arms' | 'legs'
+
+/** How thick the clothes on a body are, in meters. */
+export interface Padding {
+  torso: number
+  arms: number
+  legs: number
+}
 
 export const FEEL = {
   silk: { hold: [0.05, 0.012], drag: 0.1, weight: 0.7, wind: 1.2, radius: 0.012 },
@@ -101,3 +114,71 @@ export function sheetSkin(s: Sheet, c: number, r: number): Skin {
       out.push([s.firstBone + ri * s.cols + ci, cw * rw])
   return out
 }
+
+/**
+ * How many meters a place lies outside the cloth between a sheet's points, which are in `pos` from index `start` on.
+ * Infinity where there is none behind it. Writes the way out and the row it is at to `at`. Expects columns that go
+ * around the body the way angles grow, as a skirt's do.
+ */
+export function offSheet(
+  { cols, rows, closed }: Sheet,
+  pos: ArrayLike<number>,
+  start: number,
+  x: number,
+  y: number,
+  z: number,
+  at: Float64Array,
+): number {
+  let least = Infinity
+  let near = 0
+  for (let id = 0; id < (rows + 1) * cols; id++) {
+    const i = (start + id) * 3
+    const d = (pos[i] - x) ** 2 + (pos[i + 1] - y) ** 2 + (pos[i + 2] - z) ** 2
+    if (d < least) {
+      least = d
+      near = id
+    }
+  }
+  const c = near % cols
+  const r = (near - c) / cols
+  const p = (start + near) * 3
+  const point = (row: number, col: number) => (start + row * cols + (closed ? (col + cols) % cols : col)) * 3
+  /** How far along the edge to a neighbor the place is, as a share of it. */
+  const along = (n: number) => {
+    const [ex, ey, ez] = [pos[n] - pos[p], pos[n + 1] - pos[p + 1], pos[n + 2] - pos[p + 2]]
+    return ((x - pos[p]) * ex + (y - pos[p + 1]) * ey + (z - pos[p + 2]) * ez) / (ex * ex + ey * ey + ez * ez || 1)
+  }
+  let [u, v, dc, dr] = [-Infinity, -Infinity, 1, 1]
+  for (const d of [1, -1]) {
+    const cu = closed || (c + d >= 0 && c + d < cols) ? along(point(r, c + d)) : -Infinity
+    if (cu > u) [u, dc] = [cu, d]
+    const rv = r + d >= 0 && r + d <= rows ? along(point(r + d, c)) : -Infinity
+    if (rv > v) [v, dr] = [rv, d]
+  }
+  // Past an edge. A little is allowed, so that nothing slips in at a hem or right next to a narrow strip.
+  if (u < (cols > 2 ? -0.1 : -0.6) || v < -0.1) return Infinity
+  u = Math.min(1, Math.max(0, u))
+  v = Math.min(1, Math.max(0, v))
+  const [a, b, q] = [point(r, c + dc), point(r + dr, c), point(r + dr, c + dc)]
+  const [e, f, o] = [_e, _f, _o]
+  for (let k = 0; k < 3; k++) {
+    const across = pos[a + k] - pos[p + k]
+    const down = pos[b + k] - pos[p + k]
+    const skew = pos[q + k] - pos[b + k] - across
+    o[k] = pos[p + k] + u * across + v * down + u * v * skew
+    e[k] = (across + v * skew) * dc
+    f[k] = (down + u * skew) * dr
+  }
+  const nx = f[1] * e[2] - f[2] * e[1]
+  const ny = f[2] * e[0] - f[0] * e[2]
+  const nz = f[0] * e[1] - f[1] * e[0]
+  const l = Math.hypot(nx, ny, nz) || 1
+  at[0] = nx / l
+  at[1] = ny / l
+  at[2] = nz / l
+  at[3] = r + v * dr
+  return (x - o[0]) * at[0] + (y - o[1]) * at[1] + (z - o[2]) * at[2]
+}
+const _e = new Float64Array(3)
+const _f = new Float64Array(3)
+const _o = new Float64Array(3)

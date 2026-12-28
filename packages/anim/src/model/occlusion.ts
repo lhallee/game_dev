@@ -1,13 +1,25 @@
 import { type MeshBuilder, PATTERNS } from './mesh.ts'
 
 const HAIR = PATTERNS.indexOf('hair')
+const SOLID = 1
+const LOOSE = 2
 
 /**
  * Darken creases and covered places, such as under hair, collars, and folds.
  * Works on a coarse grid of what's solid, then smooths over neighbors, so it
  * takes a few milliseconds and never looks speckled.
+ *
+ * Bones from `loose` on carry cloth that swings. It only shades a little,
+ * because this is baked: whatever a cloak covers now would stay dark, with the
+ * marks of its folds, when it blows open.
  */
-export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1) {
+export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1, loose = Number.POSITIVE_INFINITY) {
+  const swings = (m: MeshBuilder, i: number) => {
+    if (m.surf[i * 4 + 2] === HAIR) return false
+    let w = 0
+    for (let k = i * 4; k < i * 4 + 4; k++) if (m.skinIndex[k] >= loose) w += m.skinWeight[k]
+    return w > 0.5
+  }
   let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
   for (const m of meshes) {
     const { min, max } = m.bounds()
@@ -33,6 +45,7 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
     const p = m.position
     for (let t = 0; t < m.index.length; t += 3) {
       const [a, b, c] = [m.index[t] * 3, m.index[t + 1] * 3, m.index[t + 2] * 3]
+      const kind = swings(m, m.index[t]) ? LOOSE : SOLID
       for (const [u, v] of [
         [0, 0],
         [1, 0],
@@ -43,8 +56,8 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
         [0.33, 0.33],
       ]) {
         const w = 1 - u - v
-        solid[at(p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v)] =
-          1
+        solid[at(p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v)] |=
+          kind
       }
     }
   }
@@ -68,6 +81,7 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
       const by = nz1 * tx - nx1 * tz
       const bz = nx1 * ty - ny1 * tx
       let hit = 0
+      const free = swings(m, i)
       for (let r = 0; r < 7; r++) {
         const q = (r / 6) * Math.PI * 2
         const s = r === 6 ? 0 : 0.78
@@ -77,12 +91,12 @@ export function bakeOcclusion(meshes: MeshBuilder[], cell = 0.022, strength = 1)
         const dz = nz1 * c + (tz * Math.cos(q) + bz * Math.sin(q)) * s
         for (let k = 0; k < steps.length; k++) {
           const d = steps[k] * cell
-          if (
+          const what =
             solid[
               at(p[i * 3] + nx1 * cell * 0.5 + dx * d, p[i * 3 + 1] + ny1 * cell * 0.5 + dy * d, p[i * 3 + 2] + nz1 * cell * 0.5 + dz * d)
             ]
-          ) {
-            hit += 1 - k * 0.2
+          if (what) {
+            hit += (1 - k * 0.2) * (what === LOOSE && !free ? 0.3 : 1)
             break
           }
         }

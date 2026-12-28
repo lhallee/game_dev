@@ -134,7 +134,16 @@ const KINDS: Record<string, BvhOptions & { off: number }> = {
     body: new Body({ age: 40, figure: 0, height: 1.92, muscle: 0.8 }),
     rest: (b) => (/Leg/.test(b) ? roll(b, 20) : new Quaternion()),
     names: (b) => {
-      const words: Record<string, string> = { UpperLeg: 'thigh', LowerLeg: 'calf', Foot: 'foot', Toes: 'ball', Shoulder: 'clavicle', UpperArm: 'upperarm', LowerArm: 'lowerarm', Hand: 'hand' }
+      const words: Record<string, string> = {
+        UpperLeg: 'thigh',
+        LowerLeg: 'calf',
+        Foot: 'foot',
+        Toes: 'ball',
+        Shoulder: 'clavicle',
+        UpperArm: 'upperarm',
+        LowerArm: 'lowerarm',
+        Hand: 'hand',
+      }
       const m = /^(left|right)(.*)$/.exec(b)
       return `rig:${m ? `${words[m[2]] ?? m[2].toLowerCase()}_${m[1][0]}` : b === 'hips' ? 'pelvis' : b}`
     },
@@ -145,9 +154,16 @@ const KINDS: Record<string, BvhOptions & { off: number }> = {
     fingers: false,
     rest: (b) => (/Arm|Hand/.test(b) ? roll(b, -90) : new Quaternion()),
     names: (b) =>
-      ({ UpperLeg: 'Hip', LowerLeg: 'Knee', Foot: 'Ankle', Toes: 'Toe', Shoulder: 'Collar', UpperArm: 'Shoulder', LowerArm: 'Elbow', Hand: 'Wrist' })[
-        b.replace(/^left|^right/, '')
-      ]?.replace(/^/, b.startsWith('left') ? 'Left' : 'Right') ?? commonName(b),
+      ({
+        UpperLeg: 'Hip',
+        LowerLeg: 'Knee',
+        Foot: 'Ankle',
+        Toes: 'Toe',
+        Shoulder: 'Collar',
+        UpperArm: 'Shoulder',
+        LowerArm: 'Elbow',
+        Hand: 'Wrist',
+      })[b.replace(/^left|^right/, '')]?.replace(/^/, b.startsWith('left') ? 'Left' : 'Right') ?? commonName(b),
     off: 0.6,
   },
 }
@@ -183,12 +199,24 @@ describe('BVH', () => {
   it('works out a skeleton whose bones all point one way when nothing is turned', () => {
     // Along X, as some research data has it.
     const toX = (v: Vector3) => new Quaternion().setFromUnitVectors(v.normalize(), X)
-    const next: Partial<Record<string, string>> = { UpperLeg: 'LowerLeg', LowerLeg: 'Foot', Foot: 'Toes', UpperArm: 'LowerArm', LowerArm: 'Hand' }
+    const next: Partial<Record<string, string>> = {
+      UpperLeg: 'LowerLeg',
+      LowerLeg: 'Foot',
+      Foot: 'Toes',
+      UpperArm: 'LowerArm',
+      LowerArm: 'Hand',
+    }
     const rest = (b: HumanBone) => {
       const part = b.replace(/^left|^right/, '')
       const child = next[part] ? B[b.replace(part, next[part] as string) as HumanBone] : null
       if (child !== null) return toX(new Vector3().fromArray(shape.offset, child * 3))
-      return toX(/Hand|Shoulder|Thumb|Index|Middle|Ring|Little/.test(b) ? new Vector3(side(b), 0, 0) : /Toes/.test(b) ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0))
+      return toX(
+        /Hand|Shoulder|Thumb|Index|Middle|Ring|Little/.test(b)
+          ? new Vector3(side(b), 0, 0)
+          : /Toes/.test(b)
+            ? new Vector3(0, 0, -1)
+            : new Vector3(0, 1, 0),
+      )
     }
     const c = walking('walk', 1.4, 4)
     const { mean, worst } = compare(c, loadBvh(writeBvh(c, { rate: 60, rest, body: new Body({ age: 30, height: 1.9 }) }), RAW))

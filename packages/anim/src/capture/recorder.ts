@@ -92,7 +92,9 @@ export class Recorder {
   /** Take in one frame. Gives back the pose it makes, which is also in `pose`. */
   add(landmarks: readonly Landmark[], seconds: number): Pose {
     if (landmarks.length < COUNT)
-      throw new Error(`Recorder.add needs the ${COUNT} pose landmarks in MediaPipe's order, but got ${landmarks.length}. Use the world landmarks of a full body model.`)
+      throw new Error(
+        `Recorder.add needs the ${COUNT} pose landmarks in MediaPipe's order, but got ${landmarks.length}. Use the world landmarks of a full body model.`,
+      )
     const last = this.times[this.times.length - 1]
     if (last !== undefined && seconds <= last) return this.pose
     this.filter(landmarks, last === undefined ? 0 : seconds - last)
@@ -115,7 +117,8 @@ export class Recorder {
     const { times } = this
     const from = Math.max(0, options.from ?? 0)
     const to = Math.min(this.seconds, options.to ?? Number.POSITIVE_INFINITY)
-    if (!(to > from)) throw new Error(`There is nothing to make a clip of between ${from} and ${to} s: ${this.seconds.toFixed(2)} s were recorded.`)
+    if (!(to > from))
+      throw new Error(`There is nothing to make a clip of between ${from} and ${to} s: ${this.seconds.toFixed(2)} s were recorded.`)
     // Cameras are uneven. Clips are not.
     const rate = clamp(Math.round((times.length - 1) / this.seconds), 24, 60)
     const count = Math.max(2, Math.floor((to - from) * rate) + 1)
@@ -176,7 +179,9 @@ export class Recorder {
 
     // --- head: ears give its sides and the nose its front ---
     x.copy(p[AT.ear + 1]).sub(p[AT.ear])
-    v.copy(p[AT.nose]).addScaledVector(p[AT.ear], -0.5).addScaledVector(p[AT.ear + 1], -0.5)
+    v.copy(p[AT.nose])
+      .addScaledVector(p[AT.ear], -0.5)
+      .addScaledVector(p[AT.ear + 1], -0.5)
     if (x.lengthSq() > 1e-6 && v.lengthSq() > 1e-6) {
       frame(x, w.crossVectors(x, v), q).multiply(r.setFromAxisAngle(X, NOSE))
       within(q, all[B.upperChest], 80 * DEG)
@@ -187,7 +192,11 @@ export class Recorder {
       // --- hands: from the wrist to the knuckles, with the index finger on its side ---
       const sign = sideSign(s)
       const wrist = p[AT.wrist + k]
-      x.copy(p[AT.index + k]).add(p[AT.little + k]).multiplyScalar(0.5).sub(wrist).multiplyScalar(sign)
+      x.copy(p[AT.index + k])
+        .add(p[AT.little + k])
+        .multiplyScalar(0.5)
+        .sub(wrist)
+        .multiplyScalar(sign)
       v.copy(p[AT.little + k]).sub(p[AT.index + k])
       const lower = all[bone(s, 'LowerArm')]
       const hand = all[bone(s, 'Hand')]
@@ -228,7 +237,8 @@ export class Recorder {
       return { ball, low: Math.min(ball.y, rig.point(f, HEEL, v).y) }
     })
     const other = this.carrying === 0 ? 1 : 0
-    const lower = this.carrying < 0 ? (soles[0].low < soles[1].low ? 0 : 1) : soles[other].low < soles[this.carrying].low - 0.02 ? other : this.carrying
+    const lower =
+      this.carrying < 0 ? (soles[0].low < soles[1].low ? 0 : 1) : soles[other].low < soles[this.carrying].low - 0.02 ? other : this.carrying
     if (this.carrying < 0) held.set(soles[lower].ball.x, 0, soles[lower].ball.z)
     else if (lower !== this.carrying) {
       // The next foot takes over from where it is now.

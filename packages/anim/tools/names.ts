@@ -38,14 +38,16 @@ export function creature(name: string): CreatureDef {
   const def = looks.get(name)
   if (!def) throw unknown(`There is no creature "${name}".`, creatures())
   if (!isCreature(def)) throw new Error(`"${name}" is a person. Draw them with tools/preview.ts, or their motions with tools/strip.ts.`)
-  if (def.plan === 'none') throw new Error(`"${name}" gets its body from ${def.drawnBy ?? 'another package'}, so it can only be seen with pnpm shot.`)
+  if (def.plan === 'none')
+    throw new Error(`"${name}" gets its body from ${def.drawnBy ?? 'another package'}, so it can only be seen with pnpm shot.`)
   return def
 }
 
 /** The model of anyone who moves like a person, which some monsters do. */
 export function upright(name: string, detail: number): CharacterModel {
   const def = looks.get(name)
-  if (!def) throw unknown(`Nobody is called "${name}".`, [...people(), ...creatures().filter((id) => resolve(creature(id)).plan === 'fiend')])
+  if (!def)
+    throw unknown(`Nobody is called "${name}".`, [...people(), ...creatures().filter((id) => resolve(creature(id)).plan === 'fiend')])
   if (!isCreature(def)) return buildCharacter(def, detail)
   const asset = creatureAsset(def)
   if (asset.kind !== 'person') throw new Error(`"${name}" doesn't move like a person. Draw its motions with tools/motions.ts.`)

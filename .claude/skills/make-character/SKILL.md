@@ -56,7 +56,10 @@ node --import ./games/<slug>/src/looks.ts packages/anim/tools/creatures.ts .shot
 ```bash
 node --import ./games/<slug>/src/looks.ts packages/anim/tools/strip.ts .shots/move.png walk,run ferrywoman 8 side
 pnpm shot rigged-characters --query "who=ferrywoman&with=games/<slug>/src/looks.ts"
+pnpm shot rigged-characters --query "who=ferrywoman,traveler&whole&turn=150&with=games/<slug>/src/looks.ts"
 ```
+
+The last two show real materials and light: the face from close up, then everyone from head to toe, turned to show their back.
 
 ## 4. Put them in
 

@@ -4,8 +4,8 @@ import { B, BODY_BONES, bone, SIDES } from '../bones.ts'
 import { type Clip, defineClip, type Travel } from '../clip/clip.ts'
 import { BALL, HEEL } from '../clip/posing.ts'
 import type { ExpressionName } from '../model/face.ts'
-import { HAND_L, HIPS, PLANT, POSE_SIZE } from '../rig/pose.ts'
 import { reachLeg } from '../rig/ik.ts'
+import { HAND_L, HIPS, PLANT, POSE_SIZE } from '../rig/pose.ts'
 import { qInvMul, qLerp, qMul } from '../rig/quat.ts'
 import { Rig } from '../rig/skeleton.ts'
 import { level, shape } from './fit.ts'
@@ -44,8 +44,11 @@ export interface CaptureOptions {
 
 const S = POSE_SIZE
 const rig = new Rig(shape)
-const LEG = Math.hypot(...shape.offset.slice(B.leftLowerLeg * 3, B.leftLowerLeg * 3 + 3)) + Math.hypot(...shape.offset.slice(B.leftFoot * 3, B.leftFoot * 3 + 3))
-const at = (v: Float32Array | Float64Array | number[], share: number) => [...v].sort((a, b) => a - b)[Math.floor(clamp(share, 0, 0.999) * v.length)]
+const LEG =
+  Math.hypot(...shape.offset.slice(B.leftLowerLeg * 3, B.leftLowerLeg * 3 + 3)) +
+  Math.hypot(...shape.offset.slice(B.leftFoot * 3, B.leftFoot * 3 + 3))
+const at = (v: Float32Array | Float64Array | number[], share: number) =>
+  [...v].sort((a, b) => a - b)[Math.floor(clamp(share, 0, 0.999) * v.length)]
 
 /** Turn recorded motion into a clip. Changes the motion it is given. */
 export function makeClip(motion: Motion, o: CaptureOptions = {}): Clip {
@@ -70,7 +73,8 @@ export function makeClip(motion: Motion, o: CaptureOptions = {}): Clip {
   const length = o.loop ? count / rate : (count - 1) / rate
   const events: [number, string][] = []
   SIDES.forEach((s, k) => {
-    for (let i = Math.max(first, 1); i < first + count; i++) if (down[k][i] && !down[k][i - 1]) events.push([(i - first) / rate, `step-${s}`])
+    for (let i = Math.max(first, 1); i < first + count; i++)
+      if (down[k][i] && !down[k][i - 1]) events.push([(i - first) / rate, `step-${s}`])
   })
   events.sort((a, b) => a[0] - b[0])
   const onTheSpot = path && !travel
@@ -206,7 +210,18 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 // --- loops ----------------------------------------------------------------------------
 
-const SEEN = [B.leftHand, B.rightHand, B.leftLowerArm, B.rightLowerArm, B.leftFoot, B.rightFoot, B.leftLowerLeg, B.rightLowerLeg, B.head, B.hips]
+const SEEN = [
+  B.leftHand,
+  B.rightHand,
+  B.leftLowerArm,
+  B.rightLowerArm,
+  B.leftFoot,
+  B.rightFoot,
+  B.leftLowerLeg,
+  B.rightLowerLeg,
+  B.head,
+  B.hips,
+]
 
 /** The two frames between which a motion repeats best: alike in pose and in speed. Longer parts win if they are as good. */
 export function findLoop(m: Motion): [number, number] {
@@ -328,7 +343,12 @@ export function contacts(m: Motion): [Uint8Array, Uint8Array] {
   const { rate, count: n, feet } = m
   const reach = Math.max(1, Math.round(rate * 0.035))
   // How high ankles and balls are on a standing foot, for this recording.
-  const floor = [0, 1].map((part) => at(Float32Array.from({ length: n * 2 }, (_, i) => feet[(i >> 1) * 12 + (i & 1) * 6 + part * 3 + 1]), 0.08))
+  const floor = [0, 1].map((part) =>
+    at(
+      Float32Array.from({ length: n * 2 }, (_, i) => feet[(i >> 1) * 12 + (i & 1) * 6 + part * 3 + 1]),
+      0.08,
+    ),
+  )
   return SIDES.map((_, side) => {
     const on = new Uint8Array(n)
     let was = false
@@ -339,7 +359,12 @@ export function contacts(m: Motion): [Uint8Array, Uint8Array] {
       for (let part = 0; part < 2; part++) {
         const c = side * 6 + part * 3
         const speed =
-          (Math.hypot(feet[b * 12 + c] - feet[a * 12 + c], feet[b * 12 + c + 1] - feet[a * 12 + c + 1], feet[b * 12 + c + 2] - feet[a * 12 + c + 2]) * rate) /
+          (Math.hypot(
+            feet[b * 12 + c] - feet[a * 12 + c],
+            feet[b * 12 + c + 1] - feet[a * 12 + c + 1],
+            feet[b * 12 + c + 2] - feet[a * 12 + c + 2],
+          ) *
+            rate) /
           Math.max(1, b - a)
         const up = feet[i * 12 + c + 1] - floor[part]
         // Harder to land than to stay, so that a foot at the edge doesn't flicker.
@@ -392,7 +417,11 @@ export function stand(m: Motion, down: readonly Uint8Array[], hold: boolean) {
       }
       q.toArray(soles, (i * 2 + k) * 4)
       rig.position(f, v)
-      ball.copy(BALL).applyQuaternion(q).add(v).toArray(places, (i * 2 + k) * 3)
+      ball
+        .copy(BALL)
+        .applyQuaternion(q)
+        .add(v)
+        .toArray(places, (i * 2 + k) * 3)
       heel.copy(HEEL).applyQuaternion(q).add(v)
       low[i * 2 + k] = Math.min(ball.y, heel.y)
       if (down[k][i]) lows.push(low[i * 2 + k])
@@ -447,7 +476,9 @@ export function stand(m: Motion, down: readonly Uint8Array[], hold: boolean) {
         for (let e = 0; e < 3; e++) {
           const was = a === null ? 0 : shift[(a * 2 + k) * 3 + e]
           const next = b === null ? 0 : shift[(b * 2 + k) * 3 + e]
-          shift[c + e] = near ? lerp(was, next, s) : was * (1 - smoothstep(0, ease, i - (a ?? 0))) + next * (1 - smoothstep(0, ease, (b ?? 0) - i))
+          shift[c + e] = near
+            ? lerp(was, next, s)
+            : was * (1 - smoothstep(0, ease, i - (a ?? 0))) + next * (1 - smoothstep(0, ease, (b ?? 0) - i))
         }
         shift[c + 1] = Math.max(shift[c + 1], -low[i * 2 + k])
       }

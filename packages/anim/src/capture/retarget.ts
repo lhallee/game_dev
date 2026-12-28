@@ -242,7 +242,9 @@ export class Recording {
       SIDES.forEach((s, k) => {
         const ankle = this.settle(this.placed(match[s].foot))
         const ball =
-          match[s].toes >= 0 ? this.settle(this.placed(match[s].toes)) : ankle.clone().add(offset(bone(s, 'Toes')).applyQuaternion(all[bone(s, 'Foot')]))
+          match[s].toes >= 0
+            ? this.settle(this.placed(match[s].toes))
+            : ankle.clone().add(offset(bone(s, 'Toes')).applyQuaternion(all[bone(s, 'Foot')]))
         ankle.toArray(feet, i * 12 + k * 6)
         ball.toArray(feet, i * 12 + k * 6 + 3)
       })
@@ -279,7 +281,11 @@ export class Recording {
   private read(frame: number, out: Quaternion[]) {
     const { match, turn, world } = this
     this.take.solve(frame, this.q, this.p)
-    const of = (joint: number, to: Quaternion) => to.fromArray(this.q, joint * 4).premultiply(world).multiply(turn[joint])
+    const of = (joint: number, to: Quaternion) =>
+      to
+        .fromArray(this.q, joint * 4)
+        .premultiply(world)
+        .multiply(turn[joint])
     // Any number of joints share the bend of our three.
     const trunk = [match.hips, ...match.spine]
     const along = (t: number, to: Quaternion) => {
@@ -344,7 +350,8 @@ export class Recording {
       const knuckle = [2, 1, 3, 4].find((f) => base[f] >= 0)
       const tip = take.joints[m.hand].tip
       const straight = knuckle === undefined ? new Vector3(sideSign(s), 0, 0) : offset(bone(s, `${FINGERS[knuckle]}Proximal`)).normalize()
-      const palm = knuckle !== undefined ? way(m.hand, base[knuckle]) : tip && tip.lengthSq() > 0 ? tip.clone().applyQuaternion(toOurs) : null
+      const palm =
+        knuckle !== undefined ? way(m.hand, base[knuckle]) : tip && tip.lengthSq() > 0 ? tip.clone().applyQuaternion(toOurs) : null
       const hand = palm ? put(m.hand, straight, palm) : fore.clone()
       if (!palm) turn[m.hand].copy(back).multiply(fore)
       if (base[0] >= 0) {
@@ -356,7 +363,8 @@ export class Recording {
         const off = Math.atan2(ours.clone().cross(theirs).dot(axis), ours.dot(theirs))
         // Hands differ, so only believe in quarter turns: palms down, or to the front.
         const quarter = Math.round(off / (Math.PI / 2)) * (Math.PI / 2)
-        if (quarter && theirs.length() > 1e-6) turn[m.hand].copy(back).multiply(hand.premultiply(new Quaternion().setFromAxisAngle(axis, quarter)))
+        if (quarter && theirs.length() > 1e-6)
+          turn[m.hand].copy(back).multiply(hand.premultiply(new Quaternion().setFromAxisAngle(axis, quarter)))
       }
 
       // --- feet: the soles are level, whichever way they point ---
@@ -405,7 +413,10 @@ export class Recording {
       fitBody(points, all)
       const see = (joint: number, want: Quaternion, weight: number) => {
         if (joint < 0) return
-        g.fromArray(this.q, joint * 4).premultiply(world).invert().multiply(want)
+        g.fromArray(this.q, joint * 4)
+          .premultiply(world)
+          .invert()
+          .multiply(want)
         const sum = sums[joint]
         const w = sum.x * g.x + sum.y * g.y + sum.z * g.z + sum.w * g.w < 0 ? -weight : weight
         sum.set(sum.x + g.x * w, sum.y + g.y * w, sum.z + g.z * w, sum.w + g.w * w)
@@ -455,7 +466,9 @@ export class Recording {
       const f = match[s].fingers
       let least = 1
       const step = Math.max(1, Math.floor(take.count / 40))
-      if (knuckles) for (let i = 0; i < take.count; i += step) for (const j of f.flat()) least = Math.min(least, Math.abs(take.turns[(i * n + j) * 4 + 3]))
+      if (knuckles)
+        for (let i = 0; i < take.count; i += step)
+          for (const j of f.flat()) least = Math.min(least, Math.abs(take.turns[(i * n + j) * 4 + 3]))
       // Hands that nobody recorded are perfectly straight all the time.
       return least < Math.cos(1.5 * DEG) ? f : null
     })
@@ -494,7 +507,8 @@ export class Recording {
           .premultiply(this.world)
           .multiply(this.turn[hand])
           .invert()
-        const way = (chain: number[]) => heading(va.copy(this.at(chain[1])).sub(this.at(chain[0])).applyQuaternion(this.world).applyQuaternion(qa), s)
+        const way = (chain: number[]) =>
+          heading(va.copy(this.at(chain[1])).sub(this.at(chain[0])).applyQuaternion(this.world).applyQuaternion(qa), s)
         const ours = (f: 1 | 4) => heading(va.fromArray(shape.offset, bone(s, `${FINGERS[f]}Intermediate`) * 3), s)
         pose[at + 5] = clamp((way(first) - way(last) - ours(1) + ours(4)) / ((FAN[1] - FAN[4]) * DEG * open), -0.2, 1)
       })

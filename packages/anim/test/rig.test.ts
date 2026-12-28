@@ -1,8 +1,9 @@
 import { Rng } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { B, CAST, Cloth, fabrik, Rig, reachArm, reachLeg } from '../src/index.ts'
+import { B, CAST, Cloth, clip, fabrik, Rig, reachArm, reachLeg } from '../src/index.ts'
 import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
+import { offSheet } from '../src/model/sheet.ts'
 import { bodyColliders } from '../src/rig/cloth.ts'
 import { humanShape } from '../src/rig/skeleton.ts'
 
@@ -82,7 +83,7 @@ describe('hair and cloth', () => {
   /** Run, stop dead, and turn around in a gusty wind. Gives where everything ends up. */
   const run = (fps: number, from = 0) => {
     const rig = body()
-    const cloth = new Cloth(model.sheets, bodyColliders(model.body, 0.004))
+    const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
     const at = new Vector3(from, 0, 0)
     const turn = new Quaternion()
     let longest = 0
@@ -128,9 +129,71 @@ describe('hair and cloth', () => {
       expect(e.distanceTo(near.ends[i])).toBeLessThan(1e-3)
     })
   })
+  it('hang over the coat below them, also in a run', () => {
+    const rig = body()
+    const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
+    const at = new Vector3()
+    const way = new Float64Array(4)
+    let seen = 0
+    let deepest = -1
+    for (let i = 0; i < 120; i++) {
+      if (i < 70) at.z -= 7 / 60
+      cloth.step(rig, at, upright, 1 / 60)
+      model.sheets.forEach((s, k) => {
+        for (const { sheet, lift } of s.over ?? []) {
+          // Two strips on top of each other may flap.
+          if (sheet.cols === 2) continue
+          const b = model.sheets.indexOf(sheet)
+          const under = sheet.points.flatMap((_, n) => cloth.pointAt(b, n % sheet.cols, Math.floor(n / sheet.cols)))
+          for (let n = s.cols; n < s.points.length; n++) {
+            const off = offSheet(sheet, under, 0, ...cloth.pointAt(k, n % s.cols, Math.floor(n / s.cols)), way)
+            if (off === Infinity) continue
+            seen++
+            deepest = Math.max(deepest, lift[Math.round(way[3])] - off)
+          }
+        }
+      })
+    }
+    expect(seen).toBeGreaterThan(500)
+    expect(deepest).toBeLessThan(0.015)
+  })
+  it('go around the arms, also between their points', () => {
+    const hunter = buildCharacter(CAST.hunter, 0.3)
+    const rig = new Rig(humanShape(hunter.body), hunter.sheets, hunter.boneCount)
+    const colliders = bodyColliders(hunter.body, hunter.worn)
+    const cloth = new Cloth(hunter.sheets, colliders)
+    const k = hunter.sheets.findIndex((s) => s.cols > 2 && s.avoid.includes('arms'))
+    const { cols, rows } = hunter.sheets[k]
+    const run = clip('run')
+    const [a, b, p, q] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]
+    let least = 1
+    for (let i = 0; i < 90; i++) {
+      rig.setPose(run.sample((i / 60) % run.length))
+      rig.solve()
+      cloth.step(rig, still, upright, 1 / 60)
+      for (const arm of colliders.filter((c) => c.group === 'arms')) {
+        rig.point(arm.a, a.set(...arm.ao), a)
+        rig.point(arm.b, b.set(...arm.bo), b).sub(a)
+        for (let r = 1; r < rows; r++)
+          for (let c = 1; c < cols; c++) {
+            p.set(0, 0, 0)
+            for (const [dc, dr] of [
+              [0, 0],
+              [1, 0],
+              [0, 1],
+              [1, 1],
+            ])
+              p.add(q.set(...cloth.pointAt(k, c - dc, r + dr)).multiplyScalar(0.25))
+            const along = Math.min(1, Math.max(0, p.sub(a).dot(b) / b.lengthSq()))
+            least = Math.min(least, p.addScaledVector(b, -along).length() - arm.ra - (arm.rb - arm.ra) * along)
+          }
+      }
+    }
+    expect(least).toBeGreaterThan(0)
+  })
   it('come along when their owner is moved in an instant', () => {
     const rig = body()
-    const cloth = new Cloth(model.sheets, bodyColliders(model.body, 0.004))
+    const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
     for (let i = 0; i < 30; i++) cloth.step(rig, still, upright, 1 / 60)
     const before = model.sheets.map((_, k) => new Vector3(...cloth.pointAt(k, 0, 1)))
     const there = new Vector3(400, 12, -90)

@@ -1,4 +1,4 @@
-import { lerp, smoothstep, TAU } from '@gf/core'
+import { clamp, lerp, smoothstep, TAU } from '@gf/core'
 import { Vector3 } from 'three'
 import { B, bone, SIDES, type Side, sideSign } from '../bones.ts'
 import type { Body } from './body.ts'
@@ -301,12 +301,18 @@ export function buildFoot(
     return out
   }
   const p = new Vector3()
+  const top = new Vector3()
+  const floor = o.sole ? soleHeight * 0.7 : 0.001
+  const last = FOOT.length - 1
   mesh.grid(
     cols,
-    FOOT.length - 1,
-    (u, _v, _i, j) => {
-      ring(j, u * TAU, offset, o.sole ? soleHeight * 0.7 : 0.001, p)
-      return mesh.vertex(p, u, j / (FOOT.length - 1), upper, skin(p.z))
+    last + 2,
+    (u, _v, _i, row) => {
+      const j = clamp(row - 1, 0, last)
+      ring(j, u * TAU, offset, floor, p)
+      // The rows before the first ring and after the last one close the heel and the toe.
+      if (row !== j + 1) ring(j, 0, offset, floor, p).lerp(ring(j, Math.PI, offset, floor, top), 0.5)
+      return mesh.vertex(p, u, j / last, upper, skin(p.z))
     },
     s < 0,
   )
@@ -324,16 +330,18 @@ export function buildFoot(
   const n = outline.length
   mesh.grid(
     n,
-    3,
+    4,
     (_u, _v, i, j) => {
       const q = outline[i % n]
-      const isHeel = q.z > ankle.z - 0.012 * k
+      // From the edge to the middle, where the last row meets in one point.
+      const inset = [1, 1, 1, 0.4, 0][j]
+      const under = inset === 0 ? ankle.z - 0.05 * k : q.z
+      const isHeel = under > ankle.z - 0.012 * k
       const y =
-        [soleHeight, soleHeight * 0.55, 0, 0][j] * k +
-        heel * k * smoothstep(-0.07, 0.03, (q.z - ankle.z) / k) * (j < 2 ? 0.5 : isHeel ? 0 : 0.5)
-      const inset = j === 3 ? 0.4 : 1
+        [soleHeight, soleHeight * 0.55, 0, 0, 0][j] * k +
+        heel * k * smoothstep(-0.07, 0.03, (under - ankle.z) / k) * (j < 2 ? 0.5 : isHeel ? 0 : 0.5)
       p.set(ankle.x + (q.x - ankle.x) * inset, y, lerp(ankle.z - 0.05 * k, q.z, inset))
-      return mesh.vertex(p, i / n, j / 3, sole, skin(p.z))
+      return mesh.vertex(p, i / n, j / 4, sole, skin(p.z))
     },
     s > 0,
   )

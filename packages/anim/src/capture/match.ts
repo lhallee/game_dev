@@ -38,7 +38,16 @@ const WORDS: Record<string, readonly string[]> = {
   shoulder: ['clavicle', 'collarbone', 'collar', 'scapula', 'shoulder'],
   hand: ['hand', 'wrist', 'palm'],
 }
-const SIDED: Record<string, Side> = { left: 'left', l: 'left', lft: 'left', lf: 'left', right: 'right', r: 'right', rgt: 'right', rt: 'right' }
+const SIDED: Record<string, Side> = {
+  left: 'left',
+  l: 'left',
+  lft: 'left',
+  lf: 'left',
+  right: 'right',
+  r: 'right',
+  rgt: 'right',
+  rt: 'right',
+}
 const KNOWN = new Set(Object.values(WORDS).flat())
 const FINGER_WORDS: Record<string, number> = { thumb: 0, index: 1, middle: 2, mid: 2, ring: 3, pinky: 4, little: 4, pinkie: 4 }
 
@@ -185,7 +194,8 @@ function set(take: Take, out: Match, key: string, name: string | undefined) {
   }
   const side = /^(left|right)(.+)$/.exec(key)
   const part = side ? ((side[2][0].toLowerCase() + side[2].slice(1)) as keyof SideMatch) : null
-  if (!side || !part || part === 'fingers' || !(part in out.left)) throw new Error(`"${key}" isn't a bone that recordings can fill. Use names like hips, head, leftUpperLeg, or rightHand.`)
+  if (!side || !part || part === 'fingers' || !(part in out.left))
+    throw new Error(`"${key}" isn't a bone that recordings can fill. Use names like hips, head, leftUpperLeg, or rightHand.`)
   out[side[1] as Side][part] = i
 }
 
@@ -228,15 +238,20 @@ function byShape(take: Take, tree: Tree, out: Match) {
       }
   pairs.sort((x, y) => y.reach - x.reach)
   const first = pairs[0]
-  const second = pairs.find((p) => first && ![p.a, p.b].some((j) => [first.a, first.b].includes(j)) && !tree.above(p.at).some((j) => j === first.a || j === first.b))
+  const second = pairs.find(
+    (p) =>
+      first && ![p.a, p.b].some((j) => [first.a, first.b].includes(j)) && !tree.above(p.at).some((j) => j === first.a || j === first.b),
+  )
   if (!first || !second) return
   // Legs hang from nearer the root than arms do.
-  const [legs, arms] = first.depth < second.depth || (first.depth === second.depth && first.reach > second.reach) ? [first, second] : [second, first]
+  const [legs, arms] =
+    first.depth < second.depth || (first.depth === second.depth && first.reach > second.reach) ? [first, second] : [second, first]
   const right = sideways(take, tree, legs)
   const q = new Float64Array(n * 4)
   const p = new Float64Array(n * 3)
   take.solve(0, q, p)
-  const way = (a: number, b: number) => (p[a * 3] - p[b * 3]) * right.x + (p[a * 3 + 1] - p[b * 3 + 1]) * right.y + (p[a * 3 + 2] - p[b * 3 + 2]) * right.z
+  const way = (a: number, b: number) =>
+    (p[a * 3] - p[b * 3]) * right.x + (p[a * 3 + 1] - p[b * 3 + 1]) * right.y + (p[a * 3 + 2] - p[b * 3 + 2]) * right.z
   const limb = (from: number) => {
     // The two long bones of a limb are the longest neighbors in its chain.
     const chain = tree.longest(from)
@@ -310,9 +325,12 @@ function finish(take: Take, tree: Tree, names: readonly Name[], out: Match) {
       // Without names, fingers are the chains of a hand. The thumb starts nearest the wrist, and the others follow in a row.
       const [thumb, ...rest] = tree.children[m.hand].filter((c) => tree.size[c] > 1).sort((a, b) => tree.length[a] - tree.length[b])
       const place = (c: number) => take.joints[c].offset
-      const ends = rest.flatMap((a) => rest.map((b) => [a, b])).sort(([a, b], [c, d]) => place(c).distanceTo(place(d)) - place(a).distanceTo(place(b)))[0]
+      const ends = rest
+        .flatMap((a) => rest.map((b) => [a, b]))
+        .sort(([a, b], [c, d]) => place(c).distanceTo(place(d)) - place(a).distanceTo(place(b)))[0]
       if (ends) {
-        const [index, little] = place(ends[0]).distanceTo(place(thumb)) < place(ends[1]).distanceTo(place(thumb)) ? ends : [ends[1], ends[0]]
+        const [index, little] =
+          place(ends[0]).distanceTo(place(thumb)) < place(ends[1]).distanceTo(place(thumb)) ? ends : [ends[1], ends[0]]
         const across = place(little).clone().sub(place(index))
         rest.sort((a, b) => place(a).dot(across) - place(b).dot(across))
       }
@@ -327,7 +345,9 @@ function finish(take: Take, tree: Tree, names: readonly Name[], out: Match) {
     const named = names.findIndex((n) => n.side === null && (n.part === 'head' || n.part === 'skull'))
     if (named >= 0) out.head = named
     else {
-      const up = tree.children[chest].filter((c) => !arms.has(c)).sort((a, b) => tree.reach[b] + tree.length[b] - tree.reach[a] - tree.length[a])[0]
+      const up = tree.children[chest]
+        .filter((c) => !arms.has(c))
+        .sort((a, b) => tree.reach[b] + tree.length[b] - tree.reach[a] - tree.length[a])[0]
       if (up !== undefined) {
         const chain = tree.longest(up)
         // The last joint may be the crown of the head, which has nothing to turn.

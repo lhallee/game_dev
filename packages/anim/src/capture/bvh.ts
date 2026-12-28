@@ -80,9 +80,14 @@ const CHANNELS: Record<string, number> = { xposition: 0, yposition: 1, zposition
 
 /** Read the text of a BVH file. */
 export function parseBvh(text: string): Take {
+  if (/^\uFEFF?\s*</.test(text))
+    throw new Error(
+      'This is a web page, not a BVH file, so the address is probably wrong. What is in a game\'s folder "public/assets" is found at "assets/...".',
+    )
   if (!/^\uFEFF?\s*HIERARCHY\b/i.test(text)) throw new Error('This is not a BVH file: those begin with the word HIERARCHY.')
   const split = /^[ \t]*MOTION\b/im.exec(text)
-  if (!split) throw new Error('This BVH file has a skeleton but no MOTION section. It may have been cut short: export or download it again.')
+  if (!split)
+    throw new Error('This BVH file has a skeleton but no MOTION section. It may have been cut short: export or download it again.')
 
   // --- the skeleton ---
   const joints: TakeJoint[] = []
@@ -236,9 +241,7 @@ export function writeBvh(clip: Clip, o: BvhOptions = {}): string {
   const axes = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI)
   if (up === 'z') axes.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2))
   const back = axes.clone().invert()
-  const written = HUMAN_BONES.map((name, i) => ({ name, i })).filter(
-    ({ name, i }) => !/Eye|jaw/.test(name) && (fingers || i < BODY_BONES),
-  )
+  const written = HUMAN_BONES.map((name, i) => ({ name, i })).filter(({ name, i }) => !/Eye|jaw/.test(name) && (fingers || i < BODY_BONES))
   const child = (i: number) => written.filter((b) => PARENT[b.i] === i)
   const place = (v: Vector3) => {
     v.applyQuaternion(axes).multiplyScalar(scale)
@@ -277,7 +280,9 @@ export function writeBvh(clip: Clip, o: BvhOptions = {}): string {
     rig.setPose(clip.sample(time, pose))
     const [right, rise, forward, turn] = clip.travelAt(time)
     turned.setFromAxisAngle(Y, turn)
-    v.copy(rig.root).applyQuaternion(turned).add(moved.set(right, rise, -forward))
+    v.copy(rig.root)
+      .applyQuaternion(turned)
+      .add(moved.set(right, rise, -forward))
     const line = [place(v)]
     for (const i of order) {
       q.fromArray(rig.local, i * 4).multiply(undo[i])

@@ -63,7 +63,7 @@ export function characterAsset(def: CharacterDef): CharacterAsset {
     def,
     model,
     shape: humanShape(model.body),
-    colliders: bodyColliders(model.body, 0.004),
+    colliders: bodyColliders(model.body, model.worn),
     level(i) {
       if (geometry[i]) return geometry[i]
       const m = i === 0 ? model : buildCharacter(def, LEVELS[i].detail)
