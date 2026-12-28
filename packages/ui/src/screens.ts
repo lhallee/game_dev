@@ -32,6 +32,9 @@ export const builtInScreens: ScreenDef[] = [
   { id: 'boss-intro', input: 'none', layer: 'card', seconds: 4 },
 ]
 
+/** Share of the screen's height that the black bar at the top covers during a cutscene, and the one at the bottom again. */
+export const FILM_BAR = 0.115
+
 /** The tabs of the field menu, left to right. */
 export const fieldTabs = [
   { id: 'inventory', icon: 'bag' },

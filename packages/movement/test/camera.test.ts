@@ -459,6 +459,42 @@ describe('rigs', () => {
     }
   })
 
+  it('ends an introduction with all of the boss and the player between the film bars', async () => {
+    for (const [half, top, away] of [
+      [2.3, 6.2, 15],
+      [2.3, 4.6, 24],
+      [6, 14, 22],
+    ]) {
+      const s = await stage()
+      const boss = s.game.world.spawn(at(0, 0, -away), LockTarget({ height: half, half }))
+      bossIntro(s.cam, boss, { seconds: 5, top, bars: 0.115 })
+      for (let i = 0; i < 60 * 4; i++) frame(s)
+      const height = (p: Vector3) => screen(s.cam.steady, p)?.y ?? Number.NaN
+      expect(height(new Vector3(0, top, -away)), `top of ${top} m`).toBeLessThan(1 - 0.23)
+      expect(height(new Vector3(0, top, -away)), `top of ${top} m`).toBeGreaterThan(0.35)
+      expect(height(s.feet), 'feet').toBeGreaterThan(-1 + 0.23)
+    }
+  })
+
+  it("ends an introduction without the player in front of the boss's face, whichever way it turns", async () => {
+    for (const turned of [-90, -30, 0, 30, 90, 180]) {
+      const s = await stage()
+      const away = 15
+      const boss = s.game.world.spawn(at(0, 0, -away), LockTarget({ height: 2.3, half: 2.3 }))
+      const face = new Vector3(0, 3.75, -away - 3.75)
+      bossIntro(s.cam, boss, { seconds: 5, top: 6.2, bars: 0.115, reach: 5, head: () => face })
+      for (let i = 0; i < 60 * 3; i++) frame(s)
+      // It turns while the first shots play.
+      face.set(Math.sin(turned * RAD) * 3.75, 3.75, -away + Math.cos(turned * RAD) * 3.75)
+      for (let i = 0; i < 60 * 1.5; i++) frame(s)
+      const it = screen(s.cam.steady, face)
+      const me = screen(s.cam.steady, s.feet.clone().setY(1.5))
+      expect(it && me && Math.abs(it.x - me.x), `turned ${turned}`).toBeGreaterThan(0.16)
+      expect(inView(s.cam.steady, face, 0.9), `turned ${turned}`).toBe(true)
+      expect(inView(s.cam.steady, s.feet.clone().setY(1.5), 0.9), `turned ${turned}`).toBe(true)
+    }
+  })
+
   it('keeps up with a boss that walks during its introduction', async () => {
     const s = await stage()
     const boss = s.game.world.spawn(at(0, 0, -14), LockTarget({ height: 5, half: 5 }))

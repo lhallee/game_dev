@@ -169,6 +169,10 @@ export function bossIntro(
     reach?: number
     /** Where its head is right now, if that's not above its middle. */
     head?: () => Vector3
+    /** Meters from its feet to its highest point, if that's more than it is tall for locking on. */
+    top?: number
+    /** Share of the picture that a film bar covers at the top, and another at the bottom. */
+    bars?: number
   } = {},
 ): ShotPlay {
   const { world } = cam.game
@@ -201,13 +205,13 @@ export function bossIntro(
   const far = Math.max(half * 2.6 + 1.6, reach * 1.1 + half * 2 + 1)
   let sign = 1
   if (!seen(place(far, far * 0.35, 0.5)) && seen(place(far, -far * 0.35, 0.5))) sign = -1
-  const clear = (p: Vector3) => {
+  const clear = (p: Vector3, face = head) => {
     if (!physics) return p
     // Pull a blocked camera in until it can see the head.
-    const d = p.clone().sub(head)
+    const d = p.clone().sub(face)
     const length = d.length()
-    const h = physics.sphereCast(head, 0.3, d.divideScalar(length), length, { layers: Layer.terrain | Layer.static, ignore: boss })
-    return h ? head.clone().addScaledVector(d, Math.max(half * 0.8, h.distance - 0.2)) : p
+    const h = physics.sphereCast(face, 0.3, d.divideScalar(length), length, { layers: Layer.terrain | Layer.static, ignore: boss })
+    return h ? face.clone().addScaledVector(d, Math.max(half * 0.8, h.distance - 0.2)) : p
   }
 
   // Either of them may be walking, so each point keeps its place next to the one it belongs to.
@@ -244,35 +248,59 @@ export function bossIntro(
   ]
   if (player) {
     const p = player.viewPosition
-    // Behind the player and low, so both are in the picture and their sizes compare.
-    const behind = p
-      .clone()
-      .addScaledVector(ahead, 3 + half * 0.7)
-      .addScaledVector(side, (0.9 + half * 0.12) * sign)
-    behind.y = p.y + 1.1
-    const back = clear(
-      behind
-        .clone()
-        .addScaledVector(ahead, 0.7)
-        .setY(behind.y + 0.4),
-    )
-    // Fit the player's feet at the bottom of the frame and the top of the boss at the top.
-    const eye = clear(behind)
-    const low = Math.atan2(p.y - 0.15 - eye.y, hypot(p.x - eye.x, p.z - eye.z))
-    const high = Math.atan2(center.y + half * 1.05 - eye.y, hypot(center.x - eye.x, center.z - eye.z))
-    const middle = center.clone().lerp(p, 0.25)
-    middle.y = eye.y + Math.tan((low + high) / 2) * hypot(middle.x - eye.x, middle.z - eye.z)
     // The player's own camera waits behind the cut, already facing it.
     const face = () => cam.face(yawOf(t.viewPosition.x - p.x, t.viewPosition.z - p.z), 2 * DEG)
-    shots.push({
-      from: beside(player, eye),
-      to: beside(player, back),
-      look: beside(t, middle),
+    /** From behind the player and low, so both are in the picture and their sizes compare. */
+    const over = (): Pick<Shot, 'from' | 'to' | 'look' | 'fov'> => {
+      const middle = (focusOf(cam, boss) ?? box).center.clone()
+      const face = o.head?.().clone() ?? middle.clone().setY(middle.y + half * 0.75)
+      const floor = middle.y - half
+      const away = new Vector3().subVectors(p, middle).setY(0)
+      if (away.lengthSq() < 0.01) away.copy(ahead)
+      away.normalize()
+      const across = new Vector3(-away.z, 0, away.x)
+      const stand = (way: number, further = 0) =>
+        clear(
+          p
+            .clone()
+            .addScaledVector(away, 3 + half * 0.7 + further)
+            .addScaledVector(across, (0.9 + half * 0.12) * way)
+            .setY(p.y + 1.1 + further * 0.57),
+          face,
+        )
+      // The player must not stand in front of its face, so take the side that keeps them further apart.
+      const apart = (way: number) => {
+        const from = stand(way)
+        const x = (face.x - from.x) * (p.z - from.z) - (face.z - from.z) * (p.x - from.x)
+        return Math.min(12 * DEG, Math.abs(x) / (hypot(face.x - from.x, face.z - from.z) * hypot(p.x - from.x, p.z - from.z) || 1))
+      }
+      const way = apart(-sign) > apart(sign) + 2 * DEG ? -sign : sign
+      const eye = stand(way)
+      // Fit the player's feet at the bottom of the frame and the top of the boss at the top.
+      const low = Math.atan2(p.y - 0.15 - eye.y, hypot(p.x - eye.x, p.z - eye.z))
+      const top = Math.max(middle.y + half, floor + (o.top ?? 0)) + half * 0.05
+      const high = Math.atan2(top - eye.y, hypot(middle.x - eye.x, middle.z - eye.z))
+      const open = 1 - 2 * (o.bars ?? 0)
+      const look = middle.lerp(p, 0.25)
+      look.y = eye.y + Math.tan((low + high) / 2) * hypot(look.x - eye.x, look.z - eye.z)
+      return {
+        from: beside(player, eye),
+        to: beside(player, stand(way, 0.7)),
+        look: beside(t, look),
+        fov: clamp((2 * Math.atan(Math.tan(((high - low) / 2) * 1.12) / open)) / DEG, 34, 70),
+      }
+    }
+    const last: Shot = {
+      ...over(),
       seconds: seconds * 0.35,
-      fov: clamp(((high - low) / DEG) * 1.18, 34, 66),
       handheld: 0.3,
-      begin: face,
-    })
+      // Both may have moved since the introduction began.
+      begin: () => {
+        Object.assign(last, over())
+        face()
+      },
+    }
+    shots.push(last)
     face()
   }
   return playShots(cam, shots, { blendIn: 0, blendOut: 1.1 })

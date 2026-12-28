@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useHold } from '../components/controls.tsx'
 import { Button, Group, Icon, Legend, type LegendItem, useAction, useFrame, useStickToEnd, useUi } from '../components/index.tsx'
 import type { DialogueChoice, DialogueLine } from '../models/index.ts'
+import { FILM_BAR } from '../screens.ts'
 import { fade, sheet } from '../sheet.ts'
 
 sheet(
@@ -318,7 +319,7 @@ sheet(
   'cutscene',
   `
   .letterbox { position: absolute; inset: 0; pointer-events: none; }
-  .letterbox::before, .letterbox::after { content: ''; position: absolute; inset-inline: 0; height: 11.5%; background: #000; animation: gf-bar 0.9s var(--ease) both; }
+  .letterbox::before, .letterbox::after { content: ''; position: absolute; inset-inline: 0; height: ${FILM_BAR * 100}%; background: #000; animation: gf-bar 0.9s var(--ease) both; }
   .letterbox::before { inset-block-start: 0; transform-origin: top; }
   .letterbox::after { inset-block-end: 0; transform-origin: bottom; }
   .screen[data-leaving] .letterbox::before, .screen[data-leaving] .letterbox::after { scale: 1 0; transition: scale var(--exit); }
