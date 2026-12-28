@@ -32,8 +32,15 @@ sheet(
 /**
  * Fade a part of the HUD in while it has something to say, and out a moment
  * after it's done. Touches the page only when the answer changes.
+ *
+ * Players can choose to keep the HUD on screen all the time. A `passing` part
+ * goes anyway, because there is nothing left for it to show.
  */
-export function usePresence<T extends HTMLElement = HTMLDivElement>(needed: () => boolean, linger = 3, never?: () => boolean) {
+export function usePresence<T extends HTMLElement = HTMLDivElement>(
+  needed: () => boolean,
+  linger = 3,
+  { never, passing = false }: { never?: () => boolean; passing?: boolean } = {},
+) {
   const ui = useUi()
   const ref = useRef<T>(null)
   const left = useRef(0)
@@ -41,7 +48,7 @@ export function usePresence<T extends HTMLElement = HTMLDivElement>(needed: () =
   useFrame((dt) => {
     left.current = needed() ? linger : left.current - dt
     if (never?.()) left.current = 0
-    const on = left.current > 0 || (!never?.() && ui.settings.on('accessibility.hudAlways'))
+    const on = left.current > 0 || (!passing && !never?.() && ui.settings.on('accessibility.hudAlways'))
     if (on === shown.current || !ref.current) return
     shown.current = on
     ref.current.toggleAttribute('data-on', on)

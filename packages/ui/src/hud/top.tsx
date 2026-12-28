@@ -8,12 +8,14 @@ import { Bar, Statuses } from './vitals.tsx'
 
 /** Layout units per degree of turn. */
 const DEG = 6.6
-const HALF = 62
+/** How wide the compass is at most, in layout units. */
+const WIDE = 820
 
 sheet(
   'hud-top',
   `
-  .compass { inset-block-start: max(26u, env(safe-area-inset-top)); left: 50%; width: 820u; height: 74u; margin-inline-start: -410u; direction: ltr; overflow: hidden; mask: linear-gradient(90deg, transparent, #000 20% 80%, transparent); }
+  /* As wide as the space between the tasks and their mirror image. */
+  .compass { --wide: max(360u, min(var(--most, ${WIDE}u), 100% - 2 * (var(--right) + var(--aside) + 28u))); inset-block-start: max(26u, env(safe-area-inset-top)); left: 50%; width: var(--wide); height: 74u; margin-left: calc(var(--wide) / -2); direction: ltr; overflow: hidden; mask: linear-gradient(90deg, transparent, #000 20% 80%, transparent); }
   .compass-strip { position: absolute; left: 50%; top: 0; height: 30u; width: calc(${900 * DEG} * var(--u)); will-change: transform;
     background: repeating-linear-gradient(90deg, var(--world) 0 2u, transparent 2u ${15 * DEG}u) ${-DEG * 0}u 100% / auto 9u repeat-x; }
   .compass-strip span { position: absolute; top: -3u; translate: -50% 0; font: var(--weight-heading) calc(27 * var(--t))/1 var(--font-heading); text-transform: var(--case-heading); padding-inline: 10u; }
@@ -25,7 +27,7 @@ sheet(
   .compass-mark[data-kind="enemy"] { color: var(--glow-bad); }
   .compass-far { position: absolute; top: 5u; left: 19u; font-size: calc(17 * var(--t)); line-height: 1; white-space: nowrap; }
   .compass-mark[data-quiet] .compass-far { visibility: hidden; }
-  &[data-size="compact"] .compass { width: 520u; margin-inline-start: -260u; }
+  &[data-size="compact"] .compass { --most: 520u; }
   &[data-size="compact"][data-orient="portrait"] .compass { display: none; }
 
   .boss { inset-block-start: max(40u, env(safe-area-inset-top)); left: 50%; --wide: min(1080u, 88%); width: var(--wide); margin-left: calc(var(--wide) / -2); display: grid; justify-items: center; }
@@ -43,11 +45,13 @@ sheet(
   &[data-size="compact"] .boss { width: 640u; margin-left: -320u; inset-block-start: max(20u, env(safe-area-inset-top)); }
   &[data-size="compact"][data-orient="portrait"] .boss { width: 88%; margin-left: -44%; inset-block-start: 190u; }
 
-  .aside { position: absolute; inset-block-start: var(--top); inset-inline-end: var(--right); width: 390u; display: grid; gap: 26u; justify-items: stretch; }
+  .hud { --aside: 390u; }
+  &[data-size="compact"] .hud { --aside: 300u; }
+  .aside { position: absolute; inset-block-start: var(--top); inset-inline-end: var(--right); width: var(--aside); display: grid; gap: 26u; justify-items: stretch; }
   .objectives { position: static; display: grid; gap: 18u; }
-  /* The combo and the tasks share a place, and the combo wins it. */
+  /* The tasks share their place with the combo, and a boss's bar reaches into it. Both go first. */
   .objectives[data-on] { transition: opacity 0.3s 0.3s; }
-  .hud:has(.combo[data-on]) .objectives { opacity: 0; transition: opacity 0.05s; }
+  .hud:has(:is(.combo, .boss)[data-on]) .objectives { opacity: 0; transition: opacity 0.05s; }
   .objective { position: relative; padding-inline-start: 30u; }
   .objective::before { content: ''; position: absolute; inset-inline-start: 2u; inset-block-start: 0.42em; width: 12u; height: 12u; rotate: 45deg; background: var(--glow-gold); box-shadow: 0 0 0 1.5u var(--world-shade); }
   .objective h3 { font: var(--weight-heading) calc(28 * var(--t))/1.15 var(--font-heading); text-transform: var(--case-heading); letter-spacing: var(--track-heading); margin-block-end: 5u; }
@@ -56,7 +60,7 @@ sheet(
   .objective li[data-optional] { font-style: italic; }
   .objective .num { flex: none; font-style: normal; }
   .objective[data-news] h3 { animation: gf-rise 0.5s both; }
-  &[data-size="compact"] .aside { width: 300u; gap: 12u; }
+  &[data-size="compact"] .aside { gap: 12u; }
   &[data-size="compact"] .objective h3 { font-size: calc(23 * var(--t)); }
   &[data-size="compact"] .objective li:nth-child(n + 2) { display: none; }
 
@@ -89,7 +93,9 @@ export function Compass() {
   const { hud, t, locale } = ui
   const strip = useRef<HTMLDivElement>(null)
   const marks = useRef<HTMLDivElement>(null)
-  const turned = useRef({ heading: Number.NaN, unit: 0, scale: 0, marks: null as unknown })
+  const turned = useRef({ heading: Number.NaN, unit: 0, page: null as unknown, marks: null as unknown })
+  /** Degrees that fit on each side of the middle. */
+  const half = useRef(WIDE / 2 / DEG)
   /** Where each mark is on the strip, in layout units. NaN for hidden ones. */
   const spots = useRef<number[]>([])
   const ref = usePresence(
@@ -99,23 +105,26 @@ export function Compass() {
       return moved || hud.markers.peek().some((m) => m.kind === 'quest' || m.kind === 'waypoint')
     },
     6,
-    () => !!hud.boss.peek(),
+    { never: () => !!hud.boss.peek() },
   )
   useFrame(() => {
     const heading = hud.heading.peek()
     const list = hud.markers.peek()
     const scale = ui.settings.num('accessibility.hudScale')
     const unit = ui.playUnit.peek() * scale
+    const page = ui.page.peek()
     const last = turned.current
-    if (Math.abs(heading - last.heading) < 0.03 && last.unit === unit && last.marks === list) return
-    turned.current = { heading, unit, scale, marks: list }
+    if (Math.abs(heading - last.heading) < 0.03 && last.unit === unit && last.page === page && last.marks === list) return
+    if (last.unit !== unit || last.page !== page) half.current = (ref.current?.clientWidth || WIDE * unit) / unit / 2 / DEG
+    turned.current = { heading, unit, page, marks: list }
     if (strip.current) strip.current.style.transform = `translateX(${(-(heading + 270) * DEG * unit).toFixed(1)}px)`
     const xs = spots.current
     xs.length = list.length
     list.forEach((m, i) => {
       let d = ((m.bearing - heading + 540) % 360) - 180
-      const out = Math.abs(d) > HALF - 12
-      if (out && speaks(m)) d = Math.sign(d) * (HALF - 22)
+      const out = Math.abs(d) > half.current * 0.8
+      // Where the ends begin to fade.
+      if (out && speaks(m)) d = Math.sign(d) * half.current * 0.64
       xs[i] = out && !speaks(m) ? Number.NaN : d * DEG
     })
     list.forEach((m, i) => {
@@ -173,7 +182,7 @@ export function Boss() {
   const last = useRef(now)
   if (now) last.current = now
   const b = last.current
-  const ref = usePresence(() => !!hud.boss.peek(), 0.6)
+  const ref = usePresence(() => !!hud.boss.peek(), 0.6, { passing: true })
   return (
     <div class="hud-part boss over-world" ref={ref} data-staggered={b?.staggered ? '' : undefined}>
       {b && (

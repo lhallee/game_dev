@@ -243,6 +243,29 @@ describe('the HUD', () => {
     s.end()
   })
 
+  it('lets a boss go once it is beaten, even for players who keep everything on screen', async () => {
+    const s = await hud()
+    await s.do(() => s.ui.settings.set('accessibility.hudAlways', true))
+    const on = (part: string) => $(s, part)?.hasAttribute('data-on')
+    await s.run(0.1)
+    expect(on('.boss')).toBe(false)
+    expect(on('.objectives')).toBe(true)
+    await s.do(() => {
+      s.ui.hud.boss.value = { id: 'giant', name: 'The Giant', hp: 50, maxHp: 100, phase: 1, phases: 2 }
+    })
+    await s.run(0.1)
+    expect(on('.boss')).toBe(true)
+    await s.do(() => {
+      s.ui.hud.boss.value = null
+    })
+    // Its empty bar stays for a moment, so that people see the last of it go.
+    await s.run(0.3)
+    expect(on('.boss')).toBe(true)
+    await s.run(0.5)
+    expect(on('.boss')).toBe(false)
+    s.end()
+  })
+
   it('goes away under menus and title cards, and comes back', async () => {
     const s = await hud()
     const hidden = () => $(s, '.hud')?.hasAttribute('data-hidden')
