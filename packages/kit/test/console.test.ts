@@ -57,6 +57,17 @@ describe('the developer console', () => {
     expect(foes()).toHaveLength(0)
   })
 
+  it('wins a boss fight at once, whatever phase it is in', async () => {
+    await run('fight the-warden')
+    kit.game.advance(1)
+    const [fight] = kit.game.service('ai').fights
+    expect(fight.state).not.toBe('won')
+    expect(await run('win')).toBe('Struck 1')
+    kit.game.advance(6)
+    expect(fight.state).toBe('won')
+    fight.dispose()
+  })
+
   it('changes the hour, the bag, and the level', async () => {
     expect(await run('hour 21.5')).toBe('Day 1, 21:30')
     const { hero } = kit.game.service('rpg')

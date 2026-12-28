@@ -140,11 +140,18 @@ export function bindConsole(kit: Kit): void {
   if (combat) {
     ui.command('win', 'Defeat every enemy near you', () => {
       const p = world.need(me(), Transform).position
-      const all = combat.near(p, 80, (e) => combat.hostile(me(), e) && !world.need(e, Combatant).dead)
+      const all = new Set<Entity>()
+      world.each([Combatant, Transform], (e, c, t) => {
+        // The arm of a giant falls with the giant.
+        if (!c.dead && t.position.distanceTo(p) < 80 && combat.hostile(me(), e)) all.add(ai?.ownerOf(e) ?? e)
+      })
       const end = hitSpec({ damage: 1e6, blockable: false, parryable: false, dodgeable: false, tags: ['console'] })
-      for (const e of all)
+      for (const e of all) {
+        // Bosses can't be hurt while they make an entrance, and hold on until their next phase has begun. Not this time.
+        Object.assign(world.need(e, Combatant), { floor: 0, protected: false })
         combat.strike(e, end, { attacker: me(), at: world.need(e, Transform).position, direction: new Vector3(0, 0, -1) })
-      return `Struck ${all.length}`
+      }
+      return `Struck ${all.size}`
     })
     let safe = false
     combat.modifiers.push((hit) => {
