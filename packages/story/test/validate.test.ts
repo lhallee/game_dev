@@ -6,6 +6,7 @@ import {
   collectContent,
   commitDeed,
   completeObjective,
+  defineBarks,
   defineCampaign,
   defineCodex,
   defineDeed,
@@ -35,6 +36,7 @@ import {
   questGraph,
   questIs,
   reach,
+  sayBark,
   sendSignal,
   signal,
   simulateStory,
@@ -58,6 +60,25 @@ test('a sound story has nothing to report', () => {
 })
 
 describe('mistakes are found before anyone plays', () => {
+  test('remarks for a moment that never comes', () => {
+    const remarks = defineBarks({
+      id: 'remarks',
+      who: 'anyone',
+      lines: [
+        { on: 'greet', say: 'Morning.' },
+        { on: 'victroy', say: 'We won!' },
+        { on: 'high-tide', say: 'Up it comes.' },
+        { on: 'low-tide', say: 'Out it goes.' },
+      ],
+    })
+    const tide = defineScene({ id: 'tide', cast: {}, cues: [{ do: sayBark(keeper, 'high-tide') }] })
+    const found = problems(changed({ remarks, tide })).filter((p) => p.includes('bark set'))
+    expect(found).toEqual([
+      'warning bark set remarks > line 2: Nobody speaks up on "victroy" by themselves. Did you mean "victory"?',
+      `warning bark set remarks > line 4: Nobody speaks up on "low-tide" by themselves. Trigger it with \`sayBark\`, or if code does, say so with content.fromCode('moment', 'low-tide').`,
+    ])
+  })
+
   test('misspelled ids, with a guess at what was meant', () => {
     const talkTo = defineDialogue({
       id: 'extra',

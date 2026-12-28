@@ -136,8 +136,8 @@ export const barks = defineBarks({
   lines: [
     { on: 'greet', say: ['Morning.', 'You again.'] },
     { on: 'greet', say: 'It shines!', if: facts.is('lamp', 'lit'), priority: 1 },
-    { on: 'dusk', say: 'Good to have company.', if: facts.has('knows-keeper') },
-    { on: 'dusk', say: 'At least the can is full.', if: facts.atLeast('oil', 2) },
+    { on: 'idle', say: 'Good to have company.', if: facts.has('knows-keeper') },
+    { on: 'idle', say: 'At least the can is full.', if: facts.atLeast('oil', 2) },
   ],
 })
 export const opening = defineScene({

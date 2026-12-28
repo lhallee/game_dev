@@ -286,7 +286,10 @@ effectKind('run', {
 })
 effectKind('bark', {
   apply: (e, s) => void s.barks.say(e.who, e.bark),
-  visit: (e, v) => v.ref('person', e.who),
+  visit: (e, v) => {
+    v.ref('person', e.who)
+    v.can('moment', e.bark)
+  },
 })
 effectKind('pass', {
   apply: (e, s) => s.clock.advance(e.pass),

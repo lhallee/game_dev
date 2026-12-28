@@ -140,12 +140,7 @@ export interface BarksDef {
    */
   who: readonly Ref<'person'>[] | { role: string } | { faction: Ref<'faction'> } | 'anyone'
   lines: readonly {
-    /**
-     * The moment. In a game made with @gf/kit people speak up by themselves on
-     * 'greet', 'idle', 'chat' (with each other), 'marvel' (at magic),
-     * 'startled', 'scared', 'excuse' (someone in their way), and on the
-     * weather by its name: 'rain', 'snow', 'fog'. A game can trigger others.
-     */
+    /** The moment: one of `barkMoments`, or one that the game triggers with `sayBark`. */
     on: string
     say: string | readonly string[]
     if?: Condition
@@ -158,6 +153,23 @@ export interface BarksDef {
   cooldown?: number
 }
 export const defineBarks = (barks: BarksDef): Made<'barks', BarksDef> => made('barks', barks)
+
+/** When people speak up by themselves in a game made with @gf/kit. A game that announces more can add them here. */
+export const barkMoments: Set<string> = new Set([
+  'greet',
+  'idle',
+  'chat', // with each other
+  'play', // children, with each other
+  'marvel', // at magic
+  'startled',
+  'scared',
+  'excuse', // someone in their way
+  'victory', // after a fight close by
+  // Companions: getting an order, going down, being helped up.
+  ...['follow', 'stay', 'attack', 'down', 'thanks'],
+  // The weather, by its name.
+  ...['clear', 'fair', 'overcast', 'fog', 'drizzle', 'rain', 'storm', 'sleet', 'snow', 'blizzard'],
+])
 
 /** Someone who speaks in passing without being in the story: one of the many people of a town. */
 export interface Passerby {

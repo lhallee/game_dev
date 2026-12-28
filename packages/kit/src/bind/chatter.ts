@@ -3,14 +3,18 @@ import { Actor, type Passerby } from '@gf/story'
 import type { Townsfolk } from '../townsfolk.ts'
 import { Every } from './live.ts'
 
-/** Meters within which the player catches what someone says to them, and what people say to each other. */
+/** Meters within which the player catches what someone says to them, what people say to each other, and what they shout after a fight. */
 const EARSHOT = 9
 const OVERHEAR = 6
+const SHOUT = 30
+/** Seconds between the end of a fight and the first word about it. */
+const BREATH = 2.5
 
 /**
  * Lets people say what was written for them with `defineBarks`, whenever the
  * AI has them speak up: when they greet the player, watch magic, or run. Now
- * and then someone close by remarks on the weather, or on nothing much.
+ * and then someone close by remarks on the weather, or on nothing much. After
+ * a fight is won, whoever is nearest has a word about it.
  */
 export function bindChatter(game: Game, folk: Townsfolk | null): void {
   const story = game.maybe('story')
@@ -37,6 +41,22 @@ export function bindChatter(game: Game, folk: Townsfolk | null): void {
     const said = story.barks.say(who, line)
     if (said) quiet = game.time.elapsed + said.seconds + (line === 'chat' ? 5 : 1)
   })
+
+  events.on('story:encounter', ({ change }) => {
+    if (change === 'won') game.timeline.after(BREATH, () => cheer())
+  })
+  const cheer = () => {
+    if (story.busy) return
+    const near = ai.life.people.filter((m) => !m.dead && !m.asleep && away(m.entity) < SHOUT)
+    near.sort((a, b) => away(a.entity) - away(b.entity))
+    for (const m of near) {
+      const who = speaker(m.entity)
+      const said = who && story.barks.say(who, 'victory', true)
+      if (!said) continue
+      quiet = game.time.elapsed + said.seconds + 4
+      return
+    }
+  }
 
   const now = new Every(4, 6)
   game.system('fixed', Order.fixed.logic + 30, 'kit:chatter', (dt) => {

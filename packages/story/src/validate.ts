@@ -1,8 +1,8 @@
 import type { StringTable } from '@gf/core'
 import { campaignTree, flatten } from './campaign.ts'
 import { type Condition, describeCondition, idNamer, type Possibility, possible, visitCondition, whyImpossible } from './conditions.ts'
-import { allKinds, type Content, type ContentKind, idOf, kindInfo, refInfo, refKind, unknown, type Visitor } from './content.ts'
-import { type DialogueDef, dialogueEdges, dialogueStarts } from './dialogue.ts'
+import { allKinds, type Content, type ContentKind, closest, idOf, kindInfo, refInfo, refKind, unknown, type Visitor } from './content.ts'
+import { barkMoments, type DialogueDef, dialogueEdges, dialogueStarts } from './dialogue.ts'
 import { visitEffects } from './effects.ts'
 import { type FactSpec, startValue } from './facts.ts'
 import { nextList, type Objective, type QuestDef } from './quests.ts'
@@ -410,6 +410,21 @@ export function validateContent(content: Content, o: ValidateOptions = {}): Issu
     else
       for (const k of Object.keys(q.outcomes))
         if (!ends.includes(k)) add('warning', 'quest', q.id, `${path} > outcome ${k}`, 'The quest can never end this way.')
+  }
+
+  const announced = new Set([...barkMoments, ...found.causes.flatMap((c) => (c.what === 'moment' ? [c.to] : []))])
+  for (const b of content.all('barks')) {
+    for (const [i, { on }] of b.lines.entries()) {
+      if (announced.has(on) || content.code.has(`moment ${on}`)) continue
+      const near = closest(on, [...announced])
+      add(
+        'warning',
+        'barks',
+        b.id,
+        `bark set ${b.id} > line ${i + 1}`,
+        `Nobody speaks up on "${on}" by themselves.${near ? ` Did you mean "${near}"?` : ` Trigger it with \`sayBark\`, or if code does, say so with content.fromCode('moment', '${on}').`}`,
+      )
+    }
   }
 
   unused(content, found, reach, add)

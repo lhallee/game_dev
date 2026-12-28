@@ -26,6 +26,7 @@ const talk = defineBarks({
     { on: 'greet', say: ['Morning to you.'] },
     { on: 'chat', say: ['And then the goat ate it.'] },
     { on: 'rain', say: ['My washing!'] },
+    { on: 'victory', say: ['You showed them!'] },
   ],
 })
 const own = defineBarks({ id: 'ada-says', who: [ada], lines: [{ on: 'greet', say: ['It’s me, Ada.'] }] })
@@ -164,6 +165,23 @@ describe('townsfolk', () => {
     game.world.need(e, Transform).position.copy(me).x += 2
     game.events.emit('ai:bark', { entity: e, line: 'greet', to: kit.player as Entity } as never)
     expect(heard).toContain('It’s me, Ada.')
+  })
+
+  it('have a word about a fight that was won close by', async () => {
+    kit = await headless(def())
+    const { game } = kit
+    const heard: string[] = []
+    const won = () => {
+      heard.length = 0
+      game.events.emit('story:encounter', { encounter: 'wolves', change: 'won' } as never)
+      game.advance(6)
+    }
+    game.events.on('story:line', ({ line }) => void heard.push(line.text))
+    won()
+    expect(heard.filter((l) => l === 'You showed them!')).toHaveLength(1)
+    await kit.travel('moor')
+    won()
+    expect(heard).toEqual([])
   })
 
   it('can be left out, or be different people in different towns', async () => {

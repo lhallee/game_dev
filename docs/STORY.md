@@ -114,7 +114,32 @@ A schedule is a list of `[hour, activity, 'home' | 'work' | place]`, with `excep
 
 **Word gets around.** `commitDeed(brokeTheDam)` is seen by whoever is there and retold to their friends. Each person judges it by their faction's `values`, and that moves bonds and standing. Ask `knowsOf(maren, brokeTheDam)` to have her bring it up.
 
-**Barks** are things people say without being asked: `greet`, `idle`, `fight`, `hurt`, `victory`, `rain`, or a moment of your own.
+**Remarks** are what people say without being asked. Each is tied to a moment, and whoever it suits speaks up when the moment comes.
+
+```ts
+export const streetTalk = defineBarks({
+  id: 'street-talk',
+  who: { role: 'townsfolk' }, // or [maren, tobin], { faction: villagers }, or 'anyone'
+  lines: [
+    { on: 'greet', say: ['Morning. I think.', 'Mind the goats.'] },
+    { on: 'greet', if: questIs(lowWater, 'agreement'), priority: 1, say: 'Hear that? That’s the mill.' },
+    { on: 'rain', say: 'Good for the beans, at least.' },
+  ],
+})
+```
+
+| Moment | When |
+| --- | --- |
+| `greet` | The player comes close, or talks to someone who has no conversation |
+| `idle`, and the weather by name: `rain` `snow` `fog` `storm` ... | Now and then, while the player is near |
+| `chat`, `play` | Among themselves. `play` is for children. |
+| `marvel` `startled` `scared` | They see magic, jump, or run |
+| `excuse` | Someone is in their way |
+| `victory` | A fight close by has just been won |
+| `follow` `stay` `attack` `down` `thanks` | Companions, when they get an order, fall, or are helped up |
+| A word of your own | `sayBark(maren, 'word')` in any effect |
+
+**Nobody writes every person in a town.** The kit fills the streets with people who have homes, work, and habits, but no part in the story. Remarks are all they say, so write a handful for each group. Everyone counts as `townsfolk`, and as `child`, `grown`, or `old`, and those who work outdoors also by their trade: `smith`, `farmer`, `woodcutter`, `fisher`, `cook`, or `washer`. Raise the `priority` of what they say after something big has happened, and the whole town seems to have heard.
 
 ## Conversations
 
