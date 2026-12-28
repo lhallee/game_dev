@@ -51,6 +51,8 @@ Give them to the game with `looks`, and say who wears what with `roles` if the i
 
 At least three conversations, chosen by conditions: meeting for the first time, seeing them again, and after something important happened. Add two or three `barks`, short lines said to nobody in particular, for work, weather, and danger. Formats are in `docs/STORY.md`, and how to write them well is in `/write-campaign`.
 
+Everyone else in a town is there already: people who live, work, and shop, without names or stories. They need remarks, too, chosen by role with `defineBarks({ who: [{ role: 'smith' }], ... })` or `who: 'anyone'`. How a whole town dresses comes from `defineFolk` in `@gf/anim`, named in the world's `towns.folk`.
+
 Their voice is made from their name. `defineVoice('ada', { pitch: 190, breath: 0.1, lilt: 0.8 })` changes it.
 
 ## 5. Let them live

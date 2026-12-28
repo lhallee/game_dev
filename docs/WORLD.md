@@ -2,6 +2,14 @@
 
 Pick a place and a year, and that piece of the planet becomes the ground at 1:1 scale: surveyed heights, plants and coasts worked back to that year, and the right sun, stars, and climate overhead. The gallery's `historical-eras` page shows two places then and now. For invented land, use `noiseSource` instead.
 
+One command starts a game there, with a village on level ground, a hill to climb, a road between them, and the land saved with the game:
+
+```bash
+pnpm new-game last-boats --title "The Last Boats" --place "Lofoten, Norway" --year 1890
+```
+
+This is what it writes, and what to use by hand:
+
 ```ts
 import '@gf/world/eras/geiranger-950'
 import { defineGame } from '@gf/kit'
@@ -36,6 +44,7 @@ Without the kit, use `landModule({ source })`, `applySky(environment, frame, dat
 | `pnpm world find Geirangerfjord` | Where it is |
 | `pnpm world info Geirangerfjord --year 950` | Climate, daylight, heights, ground cover, settlements, neighbors |
 | `pnpm world preview Geirangerfjord --year 950 --beside 2021 --size 20km` | Maps of both years in `.cache/maps`. **Open the picture** |
+| `pnpm world sites Geirangerfjord --year 950 --size 12km --for village,bluff` | Where things could go, best first, with positions to paste and a numbered map. `--game my-game --around old-mill` looks at a game's own land, real or invented |
 | `pnpm world profile Geirangerfjord --toward southeast --length 12km --year 950` | Heights along a line, to see whether anyone could walk it. Also takes two places |
 | `pnpm world bake Geirangerfjord --year 950 --width 10km --heights --game my-game` | The pack your game ships, and the call that uses it |
 | `pnpm world verify games/my-game/public/land/geirangerfjord` | Whether a pack is sound. Without a folder, checks the whole pipeline against surveyed places |
@@ -57,6 +66,21 @@ A place can also be `"62.105, 7.094"`, `"12 km north of Kyoto"`, or `"between Os
 | Hourly weather | Invented to add up to that climate | Only on average |
 | Sun, moon, stars | Calculated | Yes |
 | Settlements, roads, people | Era packs only | As much as each entry says |
+
+## Put things on it
+
+`surveyLand` is what `pnpm world sites` uses, for code that places things by itself. It works on any land:
+
+```ts
+const survey = await surveyLand(land, { x: 0, z: 0, reach: 3000 })
+const [village] = await survey.find('village', { near: { x: 0, z: 0 } })
+const [hill] = await survey.find('summit', { near: village, beyond: 400, within: 1500, walkable: true })
+const way = await survey.way(village, hill)   // points, length, climb, the steepest stretch, and how much of it is wet
+```
+
+It looks for a village, harbor, summit, bluff, lookout, meadow, clearing, waterside, or pass, and each answer says in a sentence what's there.
+
+`withRoads(land, roads)` lays roads that take the easiest walk through a few points, and `withTowns(withRoads(land, roads), { sites })` builds towns whose main street follows them. A game made with the kit writes `roads` and `towns` in its world instead. Roads ford streams; there are no bridges yet.
 
 ## Write an era
 

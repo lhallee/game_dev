@@ -19,6 +19,8 @@ Each step finds problems the one before it can't. Fix what a step finds before y
 | In a page | `pnpm playtest <slug> --browser` | Longer | Errors in drawing and menus. Photographs every scene, conversation, and fight |
 | By hand | `pnpm dev <slug>` | A person | Whether it's any good |
 
+To start later in the story, add `--from <act, chapter, or beat>` to `playtest` and `shot`, or `?from=` to the address of the page. Everything before it is decided the way a player might have.
+
 A person playing by hand can skip to what they want to try. The backquote key opens a console: `go <place>`, `spawn <enemy>`, `fight <boss>`, `hour 21`, `level 5`, `safe`, and more under `help`.
 
 Three scenarios come with every game: `story` follows the campaign to its end, `wander` runs around, and `mash` presses everything. Name one to run only that. `--seed 7` makes other choices; try three seeds before you call something fine.

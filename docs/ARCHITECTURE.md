@@ -127,6 +127,25 @@ Target: 60 frames per second at 1080p on a mid-range laptop GPU from 2021 (`medi
 
 How we stay inside it: instancing for anything repeated more than a few times, GPU culling for vegetation, texture arrays instead of many materials, pooled effects, no allocation in per-frame loops, and materials warmed up during loading. Check `render.quality` for counts and distances, and make every feature degrade gracefully when it's off.
 
+## What the kit adds
+
+`@gf/kit` is the only package that knows all the others. `docs/GAMES.md` is the guide for making a game with it. Inside, each file connects one thing:
+
+| File | Connects |
+|---|---|
+| `define.ts`, `check.ts` | The game definition, and the check that names everything misspelled or missing |
+| `modules.ts` | Which modules run, in which order. Services that need each other are created here |
+| `kit.ts`, `boot.ts`, `headless.ts` | Title, new game, loading, travel, and the same game without a screen |
+| `houses.ts`, `ways.ts`, `clearings.ts` | The story's places to towns, roads, and open ground |
+| `cast.ts`, `townsfolk.ts`, `residents.ts` | The story's people and everyone else to bodies near the player |
+| `senses.ts`, `sky.ts` | Light, cover, noise, and weather to what people notice and do |
+| `stage.ts`, `framing.ts` | Conversations and scenes to cameras |
+| `foes.ts` | Encounters to enemies, bosses, and arenas |
+| `bind/` | Services to menus, HUD, map, settings, and saves |
+| `feel/` | Combat events to hit stop, shake, light, sound, and effects |
+
+If a feature needs two packages that don't know each other, it belongs here, driven by their events.
+
 ## Adding a package
 
 1. `packages/<name>` with a `package.json` like its neighbors, `src/index.ts`, and `test/`.

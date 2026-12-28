@@ -42,7 +42,7 @@ material.colorNode = Fn(() => {
 | Bumps | `normalNode = normalMap(tex, scale)` |
 | Shape or motion | `positionNode`, in local space. If it moves by itself, also assign `positionPrevious` when `builder.needsPreviousData()`, or motion blur smears it. `scatter-place.ts` in render shows how |
 | Leaves and grass with borrowed normals | `side: DoubleSide` and `normalNode = normalViewGeometry`, or three flips the normal on back faces |
-| Glow | `emissiveNode`. Bloom starts at 1.6 and up |
+| Glow | `emissiveNode`. Bloom starts at 1.6 and up. Multiply by `env.u.display`, or the automatic exposure makes it blinding by day and dull at night |
 | Cutouts | `opacityNode` with `alphaTest`, or `maskNode` |
 | How light behaves | `traits` on `SurfaceMaterial`: rim, translucency, scatter, strands, wrap, cel, mirror |
 | The whole picture | `render.pipeline.addStage(name, order, (hdr, ctx) => newHdr)`, before bloom. `ctx` has depth, normals (`ctx.normalAt.sample(uv)`), glow, and velocity |

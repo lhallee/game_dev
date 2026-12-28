@@ -32,11 +32,13 @@ It creates `games/<name>`, writes a design bible with you, picks a place and tim
 By hand:
 
 ```bash
-pnpm new-game sky-courier --title "Sky Courier" --place "Lofoten, Norway" --year 1890
-pnpm dev sky-courier
+pnpm new-game last-boats --title "The Last Boats" --place "Lofoten, Norway" --year 1890
+pnpm dev last-boats
 ```
 
-Then edit `games/sky-courier/src/game.ts`. A game is mostly data: where and when, who you play, which spells and weapons, who lives there, and what happens.
+That finds level ground for a village near the real Lofoten and a hill to climb, saves the land as it was in 1890, and starts a small complete story there. Leave out `--place` for an invented land.
+
+Then change it piece by piece. A game is mostly data: where and when, who you play, which spells and weapons, who lives there, and what happens. [docs/GAMES.md](docs/GAMES.md) is the guide.
 
 ## Give a game its own repository
 
@@ -89,8 +91,9 @@ Skills in `.claude/skills` are the recipes they follow. You can run them yoursel
 | `pnpm dev <game>` | Play with live reload |
 | `pnpm gallery` | Browse the techniques |
 | `pnpm shot <page>` | Take a picture without a graphics card |
+| `pnpm story <game>` | Play the story hundreds of times on paper to find dead ends |
 | `pnpm playtest <game>` | Bots play the game and report what broke |
-| `pnpm world find <name>` | Look up a place, then preview or bake its map |
+| `pnpm world find <name>` | Look up a place, then preview it, find good spots, or bake its map |
 | `pnpm assets search polyhaven <words>` | Find free CC0 materials and models |
 | `pnpm check` | Types, tests, and lint |
 | `pnpm build <game>` | Static files ready for any web host |

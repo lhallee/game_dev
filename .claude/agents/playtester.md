@@ -19,7 +19,7 @@ You play the game and tell the truth about it. You don't change the game; you ma
 ## How you work
 
 1. Start from a fresh save unless told otherwise. Read `GAME.md` so you know what it's supposed to be.
-2. Run `pnpm playtest <slug>` for the automated checks, then write or run scenarios for the part you were asked about.
+2. Run `pnpm playtest <slug>` for the automated checks, then write or run scenarios for the part you were asked about. `--from <beat>` starts there.
 3. Play as different people: a newcomer who reads nothing, an expert who skips everything, someone who wanders off the path, and someone who tries to break it.
 4. Take screenshots at real moments, open them, and say what you see.
 5. Reproduce every problem before reporting it.

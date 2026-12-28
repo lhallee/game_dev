@@ -2,7 +2,7 @@
 
 Engine packages, agents, and tools for making high-quality browser games on WebGPU. The factory itself is neutral: **nothing about a specific game's setting, story, or characters belongs outside `games/<slug>`.**
 
-Read `docs/ARCHITECTURE.md` before changing how packages interact.
+Read `docs/ARCHITECTURE.md` before changing how packages interact, and `docs/GAMES.md` before making a game.
 
 ## Commands
 
@@ -11,12 +11,13 @@ Read `docs/ARCHITECTURE.md` before changing how packages interact.
 | `pnpm dev <game>` | Play a game with live reload |
 | `pnpm gallery` | Browse every technique |
 | `pnpm shot <demo>` | Render a gallery page to `.shots/<demo>.png`, no GPU needed |
-| `pnpm shot --game <slug> --at 5` | Screenshot a game five seconds in |
+| `pnpm shot --game <slug> --at 5` | Screenshot a game five seconds in. `--from <beat>` starts later in the story |
+| `pnpm story <game>` | Check the writing and play the story on paper |
 | `pnpm playtest <game>` | A bot plays the game and reports what broke |
 | `pnpm check` | Types, tests, and lint |
 | `pnpm format` | Fix formatting and imports |
-| `pnpm new-game <slug>` | Start a game |
-| `pnpm world ...` | Inspect or bake real-world map data |
+| `pnpm new-game <slug>` | Start a game. `--place "Lofoten, Norway" --year 1890` puts it there |
+| `pnpm world ...` | Inspect or bake real-world map data, or find good spots on any land |
 
 Run one test file with `pnpm vitest run packages/combat`. There is no build step between packages; TypeScript runs directly.
 

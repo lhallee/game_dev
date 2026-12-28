@@ -364,7 +364,8 @@ function once<T>(jobs: Map<string, Promise<T>>, key: string, run: () => Promise<
   return job
 }
 
-const claims = (o: TownSiteOptions, s: LandFeature) => between(o, s.points[0]) < Math.max(o.radius ?? 0, s.size, 60) / 2
+/** If the middle of one town lies inside the other, they're the same town. */
+const claims = (o: TownSiteOptions, s: LandFeature) => between(o, s.points[0]) < Math.max(o.radius ?? 0, s.size, 60)
 
 /** Roads that pass near a place, cut to the part that matters to it. */
 function roadsBy(features: readonly LandFeature[], at: Spot, radius: number): TownSite['roads'] {

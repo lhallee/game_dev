@@ -25,7 +25,7 @@ Read only the feelings, top to bottom. If two neighbors are the same, change one
 
 | Step | File in `src/content/` | Check |
 |---|---|---|
-| Places on the map | `places.ts` | Someone can walk between them. `pnpm world profile`, or go there |
+| Places on the map | `places.ts` | `pnpm world sites --game <slug>` finds good ground. `roads` in `src/world.ts` connect them, and complain if there's no way |
 | People, with homes and days | `people.ts` | `/make-npc` |
 | Campaign: chapters and beats | `campaign.ts` | `pnpm story <slug> --map` draws it |
 | Quests: stages, objectives, outcomes | `quests.ts` | `pnpm story <slug>` |
@@ -57,10 +57,11 @@ Two good things that can't both happen, or two bad ones. Players must know enoug
 
 ## 6. Scenes
 
-Use one when the camera can show something the player couldn't have seen, and keep it under 20 seconds. Establish, then the face, then the thing that matters. Shots avoid walls and trees by themselves. Always skippable, and nothing important only in a scene.
+Use one when the camera can show something the player couldn't have seen, and keep it under 20 seconds. Establish, then the face, then the thing that matters. Shots avoid walls and trees by themselves, and `toward` keeps something in the background: `{ shot: 'wide', look: village, toward: hill, from: [0, 20, 60] }`. Always skippable, and nothing important only in a scene.
 
 ```bash
-pnpm playtest <slug> story --browser    # photographs every shot and conversation
+pnpm playtest <slug> story --browser               # photographs every shot and conversation
+pnpm shot --game <slug> --from <beat> --at 6       # one moment, without playing up to it
 ```
 
 ## 7. Cut

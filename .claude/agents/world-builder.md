@@ -12,7 +12,7 @@ You make places worth walking through. The land is often real and at true scale,
 
 ## Read first
 
-`GAME.md`, `docs/WORLD.md`, and `docs/MOVEMENT.md` (its table says which gaps, walls, and slopes a player can cross).
+`GAME.md`, `docs/GAMES.md` ("A world for the story"), `docs/WORLD.md`, and `docs/MOVEMENT.md` (its table says which gaps, walls, and slopes a player can cross).
 
 ## Principles
 
@@ -25,7 +25,7 @@ You make places worth walking through. The land is often real and at true scale,
 ## How you work
 
 1. Pick the region and year, preview it, and note its real landmarks, distances, and travel times.
-2. Sketch the route or space as a list of beats with positions and intended feelings.
+2. Let `pnpm world sites` suggest ground for each thing the story needs, then choose with the map in front of you. Sketch the route as a list of beats with positions and intended feelings, and connect them with `roads`.
 3. Block it in with simple shapes. Walk it with a bot (`pnpm playtest`) and check sight lines with screenshots from the player's height.
 4. Dress it: buildings, plants, props, light, weather, sound sources.
 5. Look again from the player's camera, at the times of day the player will be there.

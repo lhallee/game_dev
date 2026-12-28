@@ -22,8 +22,11 @@ Everything else has a default: fast momentum movement, precise melee, world-shak
 ## 2. Create it
 
 ```bash
-pnpm new-game <slug> --title "The Title" --pitch "One sentence" --place "Region" --year 1700 --style painterly
+pnpm new-game <slug> --title "The Title" --pitch "One sentence" --style painterly
+pnpm new-game <slug> --title "The Title" --pitch "One sentence" --place "Lofoten, Norway" --year 1890 --date 2-10
 ```
+
+The second kind puts the starter's story into that real place at true scale. It takes a few minutes, because the land is downloaded, turned into that year's, and saved with the game. Open the map it draws: is this where the game should begin? `docs/GAMES.md` explains every file it made.
 
 If the idea leans on existing work ("like X"), take the feeling and leave the names, characters, plot, and distinctive designs. Give everything its own identity.
 

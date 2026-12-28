@@ -16,12 +16,11 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { bosses, enemies } from '../packages/ai/src/index.ts'
-import type { GameDef } from '../packages/kit/src/define.ts'
 import { formatTable, Rpg, timeToKill } from '../packages/rpg/src/index.ts'
 import { extractStrings, formatIssues, formatSimulation, simulateStory, storyMap, validateContent } from '../packages/story/src/index.ts'
+import { loadGame } from './lib/game-land.ts'
 import { main, pickGame, root, UserError } from './lib/games.ts'
 
 main(async () => {
@@ -37,7 +36,7 @@ main(async () => {
     },
   })
   const game = pickGame(positionals[0])
-  const { default: def } = (await import(pathToFileURL(join(game.dir, 'src/game.ts')).href)) as { default: GameDef }
+  const def = await loadGame(game)
   const { content } = def
   if (!content) throw new UserError(`${def.title} has no story yet. Give defineGame a \`content\`; see docs/STORY.md.`)
 

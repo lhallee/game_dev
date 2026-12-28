@@ -56,7 +56,9 @@ Change one number, use the same `--seed`, and run it again.
 - **The last hit:** slow motion, silence, then the sound of what's left.
 - **Music:** a cue such as `boss`, with phases as intensity. `sound-designer` can give it a melody of its own.
 
-Put it in the story with an encounter: `arena: { radius, lock: true }`, `music`, and a `checkpoint` just outside.
+- **What's left:** a big body goes to pieces if the model has `crumble(k, gone)`. Otherwise it lies where it fell, and it's in the way.
+
+Put it in the story with an encounter: `arena: { radius, lock: true }`, `music`, and a `checkpoint` just outside. The arena closes once the player is inside, and opens when it's decided.
 
 ## 6. Look at every phase
 

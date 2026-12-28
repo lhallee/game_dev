@@ -25,6 +25,7 @@
     "world": "node tools/world.ts",
     "assets": "node tools/assets.ts",
     "factory:sync": "node tools/factory-sync.ts",
+    "techniques": "node tools/techniques.ts",
     "doctor": "node tools/doctor.ts",
     "check": "pnpm typecheck && pnpm test && pnpm lint"
   },

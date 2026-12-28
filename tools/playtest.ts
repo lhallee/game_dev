@@ -24,6 +24,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import type { PlaytestReport, Scenario } from '@gf/kit/playtest'
 import { launchBrowser, openPage } from './lib/browser.ts'
+import { loadGame } from './lib/game-land.ts'
 import { type GameInfo, main, pickGame, root } from './lib/games.ts'
 import { ensureServer } from './lib/server.ts'
 import { takeSlot } from './lib/slots.ts'
@@ -125,7 +126,7 @@ async function playHere(game: GameInfo, name: string, own: boolean): Promise<Omi
       errors.push(`${level}: ${a.map((x) => (x instanceof Error ? (x.stack ?? x.message) : String(x))).join(' ')}`)
     }
   try {
-    const { default: def } = await import(pathToFileURL(join(game.dir, 'src/game.ts')).href)
+    const def = await loadGame(game)
     // The game's own copy, whatever version that is.
     const kit = await import(pathToFileURL(createRequire(join(game.dir, 'package.json')).resolve('@gf/kit')).href)
     const scenario: Scenario | undefined = own

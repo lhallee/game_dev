@@ -25,6 +25,13 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm lint
+      - run: pnpm techniques --check
+      # Every game's story, on paper and then played by a bot, so no change leaves players stuck.
+      - run: |
+          for game in games/*/; do
+            pnpm story "$(basename "$game")"
+            pnpm playtest "$(basename "$game")"
+          done
 
   # Renders every gallery page with a software GPU, so a broken shader fails the build.
   render:
