@@ -139,6 +139,7 @@ export class Cast {
       name: story.nameOf(id, 'person'),
       home: home ? new Vector3(home.x, groundAt(game, home.x, home.z), home.z) : undefined,
       task: this.task(plan.doing, plan.place),
+      yaw: plan.place ? this.doors.facing(plan.place) : undefined,
     })
     game.world.add(e, Actor({ id }))
     if (look) this.bodies.dress(e, look)

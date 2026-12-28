@@ -3,7 +3,7 @@ import { lookFrom, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
 import type { Bodies } from './bodies.ts'
-import { clearView, coverOf, fitFov, framings, lift, openShot, type Setup, sittingFor } from './framing.ts'
+import { clearView, coverOf, fitFov, framings, lift, openFace, openShot, type Setup, sittingFor } from './framing.ts'
 import type { Sky } from './sky.ts'
 import { entityOf, groundAt } from './who.ts'
 
@@ -168,7 +168,12 @@ export class Stage {
     if (!framing) return
     const sitting = sittingFor(this.game, subject, other, seed)
     let setup = framing(sitting)
-    if (coverOf(this.game, setup.from, setup.look, setup.fov) > 0.2) {
+    const hidden = coverOf(this.game, setup.from, setup.look, setup.fov) > 0.2
+    if (hidden && other === null && !(subject instanceof Vector3)) {
+      const open = openFace(this.game, framing, sitting)
+      setup = open.setup
+      this.turned(subject, yawOf(open.facing.x, open.facing.z))
+    } else if (hidden) {
       // The other side of the line between them may be free. If not, look for any angle that is.
       const across = framing({ ...sitting, side: sitting.side === 1 ? -1 : 1 })
       setup = coverOf(this.game, across.from, across.look, across.fov) <= 0.2 ? across : openShot(this.game, setup)
@@ -179,6 +184,12 @@ export class Stage {
     this.take()
   }
 
+  /** Have someone face another way from one picture to the next, so nobody sees them turn. */
+  private turned(e: Entity, yaw: number) {
+    const { x, y, z } = this.game.world.need(e, Transform).position
+    this.game.maybe('movement')?.place(e, x, y, z, yaw)
+    this.bodies.face(e, yaw)
+  }
   private turnTo(e: Entity, toward: Entity) {
     const [a, b] = [this.game.world.need(e, Transform).position, this.game.world.need(toward, Transform).position]
     this.bodies.face(e, yawOf(b.x - a.x, b.z - a.z))

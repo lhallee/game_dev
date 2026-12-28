@@ -38,6 +38,18 @@ const stage = (cues: unknown[], more: Partial<Def> = {}) => {
 }
 
 describe('a scene', () => {
+  test('counts the offsets of a shot from the line toward something', () => {
+    // The gate is east of the hall, so back is west and right is south.
+    const { log } = stage([
+      { shot: 'wide', look: hall, toward: gate, from: [3, 12, 40], to: [0, 10, 30] },
+      { shot: 'wide', look: hall, from: [3, 12, 40] },
+    ])
+    const [aimed, plain] = log.map((l) => l.cue as Extract<StageCue, { type: 'shot' }>)
+    expect(aimed.from?.map((v) => Math.round(v * 100) / 100 + 0)).toEqual([-40, 12, 3])
+    expect(aimed.to?.map((v) => Math.round(v * 100) / 100 + 0)).toEqual([-30, 10, 0])
+    expect(plain.from).toEqual([3, 12, 40])
+  })
+
   test('plays its cues in time', () => {
     const { s, log, events, run } = stage([
       { fade: 'in', seconds: 1 },

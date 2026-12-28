@@ -1,6 +1,7 @@
 import { Player, Transform } from '@gf/core'
 import { collectContent, defineCampaign, defineNpc, definePlace, defineQuest, talk } from '@gf/story'
 import { noiseSource, type Towns } from '@gf/world'
+import { Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { housedPlaces, withHouses } from '../src/houses.ts'
 import { defineGame, type GameDef, headless, type Kit } from '../src/index.ts'
@@ -131,6 +132,11 @@ describe('people at home', () => {
     const step = story.places.standAt('cot')
     expect([step.x, step.z]).toEqual([door?.position.x, door?.position.z])
     expect(Math.hypot(step.x - inside.x, step.z - inside.z)).toBeGreaterThan(2)
+
+    // Ada looks out into the street, not at her own front door.
+    const ada = kit.cast.entity('ada') as number
+    const out = new Vector3(0, 0, -1).applyQuaternion(game.world.need(ada, Transform).quaternion)
+    expect(out.x * (step.x - inside.x) + out.z * (step.z - inside.z)).toBeGreaterThan(0)
 
     const away = (id: string, place: string) => {
       const e = kit?.cast.entity(id)

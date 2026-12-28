@@ -23,7 +23,7 @@ export const quietBell = defineQuest({
     climb: {
       journal: 'Edda has kept the bell for thirty years. It stopped in autumn. She’d go herself, but her knees have opinions.',
       objectives: {
-        road: reach(oldRoad, 'Take the old road east'),
+        road: reach(oldRoad, 'Take the old road up toward the hill'),
         wolves: defeat('ridge-wolf', 5, 'Drive off the wolves', { at: oldRoad, optional: true }),
         hill: reach(bellHill, 'Climb Bell Hill'),
       },

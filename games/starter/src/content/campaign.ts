@@ -10,7 +10,7 @@ import { arrival, keptEnding, rungEnding } from './scenes.ts'
 export const campaign = defineCampaign({
   id: 'quiet-bell',
   name: 'The Quiet Bell',
-  begin: { place: hollowmere, hour: 7.5, do: [giveItem(roadSword), giveItem(bread, 3), giveItem(coin, 20), giveSkillPoints(1)] },
+  begin: { place: hollowmere, do: [giveItem(roadSword), giveItem(bread, 3), giveItem(coin, 20), giveSkillPoints(1)] },
   acts: [
     {
       id: 'morning',

@@ -16,7 +16,7 @@ import type { Effects } from './effects.ts'
 import type { Point } from './places.ts'
 import type { Story } from './story.ts'
 
-/** Meters from whatever is being looked at: right, up, and toward the south. */
+/** Meters from whatever is being looked at: right, up, and back, as seen by someone facing north. */
 export type Offset = readonly [x: number, y: number, z: number]
 /** Someone in the cast, 'you', or a place. */
 export type Target<C extends string = string> = C | 'you' | Ref<'place'>
@@ -34,8 +34,12 @@ export type SceneChoice<C extends string = string> = Pick<Choice, 'say' | 'if' |
 export type Cue<C extends string = string> =
   | readonly [who: C | 'you' | 'narrator', text: string, how?: Omit<LineOptions, 'interrupt' | 'once'>]
   | { wait: number }
-  /** A camera setup: 'wide', 'close', 'two-shot', 'over-shoulder', 'low', 'overhead', or one the game defines. */
-  | { shot: string; look?: Target<C>; from?: Offset; to?: Offset; seconds?: number; hold?: Hold; fov?: number }
+  /**
+   * A camera setup: 'wide', 'close', 'two-shot', 'over-shoulder', 'low', 'overhead', or one the game defines.
+   * `from` places the camera yourself. With `toward`, its offsets count as if that were straight ahead, so it's
+   * in the background wherever the two of them turn out to be.
+   */
+  | { shot: string; look?: Target<C>; toward?: Target<C>; from?: Offset; to?: Offset; seconds?: number; hold?: Hold; fov?: number }
   | { move: C | 'you'; to: Target<C>; offset?: readonly [x: number, z: number]; pace?: 'walk' | 'run' | 'instant' | number; hold?: Hold }
   | { face: C | 'you'; toward: Target<C> }
   /** An animation clip by name. */
@@ -134,8 +138,11 @@ function visitCues(s: SceneDef, cues: readonly Cue[], v: Visitor) {
         v.effects(c[2]?.do)
       } else if ('wait' in c) {
         if (!(c.wait > 0)) v.error(`Waiting ${c.wait} seconds does nothing.`)
-      } else if ('shot' in c) target(c.look)
-      else if ('move' in c) {
+      } else if ('shot' in c) {
+        target(c.look)
+        target(c.toward)
+        if (c.toward && !c.from) v.error('`toward` turns the offsets of a shot. Give it a `from`, such as [0, 12, 40].')
+      } else if ('move' in c) {
         actor(c.move)
         target(c.to)
       } else if ('face' in c) {
@@ -193,6 +200,15 @@ export interface SceneView {
   line: SpokenLine | null
   choices: ChoiceView[]
   timeLeft: number | null
+}
+
+/** An offset that counts from the line toward something, as one that counts from north. */
+function turned(o: Offset | undefined, look: Point | null, toward: Point | null): Offset | null {
+  if (!o || !look || !toward) return o ?? null
+  const far = Math.hypot(toward.x - look.x, toward.z - look.z)
+  if (far < 0.01) return o
+  const [x, z] = [(toward.x - look.x) / far, (toward.z - look.z) / far]
+  return [-z * o[0] - x * o[2], o[1], x * o[0] - z * o[2]]
 }
 
 interface Frame {
@@ -439,12 +455,14 @@ export class Scenes {
     const c = cue as Exclude<Cue, Line>
     const seconds = this.lengthOf(cue)
     if ('shot' in c) {
+      const look = this.locate(c.look ?? this.def?.at)
+      const toward = this.locate(c.toward)
       return {
         type: 'shot',
         shot: c.shot,
-        look: this.locate(c.look ?? this.def?.at),
-        from: c.from ?? null,
-        to: c.to ?? null,
+        look,
+        from: turned(c.from, look, toward),
+        to: turned(c.to, look, toward),
         seconds,
         fov: c.fov ?? null,
       }

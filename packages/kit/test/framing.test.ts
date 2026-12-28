@@ -2,7 +2,7 @@ import { Game } from '@gf/core'
 import { physicsModule } from '@gf/physics'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
-import { coverOf, framings, lift, openShot, type Setup } from '../src/framing.ts'
+import { coverOf, type Framing, framings, lift, openFace, openShot, type Setup } from '../src/framing.ts'
 
 let game: Game | undefined
 afterEach(() => {
@@ -45,6 +45,34 @@ describe('conversations', () => {
     expect(eyes.y).toBeGreaterThan(0.1)
     expect(eyes.y).toBeLessThan(0.75)
     expect(Math.abs(eyes.x)).toBeLessThan(0.6)
+  })
+})
+
+describe('someone alone', () => {
+  const close = framings.get('close') as Framing
+  const alone = {
+    subject: new Vector3(0, 0, 0),
+    height: 1.6,
+    facing: new Vector3(0, 0, -1),
+    other: null,
+    otherHeight: 1.75,
+    side: 1 as const,
+  }
+  const front = (setup: Setup, facing: Vector3) => setup.from.clone().sub(alone.subject).setY(0).normalize().dot(facing)
+
+  it('keeps facing the way they were when the camera has room', async () => {
+    const { setup, facing } = openFace(await stage(), close, alone)
+    expect(facing.z).toBeCloseTo(-1)
+    expect(front(setup, facing)).toBeGreaterThan(0.8)
+  })
+
+  it('turns away from a wall instead of being filmed from behind', async () => {
+    const g = await stage()
+    g.service('physics').addStatic({ kind: 'box', half: [6, 5, 0.2] }, new Vector3(0, 2, -0.7))
+    const { setup, facing } = openFace(g, close, alone)
+    expect(coverOf(g, setup.from, setup.look, setup.fov)).toBeLessThan(0.2)
+    expect(front(setup, facing)).toBeGreaterThan(0.8)
+    expect(facing.z).toBeGreaterThan(-0.9)
   })
 })
 

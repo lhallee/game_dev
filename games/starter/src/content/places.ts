@@ -1,15 +1,14 @@
 import { definePlace } from '@gf/story'
+import { spots } from '../world.ts'
 
-// Positions are in meters: +x is east, +z is south. With `within`, they count from the middle of that place.
+// With `within`, positions count from the middle of that place, in meters: +x is east, +z is south.
 
 export const hollowmere = definePlace({
   id: 'hollowmere',
   name: 'Hollowmere',
   kind: 'settlement',
-  at: [-3072, 2048],
+  at: spots.village,
   radius: 90,
-  // What the houses look like. Leave it out and a settlement stays an open place.
-  look: 'cottage',
   people: 60,
   safe: true,
   known: true,
@@ -46,7 +45,7 @@ export const oldRoad = definePlace({
   id: 'old-road',
   name: 'The old road',
   kind: 'wild',
-  at: [-2690, 1945],
+  at: spots.road,
   radius: 60,
   about: 'It used to be the short way. Now it’s the quiet way.',
 })
@@ -54,7 +53,7 @@ export const bellHill = definePlace({
   id: 'bell-hill',
   name: 'Bell Hill',
   kind: 'landmark',
-  at: [-2256, 1824],
+  at: spots.hill,
   radius: 34,
   about: 'You can see the whole valley from here, which means the whole valley could hear the bell.',
 })

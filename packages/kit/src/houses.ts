@@ -142,7 +142,8 @@ export class Doorsteps {
   private readonly game: Game
   private readonly asked = new Map<string, Promise<void>>()
   private readonly known = new Set<string>()
-  private readonly houses = new Set<string>()
+  /** Which way each front door faces. */
+  private readonly fronts = new Map<string, number>()
 
   constructor(game: Game) {
     this.game = game
@@ -171,7 +172,7 @@ export class Doorsteps {
           } else {
             const door = await towns.standAt(p.id)
             if (door) story.places.doorstep(p.id, door.position)
-            if (door) this.houses.add(p.id)
+            if (door) this.fronts.set(p.id, door.yaw)
           }
           this.known.add(p.id)
         })()
@@ -188,6 +189,10 @@ export class Doorsteps {
   }
   /** Whether this place is a house that someone can be inside of. */
   isHouse(place: string): boolean {
-    return this.houses.has(place)
+    return this.fronts.has(place)
+  }
+  /** Which way someone looks who has just come out of this house. */
+  facing(place: string): number | undefined {
+    return this.fronts.get(place)
   }
 }

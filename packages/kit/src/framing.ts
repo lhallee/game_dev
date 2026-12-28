@@ -212,6 +212,30 @@ export function openShot(game: Game, s: Setup): Setup {
   return best
 }
 
+/**
+ * A picture of someone alone. It should show their face, so if there's no room
+ * for the camera in front of them, they're the one who turns.
+ */
+export function openFace(game: Game, framing: Framing, s: Sitting): { setup: Setup; facing: Vector3 } {
+  let best = { setup: framing(s), facing: s.facing }
+  let least = Number.POSITIVE_INFINITY
+  for (let i = 0; i < 13; i++) {
+    const turn = Math.ceil(i / 2) * (i % 2 ? 0.5 : -0.5)
+    const price = Math.abs(turn) * 0.1
+    if (price >= least) break
+    const facing = s.facing.clone().applyAxisAngle(axisUp, turn)
+    for (const side of [s.side, s.side === 1 ? -1 : 1] as const) {
+      const setup = framing({ ...s, facing, side })
+      const cost = price + coverOf(game, setup.from, setup.look, setup.fov)
+      if (cost < least) {
+        least = cost
+        best = { setup, facing }
+      }
+    }
+  }
+  return best
+}
+
 /** Pull a camera in if something solid stands between it and what it should show, and keep it out of the ground. */
 export function clearView(game: Game, from: Vector3, look: Vector3): Vector3 {
   const physics = game.maybe('physics')

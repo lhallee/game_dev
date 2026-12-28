@@ -1,9 +1,9 @@
 import { defineGame } from '@gf/kit'
 import { defineColorScript } from '@gf/render'
 import { folio } from '@gf/ui'
-import { noiseSource } from '@gf/world'
 import { content } from './content/index.ts'
 import { edda } from './looks.ts'
+import { world } from './world.ts'
 
 /** Light and color for each part of the story. Quests, scenes, and chapters pick one by name with `color`. */
 const colors = defineColorScript({
@@ -25,17 +25,9 @@ export default defineGame({
   tagline: 'Somebody has to go up and see.',
   version: '0.1',
 
-  // For a real place, swap in earthSource({ frame: placeFrame({ lat: 62.1, lon: 7.09 }), era: ..., date: ... }).
-  world: {
-    land: noiseSource({ preset: 'fjords', seed: 1 }),
-    hour: 7.5,
-    facing: 70,
-    plants: 'temperate deciduous',
-    weather: 'fair',
-    roads: [{ id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] }],
-  },
+  world,
 
-  look: { style: 'painterly', theme: folio, colors, opening: { distance: 46, height: 12, facing: 80, hour: 6.8 } },
+  look: { style: 'painterly', theme: folio, colors, opening: { distance: 46, height: 12 } },
 
   hero: {
     look: 'traveler',
