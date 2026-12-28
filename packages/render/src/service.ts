@@ -393,8 +393,9 @@ export class RenderService {
     // Light from the sky follows the time of day and weather, but redrawing it is costly, so do it only now and then.
     this.envAge += this.game.time.realDt
     const look = env.lookKey()
-    if (look !== this.envLook && (this.envLook === '' || this.envAge > 1.5)) {
+    if (look !== this.envLook && (this.envLook === '' || env._jumped || this.envAge > 1.5)) {
       this.envLook = look
+      env._jumped = false
       this.envAge = 0
       this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 10, {
         size: 128,

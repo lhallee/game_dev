@@ -169,9 +169,11 @@ class SurfaceLightingModel extends PhysicalModel {
       }
     }
     if (translucency) {
+      // Looking straight at the sun through cloth is bright, but never brighter than all of the light coming through.
       const through = saturate(NdL.negate())
         .mul(0.65)
         .add(pow(saturate(dot(V, L.negate())), 5).mul(0.9))
+        .min(1)
       reflectedLight.directDiffuse.addAssign(
         lightColor
           .mul(translucency)
@@ -213,7 +215,9 @@ class SurfaceLightingModel extends PhysicalModel {
           1e-5,
         ),
       )
-      spec = mix(spec, spec.mul(smoothstep(0.05, 0.16, level).mul(1.25)), graphic)
+      // On rough ground the highlight is as wide as the ground itself, so its edge would be a line across the scene.
+      const crisp = smoothstep(0.85, 0.5, roughness)
+      spec = mix(spec, spec.mul(smoothstep(0.05, 0.16, level).mul(1.25)), graphic.mul(crisp))
     }
     reflectedLight.directSpecular.assign(specBefore.add(spec))
 

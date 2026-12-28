@@ -66,6 +66,8 @@ export class GrassMap implements GrassGround {
     this.heights = new Float32Array(n)
     this.colors = new Uint8Array(n * 4)
     this.growth = new Uint8Array(n * 4)
+    // A dull green until the real colors are in. Without it, ground that takes its color from here starts out black.
+    for (let k = 0; k < n; k++) this.colors.set([76, 84, 56], k * 4)
     const make = (data: Float32Array | Uint8Array, format: THREE.PixelFormat, type: THREE.TextureDataType, linear: boolean) => {
       const t = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, this.cells, this.cells, format, type)
       t.wrapS = t.wrapT = THREE.RepeatWrapping

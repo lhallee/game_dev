@@ -221,8 +221,11 @@ export class Environment {
     if (w.snow !== undefined) this.u.snow.value = clamp(w.snow, 0, 1)
   }
 
+  /** @internal The whole sky changed at once, so the light it casts has to follow in the same frame. */
+  _jumped = false
   /** Rebuild the whole sky now. Use after a jump in time; normal play spreads the work out. */
   rebuildSky() {
+    this._jumped = true
     if (this.image) {
       this.buildFromImage(this.image)
       return
