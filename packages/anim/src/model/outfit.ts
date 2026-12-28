@@ -1,10 +1,10 @@
-import { clamp, lerp, Rng, smoothstep, TAU } from '@gf/core'
+import { clamp, hypot, lerp, Rng, smoothstep, TAU } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES, type Side, sideSign } from '../bones.ts'
 import type { Body } from './body.ts'
 import type { HeadBuild } from './head.ts'
 import { armTube, buildFoot, legTube, torsoTube } from './limbs.ts'
-import { type MeshBuilder, mixSkin, type Paint, type PatternName, paint, rgb, type Skin, scaleRgb } from './mesh.ts'
+import { type MeshBuilder, mixSkin, type Paint, type PatternName, paint, rgb, type Skin, scaleRgb, strongest } from './mesh.ts'
 import { type Collar, FEEL, type FeelName, offSheet, type Padding, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
 import { AXES, blob, facing, type Surface, shell, strap, type Trim } from './shell.ts'
 
@@ -222,6 +222,9 @@ interface Hung {
   on(a: number, y: number, lift: number, out: Vector3): Skin
 }
 
+const _spot = new Float64Array(3)
+const _way = new Float64Array(6)
+
 /** Dresses a body, piece by piece from the inside out. Each layer sits on top of the ones before it. */
 export class Tailor {
   readonly mesh: MeshBuilder
@@ -254,8 +257,13 @@ export class Tailor {
   private outer = 0
   /** What reaches farthest out around the neck. */
   private collar: Collar | undefined
-  /** The cloak, for hair to lie on. */
-  mantle: NonNullable<Sheet['over']> = []
+  /** The cloak, how far off its folds things have to stay, and its points at rest. */
+  private cape: { sheet: Sheet; lift: number[]; points: Float64Array } | null = null
+  /** How far a cloak that goes on later will reach. */
+  private cloaked = { half: 0, yHem: Infinity }
+  /** Every pouch so far, and the ones that a cloak went over. */
+  private readonly pouches: NonNullable<Padding['gear']> = []
+  private covered: Padding['gear']
   /** Where boots begin on the leg, so trousers can stop inside them. */
   private bootTop = 3
 
@@ -292,6 +300,8 @@ export class Tailor {
         this.ahead.yHem = Math.min(this.ahead.yHem, this.hem(o.length ?? (o.wear === 'skirt' ? 'knee' : 'hip')))
         this.ahead.flare = Math.max(this.ahead.flare, o.flare ?? (o.wear === 'skirt' ? 0.35 : 0.2))
       }
+      const cloak = outfit.slice(i + 1).find((o) => o.wear === 'cloak')
+      this.cloaked = cloak ? this.reach(cloak) : { half: 0, yHem: Infinity }
       this.wear(g)
     })
   }
@@ -366,7 +376,26 @@ export class Tailor {
   /** How thick everything put on so far is, for cloth and hair to stay outside of. */
   get padding(): Padding {
     const { torso, arms, legs } = this.worn
-    return { torso, arms, legs, collar: this.collar }
+    return { torso, arms, legs, collar: this.collar, gear: this.covered }
+  }
+
+  /** The cloak, for hair to lie on. In a hood, hair stays under it. */
+  get mantle(): NonNullable<Sheet['over']> {
+    return this.cape && !this.cover.hood ? [{ sheet: this.cape.sheet, lift: this.cape.lift }] : []
+  }
+
+  /** Bring a place out of the cloak, if one is worn there, until it's `gap` meters over its folds. */
+  private overCape(p: Vector3, gap: number) {
+    if (!this.cape) return
+    const { sheet, lift, points } = this.cape
+    _spot.set([p.x, p.y, p.z])
+    const held = offSheet(sheet, points, 0, _spot, _way)
+    if (!held) return
+    const r = Math.min(Math.floor(_way[3]), sheet.rows - 1)
+    const more = held * Math.max(0, lerp(lift[r], lift[r + 1], _way[3] - r) + gap - _way[4])
+    p.x += _way[0] * more
+    p.y += _way[1] * more
+    p.z += _way[2] * more
   }
 
   private n(x: number, min = 3) {
@@ -1135,6 +1164,14 @@ export class Tailor {
 
   private pouch(at: { p: Vector3; out: Vector3; skin: Skin }, color: [number, number, number], r: number) {
     const f = facing(at.out)
+    this.pouches.push({
+      at: at.p
+        .clone()
+        .addScaledVector(at.out, r * 0.2)
+        .add(new Vector3(0, -r * 0.65, 0)),
+      bone: strongest(at.skin)[0][0],
+      size: r * 1.15,
+    })
     const c = at.p
       .clone()
       .addScaledVector(at.out, r * 0.55)
@@ -1167,17 +1204,17 @@ export class Tailor {
     )
   }
 
-  /** How far a strip has to stay off the cloth under it when it hangs down at angle `a`, folds and all. */
-  private folds({ drape: { sheet, levels }, on }: Hung, a: number, gap: number) {
-    const points = sheet.points.flatMap((p) => p.toArray())
+  /** How far something has to stay off the cloth under it where it hangs, folds and all: at `angles` around the body. */
+  private folds({ drape: { sheet, levels }, on }: Hung, angles: readonly number[], gap: number) {
+    // Of the same type as those of moving cloth. Otherwise the function they share gets slower for all.
+    const points = Float64Array.from(sheet.points.flatMap((p) => p.toArray()))
     const p = new Vector3()
-    const at = new Float64Array(5)
     let most = 0
     return levels.map((y) => {
-      // Strips swing, so also a little to both sides.
-      for (const turn of [-0.2, -0.1, 0, 0.1, 0.2]) {
-        on(a + turn, y, 0, p)
-        if (offSheet(sheet, points, 0, p.toArray(), at) && at[4] < 1) most = Math.max(most, at[4])
+      for (const a of angles) {
+        on(a, y, 0, p)
+        _spot.set([p.x, p.y, p.z])
+        if (offSheet(sheet, points, 0, _spot, _way) && _way[4] < 1) most = Math.max(most, _way[4])
       }
       return most + gap
     })
@@ -1209,7 +1246,13 @@ export class Tailor {
     const gap = (o.thick ?? 0.004) + 0.005 * k
     const over: Sheet['over'] = o.on ? [{ sheet: o.on, lift: Array(o.on.rows + 1).fill(gap) }] : []
     const under = this.hung.findLast((h) => top.y - o.length < h.yRoot)
-    if (under) over.push({ sheet: under.drape.sheet, lift: this.folds(under, Math.atan2(top.x, top.z), gap) })
+    if (under) {
+      // Strips swing, so also a little to both sides.
+      const a = Math.atan2(top.x, top.z)
+      const around = [-0.2, -0.1, 0, 0.1, 0.2].map((turn) => a + turn)
+      over.push({ sheet: under.drape.sheet, lift: this.folds(under, around, gap) })
+    }
+    if (this.cape) over.push({ sheet: this.cape.sheet, lift: this.cape.lift.map((l) => l + gap) })
     const q = new Vector3()
     const at = (u: number, d: number, p: Vector3) => {
       p.copy(top)
@@ -1220,6 +1263,7 @@ export class Tailor {
         under.on(Math.atan2(p.x, p.z), Math.max(p.y, under.yHem), o.on ? gap * 2 : gap, q)
         p.addScaledVector(f.z, Math.max(0, q.sub(p).dot(f.z)))
       }
+      this.overCape(p, o.on ? gap * 2 : gap)
       return p
     }
     const points: Vector3[] = []
@@ -1256,6 +1300,11 @@ export class Tailor {
     return sheet
   }
 
+  /** How far a cloak comes around the front, as an angle from the middle of the back, and how far down. */
+  private reach(g: Cloak) {
+    return { half: lerp(1.25, 2.72, g.wrap ?? 0.35), yHem: this.hem(g.length ?? 'calf') }
+  }
+
   private cloak(g: Cloak) {
     const { body, mesh } = this
     const k = body.k
@@ -1266,13 +1315,11 @@ export class Tailor {
     const wrap = g.wrap ?? 0.35
     const flare = g.flare ?? 0.22
     const folds = g.folds ?? 9
-    const yHem = this.hem(g.length ?? 'calf')
+    const { half, yHem } = this.reach(g)
     const sh = body.joints[B.rightUpperArm]
     const off = this.worn.torso + 0.008
     const neckY = body.torsoTop
     const armR = body.armShape(0.1).deep + this.worn.arms
-    // How far around the front it comes, measured from the middle of the back.
-    const half = lerp(1.25, 2.72, wrap)
     const fallY = sh.y - 0.035 * k
     const hug = (a: number, lift: number, p: Vector3) => {
       // The outline the cloth drapes over: the torso behind, the shoulders at the sides.
@@ -1290,12 +1337,17 @@ export class Tailor {
     const rag = g.ragged ?? 0
     const hemNoise = Array.from({ length: 64 }, () => this.rng.float())
     const wave = (a: number) => Math.cos(a * folds + 0.4 + 0.8 * Math.sin(a * 1.7)) * 0.7 + Math.cos(a * folds * 0.5 + 2) * 0.3
+    /** How deep its folds are, `d` of the way from the shoulders to the hem. */
+    const depthAt = (d: number) => (0.012 + 0.05 * flare + 0.018 * wrap) * k * smoothstep(0, 0.9, d)
+    /** Coats and skirts it has to hang over: the outermost, and each one that reaches below those. */
+    const beneath: Hung[] = []
+    for (const h of [...this.hung].reverse()) if (beneath.every((b) => h.yHem < b.yHem - 0.02 * k)) beneath.push(h)
+    const q = new Vector3()
     const at = (u: number, v: number, lift: number, fold: number, p: Vector3): number => {
       const a = lerp(-half, half, u)
       if (v > 1 - top) {
         // Over the shoulders, from the collar to where it starts to fall.
         const t = 1 - (v - (1 - top)) / top
-        const q = new Vector3()
         body.torso(neckY - 0.006 * k, a, off + lift, p)
         p.y += 0.008 * k
         hug(a, lift, q)
@@ -1312,10 +1364,18 @@ export class Tailor {
       p.x += Math.sin(a) * spread
       p.z += Math.cos(a) * spread * 1.05 + 0.012 * k * d
       p.y -= drop
-      const grow = smoothstep(0, 0.9, d)
-      const depth = (0.012 + 0.05 * flare + 0.018 * wrap) * k * grow * fold
-      p.x += Math.sin(a) * wave(a) * depth
-      p.z += Math.cos(a) * wave(a) * depth
+      const depth = depthAt(d)
+      for (const h of beneath) {
+        if (p.y >= h.yRoot) continue
+        h.on(Math.atan2(p.x, p.z), Math.max(p.y, h.yHem), 0.008 * k + depth * 0.8 + lift, q)
+        const more = hypot(q.x, q.z) / (hypot(p.x, p.z) || 1)
+        if (more > 1) {
+          p.x *= more
+          p.z *= more
+        }
+      }
+      p.x += Math.sin(a) * wave(a) * depth * fold
+      p.z += Math.cos(a) * wave(a) * depth * fold
       if (rag > 0) {
         const i = Math.floor(u * 63)
         p.y += smoothstep(0.55, 1, d) * rag * len * 0.34 * lerp(hemNoise[i], hemNoise[i + 1] ?? 0, u * 63 - i) ** 1.5
@@ -1329,6 +1389,7 @@ export class Tailor {
     const points: Vector3[] = []
     const anchor: Skin[] = []
     const chest: Skin = [[B.upperChest, 1]]
+    const around = Array.from({ length: 24 }, (_, i) => lerp(-half, half, i / 23))
     for (let r = 0; r <= rows; r++)
       for (let c = 0; c < cols; c++) {
         const p = new Vector3()
@@ -1346,10 +1407,18 @@ export class Tailor {
       feel: FEEL[fabric.feel],
       avoid: ['torso', 'legs', 'arms'],
       lies: 1,
+      over: beneath.map((h) => {
+        const lift = this.folds(h, around, 0.008 * k)
+        return { sheet: h.drape.sheet, lift: lift.map((l, r) => l + depthAt((fallY - h.drape.levels[r]) / len) * 0.8) }
+      }),
     })
-    // Hair lies on it, and on its folds, which its points don't have.
-    const fold = (r: number) => (0.012 + 0.05 * flare + 0.018 * wrap) * smoothstep(0, 0.9, Math.max(0, r - 1) / (rows - 1))
-    if (!g.hoodUp) this.mantle = [{ sheet, lift: Array.from({ length: rows + 1 }, (_, r) => (0.014 + fold(r) * 0.7) * k) }]
+    this.covered = [...this.pouches]
+    // Hair and scarves lie on it, and on its folds, which its points don't have.
+    this.cape = {
+      sheet,
+      lift: Array.from({ length: rows + 1 }, (_, r) => 0.014 * k + depthAt(Math.max(0, r - 1) / (rows - 1)) * 0.7),
+      points: Float64Array.from(points.flatMap((p) => p.toArray())),
+    }
     const s: Surface = (u, v, lift, p) => {
       at(u, v, lift, 1, p)
       const r = v > 1 - top ? (1 - v) / top : 1 + (1 - v / (1 - top)) * (rows - 1)
@@ -1543,8 +1612,10 @@ export class Tailor {
     this.outer = Math.max(this.outer, r * 0.6)
     this.around({ size: r * 1.1, off: off * 0.6 + r * 0.6, up: 0.012 * k })
     const tail = g.tails ?? 0.42
-    if (tail > 0) {
-      const a = { left: Math.PI + 0.55, right: Math.PI - 0.55, back: 0.35, front: Math.PI + 0.2 }[g.side ?? 'left']
+    const a = { left: Math.PI + 0.55, right: Math.PI - 0.55, back: 0.35, front: Math.PI + 0.2 }[g.side ?? 'left']
+    // A cloak that goes on later hides its ends, and has no room for them.
+    const tucked = Math.PI - Math.abs(a - Math.PI) < this.cloaked.half + 0.1 && neckY - tail * k > this.cloaked.yHem
+    if (tail > 0 && !tucked) {
       const p = body.torso(neckY - 0.012 * k, a, off + r * 1.05, new Vector3())
       const out = new Vector3(Math.sin(a), 0, Math.cos(a))
       const skin: Skin = [[B.upperChest, 1]]

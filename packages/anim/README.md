@@ -52,8 +52,9 @@ defineCreature({ id: 'ice-wolf', like: 'wolf', size: 1.3, coat: { color: '#dfe8f
 ```
 
 Clothes go on from the inside out: `top`, `trousers`, `skirt`, `boots`, `gloves`, `belt`, `cloak`, `scarf`, `armor`,
-`hat`, `bag`, `jewelry`. Long hair falls over cloaks, collars, and hoods by itself. Creatures have a `plan` (`beast`, `bird`,
-`serpent`, `crawler`, `fiend`) or start `like` another one.
+`hat`, `bag`, `jewelry`. Cloth hangs over what was put on before it: a scarf listed after a cloak trails down its back, and
+one listed before it is tucked in. Long hair falls over cloaks, collars, and hoods by itself. Creatures have a `plan`
+(`beast`, `bird`, `serpent`, `crawler`, `fiend`) or start `like` another one.
 `manner` is how someone carries themselves: `plain`, `graceful`, `proud`, `heavy`, `eager`, `swift`, `old`, `sneaky`.
 
 ## Motion

@@ -1,3 +1,4 @@
+import { smoothstep } from '@gf/core'
 import type { Vector3 } from 'three'
 import type { Skin } from './mesh.ts'
 
@@ -62,6 +63,8 @@ export interface Padding {
   arms: number
   legs: number
   collar?: Collar
+  /** Pouches under a cloak: the middle of each, the bone that carries it, and half its size. */
+  gear?: { at: Vector3; bone: number; size: number }[]
 }
 
 export const FEEL = {
@@ -128,8 +131,9 @@ export function sheetSkin(s: Sheet, c: number, r: number): Skin {
 
 /**
  * How many meters the place `x, y, z` in `spot` lies outside the cloth between a sheet's points, which are in `pos`
- * from index `start` on. Writes the way out, the row it is at, the meters, and the column to `at`, or gives false
- * where there is no cloth behind it. Expects columns that go around the body the way angles grow, as a skirt's do.
+ * from index `start` on. Writes the way out, the row it is at, the meters, and the column to `at`. Gives 1 where it is
+ * over the cloth, less and less past an edge, and 0 where there is no cloth behind it. Expects columns that go around
+ * the body the way angles grow, as a skirt's do.
  */
 export function offSheet(
   { cols, rows, closed }: Sheet,
@@ -137,14 +141,14 @@ export function offSheet(
   start: number,
   spot: ArrayLike<number>,
   at: Float64Array,
-): boolean {
+): number {
   const x = spot[0]
   const y = spot[1]
   const z = spot[2]
   let least = Infinity
   let near = 0
-  for (let id = 0; id < (rows + 1) * cols; id++) {
-    const i = (start + id) * 3
+  const count = (rows + 1) * cols
+  for (let id = 0, i = start * 3; id < count; id++, i += 3) {
     const dx = pos[i] - x
     const dy = pos[i + 1] - y
     const dz = pos[i + 2] - z
@@ -187,8 +191,10 @@ export function offSheet(
       }
     }
   }
-  // Past an edge. A little is allowed, so that nothing slips in at a hem or right next to a narrow strip.
-  if (u < (cols > 2 ? -0.1 : -0.6) || v < -0.1) return false
+  // A little past an edge still counts, so that nothing slips in at a hem or right next to a narrow strip. It fades,
+  // because what is pushed on one side of a line and not on the other never comes to rest there.
+  const over = smoothstep(cols > 2 ? -0.3 : -0.8, cols > 2 ? 0 : -0.4, u) * smoothstep(-0.3, 0, v)
+  if (over <= 0) return 0
   u = Math.min(1, Math.max(0, u))
   v = Math.min(1, Math.max(0, v))
   const side = closed ? (c + dc + cols) % cols : c + dc
@@ -212,10 +218,17 @@ export function offSheet(
   at[1] = _n[1] / l
   at[2] = _n[2] / l
   at[3] = r + v * dr
-  at[4] = (x - _o[0]) * at[0] + (y - _o[1]) * at[1] + (z - _o[2]) * at[2]
+  const ox = x - _o[0]
+  const oy = y - _o[1]
+  const oz = z - _o[2]
+  const off = ox * at[0] + oy * at[1] + oz * at[2]
+  at[4] = off
   at[5] = c + u * dc
-  return true
+  // Where cloth is crumpled, a place far beside it can still pass for being over a cell.
+  return over * smoothstep(BESIDE, BESIDE / 2, Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - off * off)))
 }
+/** What is this many meters beside a cell isn't over it. */
+export const BESIDE = 0.12
 const _o = new Float64Array(3)
 const _n = new Float64Array(3)
 

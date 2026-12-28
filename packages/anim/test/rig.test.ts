@@ -133,28 +133,130 @@ describe('hair and cloth', () => {
     const rig = body()
     const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
     const at = new Vector3()
-    const way = new Float64Array(5)
+    const way = new Float64Array(6)
     let seen = 0
-    let deepest = -1
+    let closest = 1
     for (let i = 0; i < 120; i++) {
       if (i < 70) at.z -= 7 / 60
       cloth.step(rig, at, upright, 1 / 60)
       model.sheets.forEach((s, k) => {
-        for (const { sheet, lift } of s.over ?? []) {
+        for (const { sheet } of s.over ?? []) {
           // Two strips on top of each other may flap.
           if (sheet.cols === 2) continue
           const b = model.sheets.indexOf(sheet)
           const under = sheet.points.flatMap((_, n) => cloth.pointAt(b, n % sheet.cols, Math.floor(n / sheet.cols)))
           for (let n = s.cols; n < s.points.length; n++) {
-            if (!offSheet(sheet, under, 0, cloth.pointAt(k, n % s.cols, Math.floor(n / s.cols)), way)) continue
+            if (offSheet(sheet, under, 0, cloth.pointAt(k, n % s.cols, Math.floor(n / s.cols)), way) < 1) continue
             seen++
-            deepest = Math.max(deepest, lift[Math.round(way[3])] - way[4])
+            closest = Math.min(closest, way[4])
           }
         }
       })
     }
     expect(seen).toBeGreaterThan(500)
-    expect(deepest).toBeLessThan(0.015)
+    expect(closest, 'meters outside the coat').toBeGreaterThan(0.015)
+  })
+  it('hang over a coat as a wide cloak, whatever the arms and legs do', () => {
+    const { traveler } = CAST as Record<string, CharacterDef>
+    const under = (traveler.outfit ?? []).filter((g) => g.wear !== 'scarf')
+    const made = buildCharacter(
+      { ...traveler, outfit: [...under, { wear: 'cloak', color: '#445566', length: 'calf', wrap: 0.9, collar: 'none' }] },
+      0.3,
+    )
+    const cloak = made.sheets.findIndex((s) => s.name === 'cloak')
+    const coat = made.sheets.findIndex((s) => s.name === 'top-skirt')
+    const all = (cloth: Cloth, k: number) => {
+      const { cols, rows } = made.sheets[k]
+      return Array.from({ length: (rows + 1) * cols }, (_, n) => cloth.pointAt(k, n % cols, Math.floor(n / cols)))
+    }
+    const way = new Float64Array(6)
+    for (const id of ['walk', 'run', 'cast-sky', 'longsword-light-1']) {
+      const motion = clip(id)
+      const rig = new Rig(humanShape(made.body), made.sheets, made.boneCount)
+      const cloth = new Cloth(made.sheets, bodyColliders(made.body, made.worn))
+      let seen = 0
+      let inside = 0
+      for (let i = 0; i < 90; i++) {
+        rig.setPose(motion.sample(motion.loop ? (i / 60) % motion.length : Math.min(i / 60, motion.length)))
+        rig.solve()
+        cloth.step(rig, still, upright, 1 / 60)
+        const below = all(cloth, coat).flat()
+        for (const p of all(cloth, cloak).slice(made.sheets[cloak].cols * 2)) {
+          if (offSheet(made.sheets[coat], below, 0, p, way) < 1) continue
+          seen++
+          // Beside the opening of the coat a cloak may hang between its fronts.
+          if (way[5] >= 1 && way[5] <= made.sheets[coat].cols - 2 && way[4] < -0.01) inside++
+        }
+      }
+      expect(seen, id).toBeGreaterThan(500)
+      // A corner that a stroke throws around may dip in for a frame.
+      expect(inside / seen, `${id}: share of the cloak in the coat`).toBeLessThan(0.005)
+    }
+  })
+  it('trail over a cloak as the ends of a scarf, or stay under it', () => {
+    const { traveler } = CAST as Record<string, CharacterDef>
+    const scarf = (traveler.outfit ?? []).filter((g) => g.wear === 'scarf')
+    const others = (traveler.outfit ?? []).filter((g) => g.wear !== 'scarf')
+    const cloak = { wear: 'cloak', color: '#445566', length: 'calf', wrap: 0.6 } as const
+    const names = (outfit: CharacterDef['outfit']) => buildCharacter({ ...traveler, outfit }, 0.3).sheets.map((s) => s.name)
+    expect(names([...others, ...scarf])).toContain('scarf-a')
+    expect(names([...others, ...scarf, cloak])).not.toContain('scarf-a')
+
+    const made = buildCharacter({ ...traveler, outfit: [...others, cloak, ...scarf] }, 0.3)
+    const at = made.sheets.findIndex((s) => s.name === 'cloak')
+    const { cols, rows } = made.sheets[at]
+    const way = new Float64Array(6)
+    // How far the nearest point of the ends is from the cloak, on its outside.
+    const closest = (points: (sheet: number) => (readonly number[])[]) => {
+      const below = points(at).flat()
+      let least = 1
+      made.sheets.forEach((s, k) => {
+        if (!s.name.startsWith('scarf')) return
+        for (const p of points(k).slice(s.cols))
+          if (offSheet(made.sheets[at], below, 0, p, way) === 1 && way[5] >= 1 && way[5] <= cols - 2) least = Math.min(least, way[4])
+      })
+      return least
+    }
+    expect(rows).toBeGreaterThan(3)
+    expect(closest((k) => made.sheets[k].points.map((p) => p.toArray()))).toBeGreaterThan(0.015)
+    const rig = new Rig(humanShape(made.body), made.sheets, made.boneCount)
+    const cloth = new Cloth(made.sheets, bodyColliders(made.body, made.worn))
+    const walk = clip('walk')
+    let least = 1
+    for (let i = 0; i < 90; i++) {
+      rig.setPose(walk.sample((i / 60) % walk.length))
+      rig.solve()
+      cloth.step(rig, still, upright, 1 / 60)
+      least = Math.min(
+        least,
+        closest((k) => made.sheets[k].points.map((_, n) => cloth.pointAt(k, n % made.sheets[k].cols, Math.floor(n / made.sheets[k].cols)))),
+      )
+    }
+    expect(least).toBeGreaterThan(0)
+  })
+  it('come to rest when a pose is held, also where a leg pushes on them', () => {
+    for (const id of ['crouch', 'sprint', 'slide', 'cast-sky']) {
+      const motion = clip(id)
+      const rig = body()
+      const cloth = new Cloth(model.sheets, bodyColliders(model.body, model.worn))
+      const now = () =>
+        model.sheets.flatMap((s, k) =>
+          Array.from({ length: s.cols * s.rows }, (_, n) => cloth.pointAt(k, n % s.cols, 1 + Math.floor(n / s.cols))),
+        )
+      let before = now()
+      let fastest = 0
+      for (let i = 0; i < 240; i++) {
+        rig.setPose(motion.sample(Math.min(i / 60, motion.length / 2)))
+        rig.solve()
+        cloth.step(rig, still, upright, 1 / 60)
+        const at = now()
+        if (i >= 200)
+          for (const [n, [x, y, z]] of at.entries())
+            fastest = Math.max(fastest, Math.hypot(x - before[n][0], y - before[n][1], z - before[n][2]) * 60)
+        before = at
+      }
+      expect(fastest, `${id}: meters a second`).toBeLessThan(0.05)
+    }
   })
   it('lie on a cloak and its collar where hair is long, and come to rest there', () => {
     const { traveler } = CAST as Record<string, CharacterDef>
@@ -194,7 +296,7 @@ describe('hair and cloth', () => {
           Array.from({ length: s.rows * s.cols }, (_, n) => cloth.pointAt(made.sheets.indexOf(s), n % s.cols, 1 + Math.floor(n / s.cols))),
         )
         for (const p of points) {
-          if (!offSheet(made.sheets[cloak], on, 0, p, way)) continue
+          if (offSheet(made.sheets[cloak], on, 0, p, way) < 1) continue
           // Above the shoulders hair is still on its way there, and the cloak's free edges fold over in the wind.
           if (way[3] >= 1 && way[5] >= 1 && way[5] <= cols - 2) deepest = Math.max(deepest, -way[4])
         }
@@ -233,7 +335,8 @@ describe('hair and cloth', () => {
               [1, 1],
             ])
               p.add(q.set(...cloth.pointAt(k, c - dc, r + dr)).multiplyScalar(0.25))
-            const along = Math.min(1, Math.max(0, p.sub(a).dot(b) / b.lengthSq()))
+            // A pouch is a ball, and has no length.
+            const along = Math.min(1, Math.max(0, p.sub(a).dot(b) / Math.max(1e-9, b.lengthSq())))
             least = Math.min(least, p.addScaledVector(b, -along).length() - arm.ra - (arm.rb - arm.ra) * along)
           }
       }
