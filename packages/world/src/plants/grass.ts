@@ -438,7 +438,13 @@ export class Grass {
           const big = at.add(env.u.originNoise.xz)
           const drift = noiseAt(big.div(worldRepeat(23)), 0).toVar()
           const patches = noiseAt(big.div(worldRepeat(61)), 0).toVar()
-          const dry = spot.dry.add(patches.x.sub(0.5).mul(0.5)).add(clump.z.sub(0.5).mul(0.24)).add(snow.mul(0.5)).clamp(0, 1).toVar()
+          const dry = spot.dry
+            .add(patches.x.sub(0.5).mul(0.5))
+            .add(clump.z.sub(0.5).mul(0.24))
+            .add(snow.mul(0.5))
+            .sub(state.growth)
+            .clamp(0, 1)
+            .toVar()
           // A few stalks have gone to seed and stand above the rest.
           const stalk = k.x.lessThan(dry.mul(0.09).add(0.015)).select(1, 0).toVar()
           const height = float(o.height)
@@ -450,7 +456,7 @@ export class Grass {
             .mul(grow.mul(0.75).add(0.25))
             .mul(state.char.mul(0.72).oneMinus())
             .mul(state.press.mul(0.25).oneMinus())
-            .mul(state.growth.mul(0.9).add(1))
+            .mul(state.growth.mul(1.5).add(1))
             .toVar()
 
           // Lean: from the clump, from chance, from the wind, and from whatever flattened it.
@@ -466,7 +472,9 @@ export class Grass {
           }
           const now = blown(false)
           const was = blown(true)
-          const laid = state.push.mul(state.press.mul(2.6))
+          // Trodden blades lie the way they were pushed, and every which way if they were only stood on.
+          const splay = k.xz.sub(0.5).mul(state.push.length().oneMinus().max(0)).mul(1.4)
+          const laid = state.push.add(splay).mul(state.press.mul(2.6))
           const lean = resting.add(now.lean.mul(stiff)).add(laid)
           const before = resting.add(was.lean.mul(stiff)).add(laid)
 
@@ -479,13 +487,21 @@ export class Grass {
           const rich = max(mix(vec3(gray), spot.color, 1 + 0.6 * o.vivid), spot.color.mul(0.6))
             .mul(vec3(1 - 0.22 * o.vivid, 1, 1))
             .mul(1 + 0.5 * o.vivid)
-          const c = rich.mul(hue)
+          // Magic growth is the green of the first warm week of spring.
+          const c = mix(rich.mul(hue), vec3(0.1, 0.24, 0.035), state.growth.mul(0.6))
           const low = mix(c.mul(vec3(0.2, 0.34, 0.38)), STRAW_LOW, dry.mul(0.65)).toVar()
           const high = mix(c.mul(vec3(1.7, 1.46, 0.95)).mul(mass), STRAW_HIGH, dry.mul(0.8).add(stalk.mul(0.35)).clamp(0, 0.9)).toVar()
           // Far off, both ends settle on the color of the ground.
           const merge = smoothstep(18, o.reach * 0.75, d)
           low.assign(mix(low, spot.color.mul(0.72), merge.mul(0.85)))
           high.assign(mix(high, spot.color.mul(1.22), merge.mul(0.75)))
+          // Laid grass is pale where it leans away from the eye and dark where it leans toward it, like the stripes of a mown lawn.
+          const stripe = laid
+            .dot(away.div(away.length().max(1e-3)))
+            .clamp(-1, 1)
+            .toVar()
+          high.mulAssign(stripe.mul(0.75).add(1))
+          low.mulAssign(stripe.mul(0.75).add(state.press.mul(0.8)).add(1))
           const soot = vec3(0.012, 0.011, 0.012)
           const burnt = state.char.mul(k.y.mul(0.35).add(0.75)).clamp(0, 1)
           low.assign(mix(low, soot, burnt))
@@ -520,7 +536,7 @@ export class Grass {
               .mul(burnt.oneMinus())
               .mul(snow.oneMinus())
               .mul(state.press.mul(0.7).oneMinus())
-              .add(state.growth.mul(0.2))
+              .add(state.growth.mul(0.3))
               .mul(local.z)
             If(k.z.lessThan(chance), () => {
               const region = beds.y
@@ -584,7 +600,11 @@ export class Grass {
     const wrap = 0.5
     // Blades stand in each other's light, so only their tips glow.
     const glow = lightThroughLeaves(color, float(-1), t.mul(t).mul(0.52), wrap)
-    const m = new SurfaceMaterial({ roughness: 0.62, side: THREE.DoubleSide, traits: { rim: 0, wrap, translucency: glow } }) as any
+    const m = new SurfaceMaterial({
+      roughness: 0.62,
+      side: THREE.DoubleSide,
+      traits: { rim: 0, wrap, translucency: glow, ink: false },
+    }) as any
     m.name = 'grass'
     const ring = uniform(new THREE.Vector2()).onObjectUpdate(({ object }: any) => object.userData.ring)
     const o = this.options
@@ -672,7 +692,7 @@ export class Grass {
       roughness: 0.7,
       side: THREE.DoubleSide,
       alphaTest: 0.5,
-      traits: { rim: 0, wrap: 0.5, translucency: petal.rgb.mul(0.45) },
+      traits: { rim: 0, wrap: 0.5, translucency: petal.rgb.mul(0.45), ink: false },
     }) as any
     m.name = 'grass flowers'
     m.positionNode = Fn((builder: any) => {
