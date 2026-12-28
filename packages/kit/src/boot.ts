@@ -21,8 +21,8 @@ interface Handle {
  *   import game from './game.ts'
  *   play(game)
  *
- * In the address, `?play=1` skips the title screen, `?quality=low` picks a
- * quality level, `?tune=group.key:value` changes a tunable, and `?shot=1` lets
+ * In the address, `?play=1` skips the title screen, `?from=the-warden` begins
+ * at that part of the story, `?quality=low` picks a quality level, `?tune=group.key:value` changes a tunable, and `?shot=1` lets
  * a tool decide when time passes. The backquote key opens the tuning panel, a
  * console, and an inspector: always under `pnpm dev`, and with `?dev` in a
  * built game.
@@ -53,7 +53,8 @@ export function play(def: GameDef): Promise<Kit | null> {
       handle.game = kit.game
       kit.game.service('ui').pointer = kit.game.attachInput(canvas)
       if (!stepped) kit.game.start()
-      if (query.has('play')) await kit.newGame()
+      const from = query.get('from') ?? undefined
+      if (from !== undefined || query.has('play')) await kit.newGame(from)
       else await kit.toTitle()
       return kit
     } catch (e) {

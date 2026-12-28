@@ -23,6 +23,7 @@ import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
 import { bindHero, placeHero } from './hero.ts'
 import { Doorsteps, housedPlaces, openView } from './houses.ts'
+import { storyAt } from './later.ts'
 import { installModules, installUi, type Screen } from './modules.ts'
 import { Sky } from './sky.ts'
 import { Stage } from './stage.ts'
@@ -247,25 +248,33 @@ export class Kit {
   }
 
   /** Begin the story from the start. */
-  async newGame(): Promise<void> {
+  /**
+   * Begin. For trying things out, `from` names a later part of the story to
+   * begin at: an act, a chapter, or a beat. A simulated player plays up to
+   * there first, so quests, items, and everyone's memory fit.
+   */
+  async newGame(from?: string): Promise<void> {
     const mine = await this.leave(this.def.title)
     const { game, def } = this
     game.saves.reset()
     this.chooseDifficulty()
-    const near = this.spot(this.start)
+    const story = game.maybe('story')
+    const later = from === undefined ? null : storyAt(def, game.service('story').content, from)
+    const near = later ?? this.spot(this.start)
     await this.doors.learn(near.x, near.z)
-    const { x, z } = this.spot(this.start, true)
+    const { x, z } = later ?? this.spot(this.start, true)
     await this.land.load(x, z, 48)
     if (mine !== this.turn) return
-    const yaw = bearingToYaw(def.world.facing ?? 0)
+    const yaw = later?.yaw ?? bearingToYaw(def.world.facing ?? 0)
     placeHero(game, def.hero ?? {}, x, z, yaw)
-    game.maybe('story')?.clock.set(1, def.world.hour ?? 9)
+    story?.clock.set(1, def.world.hour ?? 9)
     this.followPlayer(yaw)
-    this.sky.jump()
     await def.begin?.(this)
+    if (later) story?.load(later.save)
+    this.sky.jump()
     if (!(await this.show(mine))) return
     this.state = 'playing'
-    const story = game.maybe('story')
+    if (later) return
     if (story && def.content?.all('campaign').length) story.campaign.begin()
     story?.checkpoints.set()
   }

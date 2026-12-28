@@ -6,6 +6,7 @@
  *   pnpm shot rune-circles --at 0.3,0.8,1.4     the same scene at several moments, and a sheet of all of them
  *   pnpm shot --game starter --at 3             a new game, three seconds in
  *   pnpm shot --game starter --title            its title screen
+ *   pnpm shot --game starter --from the-warden  at a later act, chapter, or beat of its story
  *   pnpm shot --all --thumbs                    every demo, and refresh the gallery's pictures
  *
  * --eval runs code in the page first, with `game` in scope. In a game it also has
@@ -31,6 +32,7 @@ const { values: o, positionals } = parseArgs({
   options: {
     game: { type: 'string' },
     title: { type: 'boolean' },
+    from: { type: 'string' },
     all: { type: 'boolean' },
     /** Seconds into the scene. Several values, separated by commas, give one image each. */
     at: { type: 'string' },
@@ -74,6 +76,7 @@ async function render(name: string): Promise<boolean> {
   const query = new URLSearchParams([
     ...(!o.game ? [['demo', name]] : o.title ? [] : [['play', '1']]),
     ['shot', '1'],
+    ...(o.from === undefined ? [] : [['from', o.from]]),
     ...o.query.flatMap((q) => [...new URLSearchParams(q)]),
   ])
   let errors = 0

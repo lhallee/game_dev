@@ -86,4 +86,19 @@ describe('traveling', () => {
     expect(clock.total - before).toBeCloseTo(walked, 1)
     expect(kit.state).toBe('playing')
   })
+
+  it('begins again in the middle of the story, as if someone had played up to there', async () => {
+    const story = kit.game.service('story')
+    const beats = story.content.all('campaign')[0].acts.flatMap((a) => a.chapters.flatMap((c) => c.beats.map((b) => b.id)))
+    const goal = beats[Math.floor(beats.length * 0.6)]
+    expect(await run(`jump ${goal}`)).not.toContain('went wrong')
+    expect(kit.state).toBe('playing')
+    expect(story.campaign.is(goal, 'active')).toBe(true)
+    expect(story.campaign.is(beats[0], 'done')).toBe(true)
+    // Standing where that part begins, not where the story does.
+    const { player } = story.places
+    expect(Math.hypot(me().x - player.x, me().z - player.z)).toBeLessThan(1)
+    expect(await run('story')).toContain(`${goal}: active`)
+    expect(await run('jump nowhere')).toContain('nowhere')
+  }, 60_000)
 })

@@ -9,8 +9,16 @@ import { Kit } from './kit.ts'
  *   kit.game.advance(10)
  *   expect(kit.game.service('story').quests.view('lost-lamb')?.state).toBe('active')
  */
-export async function headless(def: GameDef, o: { play?: boolean } = {}): Promise<Kit> {
+export async function headless(
+  def: GameDef,
+  o: {
+    /** False stays at the title. */
+    play?: boolean
+    /** Begin at a later act, chapter, or beat of the story. */
+    from?: string
+  } = {},
+): Promise<Kit> {
   const kit = await Kit.create(def, null)
-  if (o.play !== false) await kit.newGame()
+  if (o.play !== false) await kit.newGame(o.from)
   return kit
 }

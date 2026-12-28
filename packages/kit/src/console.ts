@@ -89,6 +89,21 @@ export function bindConsole(kit: Kit): void {
       },
       () => ids('quest'),
     )
+    ui.command('story', 'Every part of the story, and how far along it is', () =>
+      story.campaign
+        .outline()
+        .map((p) => `${{ act: '', chapter: '  ', beat: '    ' }[p.kind]}${p.id}: ${p.state}`)
+        .join('\n'),
+    )
+    ui.command(
+      'jump',
+      'jump <act, chapter, or beat>: begin again at a later part of the story',
+      async ([part]) => {
+        const parts = story.campaign.outline().map((p) => p.id)
+        await kit.newGame(known(part, parts, 'part of the story'))
+      },
+      () => story.campaign.outline().map((p) => p.id),
+    )
   }
 
   // --- fighting ---

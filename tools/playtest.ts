@@ -4,6 +4,7 @@
  *   pnpm playtest starter                    the standard checks plus the game's own scenarios
  *   pnpm playtest starter story              one scenario
  *   pnpm playtest starter --seed 7           different random choices
+ *   pnpm playtest starter story --from the-warden   begin at a later act, chapter, or beat
  *   pnpm playtest starter --browser          play in a real page: pictures, and errors in drawing and menus
  *
  * Standard scenarios: story follows the campaign to its end, wander runs
@@ -35,6 +36,7 @@ const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     seed: { type: 'string', default: '1' },
+    from: { type: 'string' },
     browser: { type: 'boolean' },
     query: { type: 'string', multiple: true, default: [] },
     timeout: { type: 'string', default: '600' },
@@ -93,7 +95,8 @@ async function playInNode(names: string[]): Promise<Result[]> {
 function playInChild(name: string): Promise<Result> {
   const t0 = Date.now()
   return new Promise((done) => {
-    const child = fork(import.meta.filename, [positionals[0], name, '--child', '--seed', o.seed], {
+    const from = o.from === undefined ? [] : ['--from', o.from]
+    const child = fork(import.meta.filename, [positionals[0], name, '--child', '--seed', o.seed, ...from], {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     })
     let trouble = ''
@@ -129,7 +132,7 @@ async function playHere(game: GameInfo, name: string, own: boolean): Promise<Omi
       ? (await import(pathToFileURL(join(game.dir, 'playtests', `${name}.ts`)).href)).default
       : kit.standardScenarios.find((s: Scenario) => s.name === name)
     if (!scenario) throw new Error(`playtests/${name}.ts has no default export. End it with: export default defineScenario({ ... })`)
-    const running = await kit.headless(def, { play: !scenario.fromTitle })
+    const running = await kit.headless(def, { play: !scenario.fromTitle, from: o.from })
     if (scenario.fromTitle) await running.toTitle()
     const report: PlaytestReport = await kit.playScenario(running.game, scenario, { seed: Number(o.seed) })
     return { ...report, passed: report.passed && !errors.some((e) => e.startsWith('error')), errors, pictures: [] }
@@ -168,6 +171,7 @@ async function playInBrowser(game: GameInfo, names: string[], own: string[], out
         ['shot', '1'],
         ['quality', 'low'],
         ['play', '1'],
+        ...(o.from === undefined ? [] : [['from', o.from]]),
         ...o.query.flatMap((q) => [...new URLSearchParams(q)]),
       ])
       const page = await openPage(browser, `${server.url}/?${query}`, 960, 540, (line) => {

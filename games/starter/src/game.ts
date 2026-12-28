@@ -3,6 +3,7 @@ import { defineColorScript } from '@gf/render'
 import { folio } from '@gf/ui'
 import { noiseSource } from '@gf/world'
 import { content } from './content/index.ts'
+import { edda } from './looks.ts'
 
 /** Light and color for each part of the story. Quests, scenes, and chapters pick one by name with `color`. */
 const colors = defineColorScript({
@@ -44,6 +45,7 @@ export default defineGame({
   },
 
   content,
+  looks: [edda],
   tips: [
     'Slide downhill, then jump. Speed you earn is speed you keep.',
     'Raise your guard as a blow lands and it costs the other side instead.',

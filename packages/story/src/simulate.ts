@@ -146,13 +146,41 @@ export function simulateStory(content: Content, o: SimOptions = {}): SimReport {
   return report
 }
 
+/**
+ * Play ahead until a part of the campaign begins, and return that story. Its
+ * `save()` puts a real game there, in a state a player could have reached:
+ * quests, items, people met, and everything else. Null if no simulated player
+ * got that far.
+ */
+export function playAhead(
+  content: Content,
+  part: string,
+  o: Pick<SimOptions, 'campaign' | 'maxSteps' | 'seed' | 'setup'> = {},
+): Story | null {
+  const wanted = wantedItems(content)
+  // Someone in a hurry gets there most of the time. Otherwise try what others haven't.
+  for (const policy of ['greedy', 'thorough'] as const) {
+    const tried = new Map<string, number>()
+    for (let i = 0; i < 12; i++) {
+      const seed = (o.seed ?? 1) * 1000 + i
+      const story = new Story({ content, seed })
+      o.setup?.(story)
+      story.campaign.begin(o.campaign)
+      const there = () => story.campaign.is(part, 'active')
+      if (there() || play(story, policy, new Dice(`${policy}:${seed}`), tried, wanted, [], o.maxSteps ?? 600, there).how === 'there')
+        return story
+    }
+  }
+  return null
+}
+
 /** Times each action is tried without anything coming of it before the player gives up on it. Choices in a talk are only worth trying once. */
 const patience = (id: string) => (id.startsWith('say ') || id.startsWith('scene ') ? 1 : 4)
 /** Actions without any progress in the story after which a playthrough counts as stuck. */
 const LOST = 260
 
 interface Outcome {
-  how: 'done' | 'stuck' | 'limit'
+  how: 'done' | 'stuck' | 'limit' | 'there'
   /** Length of the trace when the story last moved. */
   moved: number
 }
@@ -164,6 +192,8 @@ function play(
   wanted: Map<string, number>,
   trace: string[],
   maxSteps: number,
+  /** Where to stop, if not at the end. */
+  there?: () => boolean,
 ): Outcome {
   // How often each action has been tried since something last changed, including ones that aren't possible at this hour.
   const spent = new Map<string, number>()
@@ -171,6 +201,7 @@ function play(
   let before = ''
   let moved = 0
   for (let step = 0; step < maxSteps; step++) {
+    if (there?.()) return { how: 'there', moved }
     if (story.campaign.ended) return { how: 'done', moved }
     if (pass(story)) continue
     const now = progressOf(story)
