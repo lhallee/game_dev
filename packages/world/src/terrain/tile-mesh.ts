@@ -34,6 +34,7 @@ export class TileMesh {
     g.setAttribute('aBlend', this.blends)
     g.instanceCount = 0
     this.mesh = new THREE.Mesh(g, material)
+    this.mesh.name = 'land'
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
   }

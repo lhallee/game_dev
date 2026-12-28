@@ -1,5 +1,5 @@
 import type { Game } from '@gf/core'
-import { noiseAtCpu, type RenderService, type SurfaceMapStack } from '@gf/render'
+import { noiseAtCpu, type RenderService, SHADOW_LAYER, type SurfaceMapStack } from '@gf/render'
 import type * as THREE from 'three/webgpu'
 import { GROUND_KINDS } from '../source.ts'
 import { WaterView, type WaterViewOptions } from '../water/view.ts'
@@ -15,7 +15,7 @@ import { Prints } from './prints.ts'
 import { LATER, type LandNode, NOW, SOON } from './quadtree.ts'
 import { Sight } from './sight.ts'
 import type { LandStore } from './store.ts'
-import { FADE, TileMesh } from './tile-mesh.ts'
+import { FADE, type GridArrays, TileMesh } from './tile-mesh.ts'
 
 export interface LandViewOptions {
   /** Meters to draw. Mountains stay visible this far away. Default 90 km. */
@@ -60,7 +60,10 @@ export class LandView {
   private readonly game: Game
   private readonly far: number
   private readonly ground: TileMesh
-  private readonly caster: TileMesh
+  /** What casts shadows, listed for each of the sun's shadow maps. */
+  private readonly casters: TileMesh[] = []
+  private readonly shadowed: THREE.Material
+  private readonly grid: GridArrays
   private readonly chosen: LandNode[] = []
   private readonly pending = new Set<LandNode>()
   private readonly sight = new Sight()
@@ -108,24 +111,22 @@ export class LandView {
       this.atlas.slots,
     )
     this.ground.mesh.receiveShadow = true
-    this.caster = new TileMesh(grid, landShadowMaterial(this.render, this.atlas, this.uniforms), 300)
-    this.caster.mesh.castShadow = true
-    // Shadow cameras are the orthographic ones. Everyone else skips the call.
-    this.caster.mesh.onBeforeRender = (_r, _s, camera) => {
-      this.caster.geometry.instanceCount = (camera as THREE.OrthographicCamera).isOrthographicCamera ? this.caster.count : 0
-    }
+    this.grid = grid
+    this.shadowed = landShadowMaterial(this.render, this.atlas, this.uniforms)
     // Mirrors look up from under the water, so they see peaks that are above the top of the screen.
     this.ground.mesh.onBeforeRender = (_r, _s, camera) => {
       this.ground.geometry.instanceCount = camera === this.render.camera ? this.front : this.ground.count
     }
-    this.render.scene.add(this.ground.mesh, this.caster.mesh)
+    this.render.scene.add(this.ground.mesh)
 
     water._senses = {
       exposure: (x, z) => this.light.exposureAt(x, z),
       frost: (x, z) => this.render.ground.read(x, z)?.frost ?? 0,
       noise: noiseAtCpu,
     }
-    this.water = new WaterView(game, water, this.atlas, this.uniforms, this.light, grid, pattern, o.water ?? {})
+    this.water = new WaterView(game, water, this.atlas, this.uniforms, this.light, grid, pattern, o.water ?? {}, (x, z) =>
+      store.heightAt(x, z),
+    )
   }
 
   /** Every tile that makes up the land around the camera right now, in view or not. */
@@ -237,16 +238,14 @@ export class LandView {
   }
 
   private draw(dt: number) {
-    const { drawn, chosen, ground, caster } = this
+    const { drawn, chosen, ground } = this
     const o = this.game.origin
-    const shade = this.render.quality.shadows.distance * 1.15
     drawn.length = 0
-    caster.begin()
     for (const n of chosen) {
       n.shown = Math.min(FADE, n.shown + dt)
-      if (n.away < shade) caster.add(n, o)
       if (n.front) drawn.push(n)
     }
+    this.shade(o)
     // Near to far, so hidden ground is skipped before it's shaded.
     drawn.sort((a, b) => a.away - b.away)
     ground.begin()
@@ -259,12 +258,42 @@ export class LandView {
     this.front = ground.count
     for (const n of chosen) if (n.seen && !n.front) ground.add(n, o)
     ground.end()
-    caster.end()
+  }
+
+  /** List the tiles whose shadow can fall where each shadow map is used. */
+  private shade(o: THREE.Vector3) {
+    const { chosen, casters } = this
+    const { shadowCull, quality } = this.render
+    // The quality may have changed since the last frame, and the number of maps with it.
+    while (casters.length < shadowCull.count) {
+      const c = new TileMesh(this.grid, this.shadowed, 300)
+      c.mesh.name = 'land shadows'
+      c.mesh.castShadow = true
+      c.mesh.layers.set(SHADOW_LAYER + casters.length)
+      casters.push(c)
+      this.render.scene.add(c.mesh)
+    }
+    // Shadows of whatever is farther away come from `FarLight`.
+    const far = quality.shadows.distance * 1.15
+    for (const [i, caster] of casters.entries()) {
+      const end = shadowCull.ends[i] ?? 0
+      let floor = Number.POSITIVE_INFINITY
+      for (const n of chosen) if (n.away < end * 1.3 + 10) floor = Math.min(floor, n.minY)
+      shadowCull._setFloor(i, Number.isFinite(floor) ? floor - o.y - 1 : Number.NEGATIVE_INFINITY)
+      caster.begin()
+      if (end > 0)
+        for (const n of chosen) {
+          if (n.away > far) continue
+          const [half, tall] = [n.size / 2, (n.maxY - n.minY) / 2]
+          if (shadowCull.reaches(i, n.x + half - o.x, n.minY + tall - o.y, n.z + half - o.z, Math.hypot(half, tall, half))) caster.add(n, o)
+        }
+      caster.end()
+    }
   }
 
   dispose() {
     this.ground.dispose()
-    this.caster.dispose()
+    for (const c of this.casters) c.dispose()
     this.water.dispose()
     this.prints.dispose()
     this.light.dispose()

@@ -13,7 +13,7 @@ export interface DrawCount {
  */
 export async function countDraws(): Promise<DrawCount[]> {
   const w = window as any
-  const { renderer, camera, root } = w.__gf.game.service('render')
+  const { renderer, camera, root, scene } = w.__gf.game.service('render')
   const { info } = renderer
   const rows = new Map<string, DrawCount>()
   const tidy = (s: string) => s.replace(/[:/#@-]?\d[\d.,:x-]*$/g, '').trim()
@@ -32,6 +32,8 @@ export async function countDraws(): Promise<DrawCount[]> {
   }
   const own = info.update
   info.update = function (this: unknown, o: any, count: number, instances: number) {
+    // Plants know better themselves. The GPU decides how many there are.
+    if (o.parent?.userData.census) return own.call(info, o, count, instances)
     const [what, pass] = [label(o), passOf(info.currentCall, o)]
     const key = `${what}|${pass}`
     let row = rows.get(key)
@@ -45,7 +47,9 @@ export async function countDraws(): Promise<DrawCount[]> {
   } finally {
     info.update = own
   }
-  return [...rows.values()]
+  const counted: Promise<DrawCount[]>[] = []
+  scene.traverse((o: any) => o.userData.census && counted.push(o.userData.census()))
+  return [...rows.values(), ...(await Promise.all(counted)).flat()]
 }
 
 const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)))

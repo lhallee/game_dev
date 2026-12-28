@@ -2,7 +2,6 @@ import { Order } from '@gf/core'
 import * as THREE from 'three/webgpu'
 import {
   apparentDistance,
-  castsInto,
   chooseLods,
   DEAD,
   type InstanceData,
@@ -14,7 +13,6 @@ import {
   MAX_VIEWS,
   packTint,
   RangeAllocator,
-  sliceSphere,
   survivors,
   unpack,
   WORDS,
@@ -22,6 +20,7 @@ import {
 import { ditherShift, fadeMask, placeVertices } from './scatter-place.ts'
 import { GeometryPool, POOL_MARK } from './scatter-pool.ts'
 import type { RenderService } from './service.ts'
+import { LONGEST, SHADOW_LAYER, SLICE_PLANES } from './shadow-cull.ts'
 import {
   atomicAdd,
   atomicLoad,
@@ -34,6 +33,7 @@ import {
   If,
   instanceIndex,
   max,
+  min,
   mix,
   type N,
   Return,
@@ -168,7 +168,6 @@ type Use = 'plain' | 'shadow' | 'depth' | 'over depth'
 
 const LIST = (view: number, model: number, level: number, models: number) => (view * models + model) * MAX_LODS + level
 /** Layers 24 and up belong to shadow casters, one per cascade. The camera never shows them. */
-const SHADOW_LAYER = 24
 
 /**
  * Draws huge numbers of repeated models: forests, meadows, rubble, crowds of
@@ -223,12 +222,15 @@ export class Scatter {
 
   // What the culling shader needs to know each frame.
   private readonly planes = Array.from({ length: 5 }, () => new THREE.Vector4())
-  private readonly slices = Array.from({ length: MAX_VIEWS - 1 }, () => new THREE.Vector4())
+  private readonly slicePlanes = Array.from({ length: (MAX_VIEWS - 1) * SLICE_PLANES }, () => new THREE.Vector4())
+  /** For each shadow map: the lowest ground, the smallest radius worth drawing, and how many planes count. */
+  private readonly sliceRules = Array.from({ length: MAX_VIEWS - 1 }, () => new THREE.Vector4())
   private readonly uPlanes: N = uniformArray(this.planes)
-  private readonly uSlices: N = uniformArray(this.slices)
+  private readonly uSlicePlanes: N = uniformArray(this.slicePlanes)
+  private readonly uSliceRules: N = uniformArray(this.sliceRules)
   /** xyz camera, w lens. */
   private readonly uEye: N = uniform(new THREE.Vector4())
-  /** xyz direction to the light, w number of cascades. */
+  /** xyz the way sunlight travels, w number of cascades. */
   private readonly uLight: N = uniform(new THREE.Vector4())
 
   private readonly uDensity: N = uniform(1)
@@ -269,6 +271,7 @@ export class Scatter {
     if (!this.cpu) this.buildPasses(lists, maxDraws)
 
     this.group.name = 'scatter'
+    this.group.userData.census = () => this.census()
     // Vertices come out relative to the render origin already, so the group sits at zero rather than in the world root.
     this.group.matrixAutoUpdate = false
     render.scene.add(this.group)
@@ -418,6 +421,22 @@ export class Scatter {
     return n
   }
 
+  /** What was drawn a moment ago, model by model. The renderer can't count it, because the GPU decides. For tools. */
+  async census(): Promise<{ what: string; pass: string; draws: number; triangles: number }[]> {
+    const args = this.cpu ? null : new Uint32Array(await this.render.renderer.getArrayBufferAsync(this.bArgs as any))
+    const out: { what: string; pass: string; draws: number; triangles: number }[] = []
+    for (const d of this.draws.flat()) {
+      const at = d.offset / 4
+      const [corners, copies] = args ? [args[at], args[at + 1]] : [d.cpu?.geometry.index?.count ?? 0, d.cpu?.geometry.instanceCount ?? 0]
+      if (!copies) continue
+      // Leaves go out twice: once for their depth and once for their color.
+      const times = d.batch.meshes.length
+      const what = `${this.models[d.model].def.name}${d.view ? '' : `, detail ${d.level}`}`
+      out.push({ what, pass: d.view ? 'shadow' : 'main', draws: times, triangles: (corners / 3) * copies * times })
+    }
+    return out
+  }
+
   /** Take one instance away, for example to swap in a tree that falls. Returns a function that puts it back. */
   hide(ref: ScatterRef): () => void {
     const o = ref.index * WORDS + 5
@@ -470,7 +489,7 @@ export class Scatter {
     ditherShift.value = render.quality.aa === 'traa' ? (render.game.time.frame % 32) * 5.588238 : 0
     if (this.uDensity.value !== render.quality.density) this.cpuDirty = true
     this.uDensity.value = render.quality.density
-    const cascades = this.updateCascades(cam)
+    const cascades = this.updateCascades()
     if (this.layoutDirty) this.layout()
     this.markDraws(eye, lens, cascades)
     if (this.cpu) this.cullOnCpu(lens, cascades)
@@ -480,31 +499,12 @@ export class Scatter {
     }
   }
 
-  /** Follow the shadow cascades: which slice of the view each covers, and the layer its camera draws. */
-  private updateCascades(cam: THREE.PerspectiveCamera): number {
-    const sun = this.render.sun
-    const csm = (sun.shadow as any).shadowNode
-    const lights: any[] = csm?.lights ?? []
-    const breaks: number[] = csm?.breaks ?? []
-    const n = sun.castShadow ? Math.min(lights.length, breaks.length, MAX_VIEWS - 1) : 0
-    const forward = tmpVector.set(0, 0, -1).applyQuaternion(cam.quaternion)
-    const tanY = Math.tan((cam.fov * Math.PI) / 360)
-    const reach = Math.min(cam.far, csm?.maxFar ?? 0)
-    for (let i = 0; i < n; i++) {
-      lights[i].shadow.camera.layers.set(0)
-      lights[i].shadow.camera.layers.enable(SHADOW_LAYER + i)
-      const from = i === 0 ? cam.near : breaks[i - 1] * reach
-      const to = breaks[i] * reach
-      const s = sliceSphere(from, to, tanY * cam.aspect, tanY)
-      // Cascades overlap where they blend, and this reads the view a moment before shadows do.
-      this.slices[i].set(
-        cam.position.x + forward.x * s.at,
-        cam.position.y + forward.y * s.at,
-        cam.position.z + forward.z * s.at,
-        s.radius * 1.12 + 1,
-      )
-    }
-    const l = this.render.environment.keyDirection
+  /** Hand the GPU what decides which plants cast a shadow into which map. */
+  private updateCascades(): number {
+    const { sun, shadowCull } = this.render
+    const n = sun.castShadow ? Math.min(shadowCull.count, MAX_VIEWS - 1) : 0
+    for (let i = 0; i < n; i++) shadowCull._write(i, this.slicePlanes, i * SLICE_PLANES, this.sliceRules[i])
+    const l = shadowCull.light
     this.uLight.value.set(l.x, l.y, l.z, n)
     return n
   }
@@ -514,7 +514,6 @@ export class Scatter {
     const o = this.render.game.origin
     const planes = this.flatPlanes
     for (let i = 0; i < 5; i++) this.planes[i].toArray(planes, i * 4)
-    const light = this.uLight.value
     const { seen } = this
     seen.fill(0, 0, this.models.length)
     for (const c of this.chunks) {
@@ -541,7 +540,7 @@ export class Scatter {
         if (d - r >= m.shadowUntil) continue
         for (let v = 0; v < cascades; v++) {
           const bit = 1 << (MAX_LODS + v)
-          if (!(seen[id] & bit) && castsInto(this.slices[v], light, x, y, z, r)) seen[id] |= bit
+          if (!(seen[id] & bit) && this.render.shadowCull.reaches(v, x, y, z, r)) seen[id] |= bit
         }
       }
     }
@@ -848,11 +847,20 @@ export class Scatter {
       If(distance.lessThan(rule.z), () => {
         for (let v = 0; v < MAX_VIEWS - 1; v++) {
           If(this.uLight.w.greaterThan(v), () => {
-            const slice = this.uSlices.element(v)
-            const away = c.sub(slice.xyz).toVar()
-            const along = dot(away, this.uLight.xyz).toVar()
-            const reach = slice.w.add(r).toVar()
-            If(along.greaterThan(reach.negate()).and(dot(away, away).sub(along.mul(along)).lessThan(reach.mul(reach))), () => {
+            // The same as `ShadowCuller.reaches`: follow the shadow, and see whether any of it is inside every plane.
+            const rule = this.uSliceRules.element(v)
+            const fall = this.uLight.y.negate()
+            const start = float(0).toVar()
+            const stop = fall.greaterThan(0.01).select(c.y.add(r).sub(rule.x).div(fall).clamp(0, LONGEST), LONGEST).toVar()
+            for (let k = 0; k < SLICE_PLANES; k++) {
+              const p = this.uSlicePlanes.element(v * SLICE_PLANES + k)
+              const at = dot(p.xyz, c).add(p.w).add(r)
+              const turn = dot(p.xyz, this.uLight.xyz)
+              const t = at.negate().div(turn.abs().max(1e-5).mul(turn.lessThan(0).select(-1, 1)))
+              start.assign(turn.greaterThanEqual(0).select(max(start, t), start))
+              stop.assign(turn.lessThan(0).select(min(stop, t), stop))
+            }
+            If(start.lessThanEqual(stop).and(r.greaterThanEqual(rule.y)), () => {
               append(model.add((v + 1) * M).mul(MAX_LODS))
             })
           })
@@ -943,7 +951,7 @@ export class Scatter {
         }
         if (distance >= m.shadowUntil) continue
         for (let v = 0; v < cascades; v++) {
-          if (castsInto(this.slices[v], light, x, y + by * scale, z, r)) add(v + 1, model, 0, i)
+          if (this.render.shadowCull.reaches(v, x, y + by * scale, z, r)) add(v + 1, model, 0, i)
         }
       }
     }

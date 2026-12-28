@@ -51,6 +51,7 @@ export function skinnedMesh(
   height: number,
 ): THREE.SkinnedMesh {
   const mesh = new THREE.SkinnedMesh(geometry, material)
+  mesh.name = 'body'
   mesh.bindMode = THREE.DetachedBindMode
   mesh.bind(skeleton, new THREE.Matrix4())
   mesh.castShadow = true

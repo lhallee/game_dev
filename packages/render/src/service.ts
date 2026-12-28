@@ -12,6 +12,7 @@ import { ScreenFx } from './post/screenfx.ts'
 import type { GlowOptions } from './post/volumetric.ts'
 import { type Quality, type QualityName, qualityPresets } from './quality.ts'
 import { DETAIL_LAYER, type MirrorOptions, PlanarReflection } from './reflection.ts'
+import { ShadowCuller } from './shadow-cull.ts'
 import { CloudPass, cloudShadow, marchClouds } from './sky/clouds.ts'
 import { aerialPerspective, createSkyDome, skyColor } from './sky/dome.ts'
 import type { ImageSky } from './sky/image-sky.ts'
@@ -78,6 +79,8 @@ export class RenderService {
   readonly sun = new THREE.DirectionalLight('#ffffff', 1)
   /** Ask from any shader whether the sun reaches a point: `render.sunShadow.at(position, depth)`. */
   readonly sunShadow = new SunShadow(this.environment)
+  /** Which things are worth drawing into which of the sun's shadow maps. */
+  readonly shadowCull = new ShadowCuller()
   quality: Quality
   style: StyleProfile
   /** Multiplies image-based light from the sky. */
@@ -131,6 +134,7 @@ export class RenderService {
       this.scene.add(this.sun, this.sun.target)
       surfaceSun.shadow = this.sunShadow
       this.setupShadows()
+      this.shadowCull._install(renderer)
     }
     applyStyleUniforms(this.style)
     const sky = {
@@ -405,6 +409,11 @@ export class RenderService {
     }
     this.scene.environmentIntensity = this.envGain.value = this.skyLightGain
     this.sunShadow._update(this.csm)
+    this.shadowCull._update(
+      this.csm,
+      cam,
+      this.mirrors.some((m) => m.object.visible && (this.quality.reflections || m.options.always)),
+    )
     updateSoftShadows(env.sunSoftness * (1 + env.u.overcast.value * 3), this.frame++)
   }
 

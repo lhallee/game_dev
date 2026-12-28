@@ -18,6 +18,7 @@ export class Crowd {
     this.surfaces = surfaces
     this.model = model
     this.finest = Math.min(finest, model.lods.length)
+    this.group.name = finest ? 'town houses' : 'town walls'
   }
 
   /** Change who's in it. Matrices are relative to the group. */
@@ -107,7 +108,9 @@ export class TownView {
 
   /** Give a building a mesh of its own, which can come apart later. */
   attach(e: Entity, model: Model) {
-    this.game.world.add(e, View({ object: this.surfaces.mesh(model) }))
+    const object = this.surfaces.mesh(model)
+    object.name = 'town house nearby'
+    this.game.world.add(e, View({ object }))
   }
 
   crowd(model: Model, finest: number, x: number, y: number, z: number): Crowd {
@@ -120,6 +123,7 @@ export class TownView {
   /** Small things that are only worth drawing from nearby. */
   yard(sets: { model: Model; matrices: THREE.Matrix4[] }[], x: number, y: number, z: number): THREE.Object3D {
     const o = this.surfaces.copies(sets, { distance: 28 })
+    o.name = 'town yards'
     o.position.set(x, y, z)
     this.render.add(o)
     return o

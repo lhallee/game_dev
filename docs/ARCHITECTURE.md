@@ -127,6 +127,8 @@ Target: 60 frames per second at 1080p on a mid-range laptop GPU from 2021 (`medi
 
 How we stay inside it: instancing for anything repeated more than a few times, GPU culling for vegetation, texture arrays instead of many materials, pooled effects, no allocation in per-frame loops, and materials warmed up during loading. Check `render.quality` for counts and distances, and make every feature degrade gracefully when it's off.
 
+`pnpm shot --game <slug> --at 8 --count` lists what one frame draws, heaviest first and by pass, so give the things you add a `name`. Shadows are easy to overlook: the sun has three or four shadow maps, and by nature each holds everything near the camera. The renderer leaves out whatever can't cast a shadow where a map is used, judging by an object's bounding sphere. So keep `frustumCulled` on, and give anything that moves its vertices a `boundingSphere` that fits every pose.
+
 ## What the kit adds
 
 `@gf/kit` is the only package that knows all the others. `docs/GAMES.md` is the guide for making a game with it. Inside, each file connects one thing:

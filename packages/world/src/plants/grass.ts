@@ -209,6 +209,7 @@ export class Grass {
     this.ground = ground
     this.options = { reach: 120, density: 1, height: 0.4, width: 0.0068, flowers: meadowFlowers, vivid: 0, ...options }
     this.group.name = 'grass'
+    this.group.userData.census = () => this.census()
     this.group.matrixAutoUpdate = false
     riseAgain(render)
     // Planting needs compute shaders. Without them, the ground's own color has to do.
@@ -330,6 +331,17 @@ export class Grass {
         .assign(n.min(instanceIndex.equal(uint(3)).select(uint(MAX_HEADS), uint(0xffffffff))))
     })().compute(4)
     this.passes.push(finish)
+  }
+
+  /** What was drawn a moment ago. Only the GPU knows how much grass there is. For tools. */
+  private async census(): Promise<{ what: string; pass: string; draws: number; triangles: number }[]> {
+    const args = new Uint32Array(await this.render.renderer.getArrayBufferAsync(this.args as any))
+    return ['grass nearby', 'grass', 'grass far away', 'grass flowers'].map((what, k) => ({
+      what,
+      pass: 'main',
+      draws: 1,
+      triangles: (args[k * 5] / 3) * args[k * 5 + 1],
+    }))
   }
 
   private place(mesh: THREE.Mesh, name: string, ring: number): THREE.Mesh {

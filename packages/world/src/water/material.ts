@@ -206,6 +206,8 @@ export function waterMaterial(p: WaterParts): SurfaceMaterial {
   m.side = THREE.DoubleSide
   m.transparent = true
   m.depthWrite = true
+  // It hides itself through depth, so there's no need to draw the undersides first and then everything again.
+  m.forceSinglePass = true
   m.fog = false
   m.ior = 1.333
   m.positionNode = Fn(() => {

@@ -204,32 +204,3 @@ export function inFrustum(planes: ArrayLike<number>, count: number, x: number, y
   }
   return true
 }
-
-/**
- * Could a sphere cast a shadow into a slice of the view? The slice is a sphere
- * too. A shadow travels along the light, so only the distance from the line
- * through the slice matters, and which end of it the caster is on. A slice's `w` is its radius.
- */
-export function castsInto(
-  slice: { x: number; y: number; z: number; w: number },
-  light: { x: number; y: number; z: number },
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-): boolean {
-  const dx = x - slice.x
-  const dy = y - slice.y
-  const dz = z - slice.z
-  const along = dx * light.x + dy * light.y + dz * light.z
-  const reach = slice.w + r
-  if (along < -reach) return false
-  return dx * dx + dy * dy + dz * dz - along * along < reach * reach
-}
-
-/** Smallest sphere around the part of a view between two distances, as a distance along the view axis and a radius. */
-export function sliceSphere(near: number, far: number, tanX: number, tanY: number): { at: number; radius: number } {
-  const k = tanX * tanX + tanY * tanY
-  const at = Math.min(far, ((near + far) * (1 + k)) / 2)
-  return { at, radius: Math.sqrt((far - at) ** 2 + far * far * k) }
-}

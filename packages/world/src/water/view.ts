@@ -8,6 +8,7 @@ import { VERTS } from '../terrain/grid.ts'
 import type { LandUniforms } from '../terrain/material.ts'
 import type { LandNode } from '../terrain/quadtree.ts'
 import { type GridArrays, TileMesh } from '../terrain/tile-mesh.ts'
+import { WaterSight } from './in-sight.ts'
 import { type WaterLook, type WaterName, waters } from './look.ts'
 import { DRIFTS, throughWater, type WaterUniforms, waterLight, waterMaterial, waterUniforms } from './material.ts'
 import { PATTERN } from './pattern.ts'
@@ -51,6 +52,8 @@ export class WaterView {
   private readonly pattern: THREE.DataTexture
   private readonly dryFog: N
   private readonly forced: boolean | undefined
+  private readonly sight: WaterSight
+  private readonly near: LandNode[] = []
   private frame = 0
 
   constructor(
@@ -62,8 +65,10 @@ export class WaterView {
     grid: GridArrays,
     pattern: Uint8Array<ArrayBuffer>,
     o: WaterViewOptions,
+    heightAt: (x: number, z: number) => number,
   ) {
     this.game = game
+    this.sight = new WaterSight(heightAt)
     this.water = water
     const render = (this.render = game.service('render'))
     this.forced = o.mirror
@@ -123,16 +128,15 @@ export class WaterView {
     return this.mirrorLevel !== null && this.forced !== false && (this.render.quality.reflections || this.forced === true)
   }
 
-  /** Find the nearest level water in the picture, for the mirror to lie in. `tiles` are all those around the camera. */
+  /** Find the nearest level water that shows, for the mirror to lie in. `tiles` are all those around the camera. */
   aim(tiles: LandNode[]) {
-    const { y } = this.render.view.position
-    this.mirrorLevel = null
-    let reach = MIRROR_REACH
-    for (const n of tiles) {
-      if (!n.front || n.away >= reach || !n.data || !(n.data.waterLevel < y)) continue
-      reach = n.away
-      this.mirrorLevel = n.data.waterLevel
-    }
+    const eye = this.render.view.position
+    const { near, sight } = this
+    near.length = 0
+    for (const n of tiles) if (n.front && n.away < MIRROR_REACH && n.data && n.data.waterLevel < eye.y) near.push(n)
+    near.sort((a, b) => a.away - b.away)
+    sight.tick()
+    this.mirrorLevel = near.find((n) => sight.open(n, eye))?.data?.waterLevel ?? null
   }
 
   setLook(sea: WaterName | WaterLook, inland: WaterName | WaterLook) {
@@ -279,6 +283,7 @@ class WaterMesh extends TileMesh {
 
   constructor(grid: GridArrays, material: THREE.Material, most: number) {
     super(grid, material, most)
+    this.mesh.name = 'water'
     this.sheets = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2)
     this.sheets.setUsage(THREE.DynamicDrawUsage)
     this.geometry.setAttribute('aWater', this.sheets)

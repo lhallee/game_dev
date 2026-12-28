@@ -2,7 +2,6 @@ import { Rng } from '@gf/core'
 import { type BufferGeometry, ConeGeometry, Float32BufferAttribute, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
-  castsInto,
   chooseLods,
   DEAD,
   InstanceList,
@@ -10,7 +9,6 @@ import {
   type LodRule,
   lodBlend,
   RangeAllocator,
-  sliceSphere,
   survivors,
   unpack,
   WORDS,
@@ -141,27 +139,6 @@ describe('culling', () => {
     expect(inFrustum(planes, 4, 10.9, 0, -10, 1)).toBe(true)
     expect(inFrustum(planes, 4, 13, 0, -10, 1)).toBe(false)
     expect(inFrustum(planes, 4, 0, 0, 5, 1)).toBe(false)
-  })
-  it('fits the slice sphere around every corner of the slice', () => {
-    for (const [near, far, tx, ty] of [
-      [0.1, 20, 1, 0.6],
-      [20, 90, 1.2, 0.7],
-      [90, 100, 0.4, 0.2],
-    ]) {
-      const s = sliceSphere(near, far, tx, ty)
-      for (const d of [near, far]) {
-        const corner = Math.hypot(d - s.at, d * tx, d * ty)
-        expect(corner).toBeLessThanOrEqual(s.radius + 1e-6)
-      }
-    }
-  })
-  it('keeps casters outside the view whose shadows fall inside it', () => {
-    const slice = { x: 0, y: 0, z: 0, w: 10 }
-    // A low sun in +X throws long shadows toward -X.
-    const light = { x: Math.cos(0.2), y: Math.sin(0.2), z: 0 }
-    expect(castsInto(slice, light, 60, 12, 0, 2)).toBe(true)
-    expect(castsInto(slice, light, -60, 0, 0, 2)).toBe(false)
-    expect(castsInto(slice, light, 0, 0, 40, 2)).toBe(false)
   })
 })
 
