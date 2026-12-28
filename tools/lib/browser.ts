@@ -9,13 +9,14 @@ import { showFrame } from './capture.ts'
  */
 export async function launchBrowser(): Promise<Browser> {
   const software = process.env.GF_GPU !== '1'
-  // All four software flags are needed. Without ANGLE on Vulkan, the first frame
-  // presented to a canvas takes the whole GPU process down with it.
+  // All four software flags are needed. If ANGLE and WebGPU don't both draw with
+  // Chromium's own SwiftShader, the first frame presented to a canvas takes the
+  // whole GPU process down with it.
   const args = [
     '--enable-unsafe-webgpu',
     '--mute-audio',
     ...(software
-      ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=vulkan']
+      ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader']
       : ['--enable-features=Vulkan']),
   ]
   const candidates = [process.env.GF_CHROMIUM, '/opt/pw-browsers/chromium'].filter((p): p is string => !!p && existsSync(p))
