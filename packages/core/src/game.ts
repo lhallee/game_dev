@@ -101,6 +101,17 @@ export class Game {
   private accumulator = 0
   private raf = 0
   private last = 0
+  /** How often each system has failed during play. */
+  private readonly troubles = new Map<string, number>()
+  private readonly sequences: System = {
+    name: 'timeline',
+    order: 0,
+    fn: (dt) => {
+      this.timeline.update(this.time.dt)
+      this.realTimeline.update(dt)
+    },
+    ms: 0,
+  }
   private dom: DomInput | null = null
 
   constructor(options: GameOptions) {
@@ -225,8 +236,7 @@ export class Game {
       t.viewQuaternion.slerpQuaternions(t.prevQuaternion, t.quaternion, alpha)
     })
 
-    this.timeline.update(this.time.dt)
-    this.realTimeline.update(realDt)
+    this.step(this.sequences, realDt)
     this.run('update', this.time.dt)
     if (opts.draw !== false) this.run('render', this.time.dt)
   }
@@ -257,12 +267,34 @@ export class Game {
   }
 
   private run(phase: Phase, dt: number) {
-    for (const s of this.systems[phase].slice()) {
-      const t0 = performance.now()
-      s.fn(dt, this)
-      s.ms += (performance.now() - t0 - s.ms) * 0.05
-    }
+    for (const s of this.systems[phase].slice()) this.step(s, dt)
     this.world.flush()
+  }
+
+  /**
+   * While someone plays, one broken system mustn't freeze the picture and stop
+   * the sound with it. Tests, bots, and screenshots call `tick` themselves, and
+   * get the error at once.
+   */
+  private step(s: System, dt: number) {
+    const t0 = performance.now()
+    if (this.raf === 0) s.fn(dt, this)
+    else {
+      try {
+        s.fn(dt, this)
+      } catch (error) {
+        this.trouble(s.name, error)
+      }
+    }
+    s.ms += (performance.now() - t0 - s.ms) * 0.05
+  }
+  private trouble(system: string, error: unknown) {
+    const n = (this.troubles.get(system) ?? 0) + 1
+    this.troubles.set(system, n)
+    // Whatever fails usually fails again on the next frame.
+    if (n > 3) return
+    console.error(`"${system}" failed, and the game goes on without it.`, error)
+    this.events.emit('game:trouble', { system, error })
   }
 }
 

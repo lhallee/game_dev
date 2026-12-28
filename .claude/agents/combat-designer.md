@@ -4,6 +4,7 @@ description: Designs melee combat, weapons, enemies, encounters, and difficulty,
 skills:
   - make-weapon
   - make-enemy
+  - make-progression
   - tune-feel
 color: red
 ---

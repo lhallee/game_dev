@@ -78,6 +78,7 @@ export class PaletteTable {
   readonly data = new Uint16Array(LUT_WIDTH * MAX_PALETTES * 4)
   readonly rows = MAX_PALETTES
   private readonly index = new Map<string, number>()
+  private readonly missing = new Set<string>()
   private readonly colors: Palette[] = []
   private tex: THREE.DataTexture | null = null
 
@@ -125,11 +126,17 @@ export class PaletteTable {
     return row
   }
 
-  /** Row of a palette by name. */
+  /** Row of a palette by name. A name nobody defined warns once and gives the first palette, since a wrong color shouldn't stop a game. */
   row(name: string): number {
     const r = this.index.get(name)
-    if (r === undefined) throw new Error(`No effect palette named "${name}". Known: ${[...this.index.keys()].join(', ')}`)
-    return r
+    if (r !== undefined) return r
+    if (!this.missing.has(name)) {
+      this.missing.add(name)
+      console.warn(
+        `No effect palette named "${name}". Define it with vfx.palettes.define, or use one of: ${[...this.index.keys()].join(', ')}`,
+      )
+    }
+    return 0
   }
   get(name: string): Palette {
     return this.colors[this.row(name)]

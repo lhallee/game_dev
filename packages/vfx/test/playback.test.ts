@@ -1,6 +1,6 @@
 import { at as standAt, Transform, teleport } from '@gf/core'
 import { Object3D, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defineEffect, defineParticles, paceFor } from '../src/index.ts'
 import { headless, sameStage, skip } from './stage.ts'
 
@@ -258,7 +258,13 @@ describe('the library', () => {
   it('explains itself when a name is wrong', async () => {
     const { vfx } = await headless()
     expect(() => vfx.play('explosoin', { at: at() })).toThrow(/explosion/)
-    expect(() => vfx.palettes.row('fier')).toThrow(/fire/)
+    // A wrong color is no reason to stop a game, so that only warns, and once.
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(vfx.palettes.row('fier')).toBe(0)
+    expect(vfx.palettes.row('fier')).toBe(0)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(said.mock.calls[0][0]).toMatch(/fire/)
+    said.mockRestore()
   })
   it('lets a game add and replace effects', async () => {
     let built = 0

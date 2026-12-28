@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   angleDelta,
   applyTunables,
@@ -197,6 +197,46 @@ describe('game loop', () => {
   it('explains missing modules', async () => {
     const g = new Game({ id: 't', storage: new MemoryStorage() })
     await expect(g.use({ name: 'x', needs: ['y'] })).rejects.toThrow('needs "y"')
+  })
+})
+
+describe('a broken system', () => {
+  const broken = () => {
+    const game = new Game({ id: 'test', storage: new MemoryStorage() })
+    const ran: string[] = []
+    game.system('update', 0, 'broken', () => {
+      throw new Error('no such thing')
+    })
+    game.system('update', 1, 'after', () => {
+      ran.push('after')
+    })
+    return { game, ran }
+  }
+
+  it('stops a test at once', () => {
+    expect(() => broken().game.tick(1 / 60)).toThrow('no such thing')
+  })
+
+  it('doesn’t take the rest of the game with it while someone plays', () => {
+    const { game, ran } = broken()
+    let frame: ((now: number) => void) | null = null
+    vi.stubGlobal('requestAnimationFrame', (fn: (now: number) => void) => {
+      frame = fn
+      return 1
+    })
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: string[] = []
+    game.events.on('game:trouble', ({ system }) => heard.push(system))
+    game.start()
+    for (let i = 1; i <= 10; i++) frame!(performance.now() + i * 16)
+    game.stop()
+    vi.unstubAllGlobals()
+    expect(ran).toHaveLength(10)
+    // Said a few times, not ten.
+    expect(heard).toEqual(['broken', 'broken', 'broken'])
+    expect(said).toHaveBeenCalledTimes(3)
+    said.mockRestore()
   })
 })
 

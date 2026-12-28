@@ -10,6 +10,8 @@ export interface GameEvents {
   'game:pause': { paused: boolean }
   'game:save': { slot: string }
   'game:load': { slot: string }
+  /** A system threw an error during play. The rest of the game went on without it. */
+  'game:trouble': { system: string; error: unknown }
   /** The render and physics origin moved by this many meters. Positions in game code never change. */
   'origin:shift': { dx: number; dy: number; dz: number }
 }

@@ -303,6 +303,10 @@ export const folio = defineTheme({
   .page-body { margin-block-end: 10u; }
   .page-body::before { content: ''; position: absolute; inset: 7u -13u -11u; border-radius: 3u 3u 12u 12u; background: repeating-linear-gradient(90deg, #b8a274 0 1.5u, #e9dcb9 1.5u 3.4u); box-shadow: 0 36u 90u rgb(0 0 0 / 0.62), 0 6u 18u rgb(0 0 0 / 0.5); }
   .page-body::after { content: ''; position: absolute; inset: 7u 40% -11u; background: linear-gradient(90deg, transparent, rgb(30 18 6 / 0.5), transparent); pointer-events: none; }
+  /* A page without leaves of its own is one large sheet. */
+  .page-body:not(:has(.leaf)) { padding: 62u 66u 60u; }
+  .page-body:not(:has(.leaf))::after { inset: 0; background: var(--sheet); }
+  .page-body:not(:has(.leaf)) > * { position: relative; z-index: 1; }
   .spread { z-index: 1; }
   .leaf { isolation: isolate; padding: 62u 66u 60u; background: var(--sheet); }
   .leaf::before { content: ''; position: absolute; inset: 20u; border: 74u solid transparent; border-image: var(--art-frame) 118 / 74u; pointer-events: none; opacity: 0.85; }

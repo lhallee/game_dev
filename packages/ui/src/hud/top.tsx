@@ -24,6 +24,7 @@ sheet(
   .compass-mark[data-kind="quest"], .compass-mark[data-kind="waypoint"] { color: var(--glow-gold); }
   .compass-mark[data-kind="enemy"] { color: var(--glow-bad); }
   .compass-far { position: absolute; top: 5u; left: 19u; font-size: calc(17 * var(--t)); line-height: 1; white-space: nowrap; }
+  .compass-mark[data-quiet] .compass-far { visibility: hidden; }
   &[data-size="compact"] .compass { width: 520u; margin-inline-start: -260u; }
   &[data-size="compact"][data-orient="portrait"] .compass { display: none; }
 
@@ -79,6 +80,9 @@ sheet(
 `,
 )
 
+/** Marks that always stay in view and say how far they are. */
+const speaks = (m: { kind?: string }) => m.kind === 'quest' || m.kind === 'waypoint'
+
 /** A ribbon of directions. Things ahead show where they are; the quest sticks to the edge when it's behind. */
 export function Compass() {
   const ui = useUi()
@@ -86,6 +90,8 @@ export function Compass() {
   const strip = useRef<HTMLDivElement>(null)
   const marks = useRef<HTMLDivElement>(null)
   const turned = useRef({ heading: Number.NaN, unit: 0, scale: 0, marks: null as unknown })
+  /** Where each mark is on the strip, in layout units. NaN for hidden ones. */
+  const spots = useRef<number[]>([])
   const ref = usePresence(
     () => {
       const h = hud.heading.peek()
@@ -104,15 +110,30 @@ export function Compass() {
     if (Math.abs(heading - last.heading) < 0.03 && last.unit === unit && last.marks === list) return
     turned.current = { heading, unit, scale, marks: list }
     if (strip.current) strip.current.style.transform = `translateX(${(-(heading + 270) * DEG * unit).toFixed(1)}px)`
+    const xs = spots.current
+    xs.length = list.length
+    list.forEach((m, i) => {
+      let d = ((m.bearing - heading + 540) % 360) - 180
+      const out = Math.abs(d) > HALF - 12
+      if (out && speaks(m)) d = Math.sign(d) * (HALF - 22)
+      xs[i] = out && !speaks(m) ? Number.NaN : d * DEG
+    })
     list.forEach((m, i) => {
       const el = marks.current?.children[i] as HTMLElement | undefined
       if (!el) return
-      let d = ((m.bearing - heading + 540) % 360) - 180
-      const keep = m.kind === 'quest' || m.kind === 'waypoint'
-      const out = Math.abs(d) > HALF - 12
-      if (out && keep) d = Math.sign(d) * (HALF - 22)
-      el.style.visibility = out && !keep ? 'hidden' : 'visible'
-      el.style.transform = `translateX(${(d * DEG * unit).toFixed(1)}px)`
+      // Where marks meet, only the nearest one says how far it is, and it covers others like it.
+      let quiet = false
+      let covered = Number.isNaN(xs[i])
+      list.forEach((n, j) => {
+        const nearer = (n.meters ?? Number.POSITIVE_INFINITY) - (m.meters ?? Number.POSITIVE_INFINITY)
+        if (!speaks(n) || !(nearer < 0 || (nearer === 0 && j < i))) return
+        const gap = Math.abs(xs[j] - xs[i])
+        if (gap < 96) quiet = true
+        if (gap < 24 && n.kind === m.kind) covered = true
+      })
+      el.toggleAttribute('data-quiet', quiet)
+      el.style.visibility = covered ? 'hidden' : 'visible'
+      if (!covered) el.style.transform = `translateX(${(xs[i] * unit).toFixed(1)}px)`
     })
   })
   const names: [number, string, boolean][] = []
@@ -132,9 +153,7 @@ export function Compass() {
         {hud.markers.value.map((m) => (
           <div class="compass-mark" key={m.id} data-kind={m.kind ?? 'place'}>
             <Icon name={m.icon} label={m.label && t(m.label)} />
-            {m.meters !== undefined && (m.kind === 'quest' || m.kind === 'waypoint') && (
-              <span class="compass-far num">{locale.distance(m.meters)}</span>
-            )}
+            {m.meters !== undefined && speaks(m) && <span class="compass-far num">{locale.distance(m.meters)}</span>}
           </div>
         ))}
       </div>

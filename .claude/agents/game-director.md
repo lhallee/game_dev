@@ -3,6 +3,7 @@ name: game-director
 description: Turns a game idea into a design bible and a build plan, keeps the work pointed at the game's pillars, and judges results. Use at the start of a game, when planning a milestone, when scope or direction is in doubt, or to review a build as a whole.
 skills:
   - start-game
+  - make-progression
   - look-and-improve
   - playtest
 color: yellow

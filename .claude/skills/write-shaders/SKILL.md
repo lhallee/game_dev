@@ -29,9 +29,10 @@ material.colorNode = Fn(() => {
 5. **Reassign with `.assign()`**, never `=`.
 6. **Vertex shaders need explicit texture levels:** `texture(t, uv).level(0)`.
 7. **Never send absolute world positions to the GPU.** Store offsets from an anchor. `positionWorld` is relative to the moving origin; add `env.u.originTile` for textures (repeats every 4096 m) or `originNoise` for noise (every 65536 m).
-8. **Depth is reversed.** Near is 1 and far is 0. For linear depth, sample the depth texture and use `depthToViewZ`.
-9. **Fullscreen passes have their own camera.** Pass scene camera values in as uniforms.
+8. **Depth is reversed.** Near is 1 and far is 0. In a stage, `ctx.view.linear(ctx.depthTex.sample(uv).r)` gives meters; elsewhere use `depthToViewZ`.
+9. **Fullscreen passes have their own camera.** In a stage, `ctx.view` has the scene camera's matrices and `viewRay(uv)`. Elsewhere, pass them in as uniforms.
 10. **A new node graph is a new program.** Reuse one material with uniforms, instance attributes, or vertex colors. If a class generates different code from options, put every such option in `customProgramCacheKey`.
+11. **Assign a varying at the top level of the vertex code.** Assigned inside an `If`, it is overwritten afterward.
 
 ## Where things plug in
 
@@ -39,11 +40,12 @@ material.colorNode = Fn(() => {
 |---|---|
 | Color, roughness, metalness | `colorNode`, `roughnessNode`, `metalnessNode` |
 | Bumps | `normalNode = normalMap(tex, scale)` |
-| Shape or motion | `positionNode`, in local space. Also feed motion vectors if it moves a lot |
+| Shape or motion | `positionNode`, in local space. If it moves by itself, also assign `positionPrevious` when `builder.needsPreviousData()`, or motion blur smears it. `scatter-place.ts` in render shows how |
+| Leaves and grass with borrowed normals | `side: DoubleSide` and `normalNode = normalViewGeometry`, or three flips the normal on back faces |
 | Glow | `emissiveNode`. Bloom starts at 1.6 and up |
 | Cutouts | `opacityNode` with `alphaTest`, or `maskNode` |
-| How light behaves | `traits` on `SurfaceMaterial`: rim, translucency, scatter, wrap, cel |
-| The whole picture | `render.pipeline.addStage(name, order, (hdr, ctx) => newHdr)` |
+| How light behaves | `traits` on `SurfaceMaterial`: rim, translucency, scatter, strands, wrap, cel, mirror |
+| The whole picture | `render.pipeline.addStage(name, order, (hdr, ctx) => newHdr)`, before bloom. `ctx` has depth, normals (`ctx.normalAt.sample(uv)`), glow, and velocity |
 | Particles, culling, simulation | `Fn(() => {...})().compute(count)`, run with `renderer.compute` before drawing |
 
 Shared inputs that already exist: `render.environment.u` (sun, ambient, fog, wind, time, wetness, snow), `render.ground.sample()` (burning, frost, footprints), `noiseAt` (cheap noise), `windAt`.

@@ -28,7 +28,7 @@ export function clearFallen(game: Game): void {
       // Whoever burst or crumbled is already gone from sight.
       if (how === 'fall' && at) {
         const height = world.get(e, Combatant)?.height ?? 1.75
-        game.maybe('vfx')?.play('death-dissolve', { at, palette: 'embers', quiet: true, scale: height / 1.95 })
+        game.maybe('vfx')?.play('death-dissolve', { at, palette: 'fire', quiet: true, scale: height / 1.95 })
         game.maybe('anim')?.of(e)?.fade(0, fallenTuning.fade, [1, 0.42, 0.12])
       }
       game.timeline.after(fallenTuning.fade, () => stillDead(e) && world.destroy(e))

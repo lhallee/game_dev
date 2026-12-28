@@ -35,6 +35,15 @@ export function bindConsole(kit: Kit): void {
     return `Day ${story?.clock.day}, ${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`
   }
 
+  if (ui.devTools)
+    game.events.on('game:trouble', ({ system, error }) =>
+      ui.hud.toast.emit({
+        icon: 'warning',
+        title: `${system}: ${error instanceof Error ? error.message : error}`.slice(0, 160),
+        tone: 'bad',
+      }),
+    )
+
   // --- where and when ---
 
   ui.command('where', 'Print where you are, ready to paste into a content file', () => {

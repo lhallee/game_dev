@@ -1,0 +1,76 @@
+---
+name: profile-performance
+description: Find out why a game is slow, stutters, loads slowly, or grows in memory, by measuring, and fix it without making it look worse. Use before shipping, after adding something heavy, and when someone reports low frame rates.
+argument-hint: "[game or page] [symptom]"
+---
+
+# Profile and fix
+
+Measure, change one thing, measure again. Budgets are in `docs/ARCHITECTURE.md`.
+
+## 1. Know what you can measure here
+
+| Without a graphics card | Needs someone's real machine |
+|---|---|
+| Draw calls, triangles, textures, number of shaders | Frames per second |
+| CPU time per system, garbage, entity counts | GPU time |
+| Load order, size of the download | Stutter from compiling shaders |
+
+Software rendering is about a hundred times slower than a real card, so never quote its frame times. When you need the right-hand column, ask, and be exact:
+
+> Open the game with `?perf` in the address, stand in the village square looking at the inn, wait ten seconds, and tell me the CPU, GPU, and draw numbers in the top left corner.
+
+## 2. Count
+
+```bash
+pnpm shot --game <slug> --at 8 --query perf=1        # draws, triangles, memory, and the slowest systems, on the picture
+pnpm shot --game <slug> --at 8 --query "perf=1&quality=low"
+```
+
+Do it at the worst spot in the game, not at the start. `--eval "await kit.travel('<place>', { hours: 0 })"` goes there first.
+
+For the CPU, run without drawing:
+
+```ts
+const kit = await headless(game)            // from '@gf/kit/headless'
+kit.game.advance(30)
+console.table(kit.game.profile().slice(0, 12)) // [{ phase, name, ms }], slowest first
+```
+
+## 3. Find it
+
+| Symptom | Usual cause | Fix |
+|---|---|---|
+| One long frame, once | A shader or model made on first use | Make it while loading: `render.warm()`, `anim.prepare`, `vfx.prepare`, `audio.prepare` |
+| One long frame, again and again | Garbage, or a chunk of land or town arriving | Reuse vectors in per-frame code, split the work over frames, use a worker |
+| Slow everywhere | Too many draws, or full-screen effects | Instance, merge, lower the shadow distance, half resolution |
+| Slow in one direction | Something expensive there | `?view=` and hiding things one by one |
+| Slow up close to smoke or grass | The same pixels drawn many times | Fewer and larger particles, shorter grass near the camera |
+| Slow with many people | Animation and thinking | `node packages/anim/tools/crowd.ts 60`, distance tiers, fewer looks |
+| Slower the longer you play | Something never removed | Section 4 |
+| Loads slowly | Textures, map packs, models built one after another | `pnpm build <slug>` lists sizes. Load what the first view needs, and the rest later |
+
+To hide things one by one, take a picture with each off: `without: ['plants']` in the game, `?tune=towns.far:200`, or `--eval "game.service('render').root.children[3].visible = false"`.
+
+## 4. Soak
+
+Ten simulated minutes with a bot running around. Entities and memory must level off:
+
+```ts
+for (let m = 0; m < 10; m++) {
+  kit.game.advance(60)
+  globalThis.gc?.()                          // run with node --expose-gc
+  console.log(m, kit.game.world.count, Math.round(process.memoryUsage().heapUsed / 1e6), 'MB')
+}
+```
+
+## 5. Fix, and prove it
+
+- Change the thing with the largest number. A 10% gain in something that costs 2% is not worth a line of code.
+- Let `render.quality` decide counts and distances, so that small machines gain the most.
+- Take the same picture before and after. If you can see the difference at normal playing distance, say so.
+- Keep what you learned: a budget as a test, or a comment that says why.
+
+## Hand over
+
+A table of before and after at the same spot and settings, the pictures, what is still over budget, and exactly what a person with a real graphics card should check.

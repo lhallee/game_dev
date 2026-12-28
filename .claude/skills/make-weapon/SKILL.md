@@ -62,7 +62,7 @@ Every move needs a readable windup pose, a clear line of travel, and a finish th
 ## 6. Feel it
 
 ```bash
-pnpm shot melee-combat --at 0.5,0.7,0.8,1.0
+pnpm shot melee --at 0.5,0.7,0.8,1.0
 pnpm playtest <slug>
 ```
 
