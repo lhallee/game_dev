@@ -39,6 +39,7 @@ List big layers first, because smaller ones keep off their trunks. Every species
 | --- | --- |
 | Villages, roads, rivers, and walls among the land source's features | Nothing. They are kept clear already |
 | Ground changed with `land.flatten` or `land.road` | Nothing |
+| A clearing in a wood | Wrap the land: `withClearings(land, [{ x, z, radius }])`. Grass grows there in place of the forest floor |
 | Houses, camps, arenas, anything that comes and goes | `plants.keepOut(minX, minZ, maxX, maxZ, taken?)`. Trees and grass there go. It returns a function that gives the ground back |
 | One rule for the whole world | `plantsModule({ keepOut: (x, z, radius) => ... })` |
 
@@ -129,6 +130,8 @@ const glow = lightThroughLeaves(color, normalWorld.dot(environment.u.keyDir), fl
 const material = new SurfaceMaterial({ roughness: 0.8, traits: { wrap: 0.4, translucency: glow } })
 ```
 
+The trait `skylight` is a color too: the share of the sky's light that comes down through a leaf, an awning, or a tent to whoever looks up at it.
+
 ## Draw many of anything
 
 `Scatter` is not only for plants:
@@ -154,3 +157,31 @@ Positions in a list are offsets from the chunk's anchor. The GPU drops what is o
 - A `PlantField` keeps the season it was made with.
 - Past about a kilometer the terrain paints a canopy in place of single trees.
 - Mirrors leave out grass, and reflect only plants that the main view draws too.
+
+## Winter
+
+`season: 'winter'` takes the leaves off and dulls what stays green. Snow is weather. A game made with the kit gets it from `weather: 'snow'` or its climate. By hand, call `render.environment.setWeather({ snow })`:
+
+| `snow` | What it looks like |
+| --- | --- |
+| 0.2 | Patches on level ground, a dusting on needles |
+| 0.6 | White ground and dark trees. This is how snow that has lain for a while looks |
+| 1 | It just snowed. Every twig is white, and woods melt into the ground from afar |
+
+## Light in a forest
+
+Crowns let the sun through in gaps that line up along its rays, so flecks of light move over the ground and shafts hang in haze. Leaves seen from below show the sky's light coming through them.
+
+Shadow maps keep the rest of the sun out. `render.canopy` keeps the sky out: a map of the crowns within 500 m tells every `SurfaceMaterial` how much sky is left overhead and what color the leaves give the rest. Woods are dim and green, bare winter woods lighter, and a clearing opens up as its trees fall. The camera adjusts on the way in and out, as eyes do. Trees planted by `plantsModule` are on that map by themselves.
+
+Plants of your own, or a roof of cloth or rock, join it as a source:
+
+```ts
+render.canopy.sources.add((minX, minZ, maxX, maxZ, add) => {
+  // Everything whose middle is in this box: x, z, radius, lower and upper end, how much it hides (0..1), and how green.
+  add(40, -12, 9, 6, 14, 1, 0)
+})
+render.canopy.refresh(30, -22, 50, -2) // Whenever something there comes or goes
+```
+
+`render.canopy.under(x, y, z)` answers how much of the sky is hidden from a point, 0 to 1. Use it for mushrooms, rain that doesn't fall, or a hiding place.

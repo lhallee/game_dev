@@ -1,3 +1,4 @@
+export * from './canopy.ts'
 export * from './color-script.ts'
 export * from './cutout.ts'
 export * from './environment.ts'

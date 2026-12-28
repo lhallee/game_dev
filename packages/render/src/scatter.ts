@@ -63,7 +63,8 @@ export interface ScatterPart {
    * Cutouts that overlap in many layers, like leaves, should also carry a
    * function in `userData.alpha` that returns just their opacity as a node.
    * Then their depth is drawn first, so each pixel is lit once rather than once
-   * per layer, and their shadows skip the work of coloring them. It must be a
+   * per layer, and their shadows skip the work of coloring them. It hears
+   * whether it's for a shadow, which may let more light through. It must be a
    * function: three copies `userData` through JSON whenever it clones a
    * material, and a node would bring all its textures along.
    *
@@ -701,7 +702,7 @@ export class Scatter {
     const ready = this.prepared.get(key)
     if (ready) return ready
     const shadow = use === 'shadow'
-    const shape = source.userData.alpha && vec4(0, 0, 0, source.userData.alpha())
+    const shape = source.userData.alpha && vec4(0, 0, 0, source.userData.alpha(shadow))
     let material: any
     if (use === 'depth') {
       material = new THREE.MeshBasicNodeMaterial({ side: source.side, alphaTest: source.alphaTest, colorWrite: false, fog: false })
@@ -813,6 +814,7 @@ export class Scatter {
           const w = cross(axis, q)
           return q.add(w).add(cross(axis, w).div(ly.add(1)))
         },
+        shadow,
       },
       fade,
     }

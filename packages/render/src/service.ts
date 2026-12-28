@@ -1,6 +1,7 @@
 import { defineComponent, type Entity, type Game, type GameModule, Order, Transform } from '@gf/core'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import * as THREE from 'three/webgpu'
+import { canopy, overhead } from './canopy.ts'
 import { ColorDirector, type ColorScript } from './color-script.ts'
 import { Environment } from './environment.ts'
 import { GroundField } from './ground-field.ts'
@@ -74,6 +75,8 @@ export class RenderService {
   readonly environment = new Environment()
   /** Fire, frost, water, and footprints on the ground near the player. */
   readonly ground = new GroundField(this.environment)
+  /** What keeps the light of the sky out: the crowns of trees. */
+  readonly canopy = canopy
   /** What the ground field and other near-field effects follow. Defaults to the camera; games set it to the player. */
   readonly focus = new THREE.Vector3(NaN, 0, 0)
   /** What the player must be able to see through giants, trunks, and branches: themselves. The camera keeps it up to date. */
@@ -132,8 +135,8 @@ export class RenderService {
     this.bare = o.bare ?? false
     if (!this.bare) {
       this.setupSky()
-      // Clouds dim the sun for every material, because the light itself carries their shadow.
-      ;(this.sun as any).colorNode = this.sunLight.mul(cloudShadow(this.environment, positionWorld))
+      // Clouds dim the sun for every material, because the light itself carries their shadow. So do woods, where shadow maps end.
+      ;(this.sun as any).colorNode = this.sunLight.mul(cloudShadow(this.environment, positionWorld)).mul(overhead.w)
       this.scene.fogNode = Fn(() => vec4(aerialPerspective(this.environment, output.rgb, positionWorld, cameraPosition), output.a))() as any
       this.scene.add(this.sun, this.sun.target)
       surfaceSun.shadow = this.sunShadow
@@ -380,6 +383,8 @@ export class RenderService {
     const env = this.environment
     this.colors?._update(dt)
     env.altitude = Math.max(0, this.view.position.y)
+    this.canopy._update(dt, this.view.position, o, this.quality.shadows.distance, env.keyDirection.y)
+    env.shade = this.canopy.adapted
     env.update(dt, o)
     const f = Number.isNaN(this.focus.x) ? this.view.position : this.focus
     this.ground._update(f.x, f.z, o)
@@ -399,6 +404,7 @@ export class RenderService {
     const k = env.u.keyColor.value as THREE.Color
     surfaceSun.color.value.copy(k)
     surfaceSun.direction.value.copy(env.keyDirection)
+    surfaceSun.sky.value.copy(env.ambient).multiplyScalar(this.skyLightGain)
     styleUniforms.keyLuminance.value = Math.max(1e-3, k.r * 0.2126 + k.g * 0.7152 + k.b * 0.0722)
 
     // Light from the sky follows the time of day and weather, but redrawing it is costly, so do it only now and then.
@@ -495,6 +501,7 @@ export class RenderService {
   }
 
   dispose() {
+    this.canopy.clear()
     this.csm?.dispose()
     this.clouds?.dispose()
     for (const m of this.mirrors) m.dispose()

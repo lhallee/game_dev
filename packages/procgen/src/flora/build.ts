@@ -69,8 +69,15 @@ const v0 = new Vector3()
 const v1 = new Vector3()
 const UP = new Vector3(0, 1, 0)
 
-/** Draws the trunk, branches, and roots of a skeleton. */
-function wood(sk: Skeleton, form: TreeForm['trunk'], sp: Species, d: Detail, rng: Rng, o: { cutTop?: boolean } = {}): WoodMesh {
+/** Draws the trunk, branches, and roots of a skeleton. `leafy` is its share of leaves, which darken the wood they surround. */
+function wood(
+  sk: Skeleton,
+  form: TreeForm['trunk'],
+  sp: Species,
+  d: Detail,
+  rng: Rng,
+  o: { cutTop?: boolean; leafy?: number } = {},
+): WoodMesh {
   const mesh = new WoodMesh()
   const g = sk.girth
   const flare = form.flare ?? 0.7
@@ -78,6 +85,7 @@ function wood(sk: Skeleton, form: TreeForm['trunk'], sp: Species, d: Detail, rng
   const lobePhase = rng.range(0, 6.28)
   const buttress = form.buttress ?? 0.25
   const meters = sp.bark.scale ?? 0.9
+  const leafy = o.leafy ?? 0
   for (const l of sk.limbs) {
     const thick = l.radii[0]
     if (l.level > 0 && thick < g * d.thinnest) continue
@@ -105,7 +113,10 @@ function wood(sk: Skeleton, form: TreeForm['trunk'], sp: Species, d: Detail, rng
       radii: trunk ? radii.map((r, i) => r * (1 + flare * swell(i) ** 1.4)) : radii,
       sides: trunk ? Math.max(d.sides(thick), d.skip === 1 ? 14 : 5) : d.sides(thick),
       flex: (i) => flexAt(sk, sp, points[i], l, reach, i / (points.length - 1)),
-      shade: (i) => (trunk ? smoothstep(-0.05, g * 1.6, h(i)) * 0.35 + 0.65 : 1) * lerp(1, 0.55, inCrown(sk, points[i])),
+      shade: (i) =>
+        (trunk ? smoothstep(-0.05, g * 1.6, h(i)) * 0.35 + 0.65 : 1) *
+        lerp(1, 0.55, inCrown(sk, points[i])) *
+        lerp(1, 0.3, amongLeaves(sk, points[i]) * leafy),
       around: Math.max(1, Math.round((thick * Math.PI * 2) / meters)),
       along: meters,
       offset: l.from,
@@ -181,6 +192,35 @@ function inCrown(sk: Skeleton, p: Vector3): number {
   return smoothstep(1, 0.45, e)
 }
 
+/** How closely masses of leaves surround a spot, from 0 in the open to 1 inside one. */
+function amongLeaves(sk: Skeleton, p: Vector3): number {
+  let near = 0
+  for (const q of sk.puffs) {
+    v0.subVectors(p, q.center)
+    v0.y /= q.flat
+    near = Math.max(near, smoothstep(1.7, 0.8, v0.length() / q.radius))
+  }
+  return near
+}
+
+/** Tells how far a spot is from the surface of the nearest thick limb, in meters. */
+function limbsOf(sk: Skeleton): (p: Vector3) => number {
+  const parts: { a: Vector3; ab: Vector3; r: number }[] = []
+  for (const l of sk.limbs)
+    for (let i = 1; i < l.points.length; i++) {
+      const r = (l.radii[i - 1] + l.radii[i]) / 2
+      if (r > sk.girth * 0.16) parts.push({ a: l.points[i - 1], ab: l.points[i].clone().sub(l.points[i - 1]), r })
+    }
+  return (p) => {
+    let near = Infinity
+    for (const { a, ab, r } of parts) {
+      const t = clamp(v0.subVectors(p, a).dot(ab) / Math.max(1e-6, ab.lengthSq()), 0, 1)
+      near = Math.min(near, v0.copy(a).addScaledVector(ab, t).distanceTo(p) - r)
+    }
+    return near
+  }
+}
+
 class Leaves {
   readonly groups: { page: number; look?: LeafLook | 'bark'; mesh: LeafMesh }[] = []
   page(c: FoliageCell, look?: LeafLook | 'bark'): LeafMesh {
@@ -242,7 +282,7 @@ export function buildTree(sp: Species, form: TreeForm, o: BuildOptions): Built {
   const hanging = sp.hanging && o.leaves > 0 ? hangingCards(sk, sp, rng.fork('hanging')) : []
   const ivy = o.ivy > 0 ? ivyCards(sk, sp, rng.fork('ivy'), o.ivy) : []
   const lods = details(girth).map((d, level) => {
-    const w = wood(sk, form.trunk, sp, d, rng.fork('roots'))
+    const w = wood(sk, form.trunk, sp, d, rng.fork('roots'), { leafy: cards.length > 0 ? o.leaves : 0 })
     const leaves = new Leaves()
     // Bare limbs matter most when there are no leaves to hide them.
     let left = Math.max(80, d.budget - w.triangles) / 2
@@ -283,6 +323,7 @@ function crownCards(sk: Skeleton, sp: Species, rng: Rng, o: BuildOptions): Loose
   const dir = new Vector3()
   const crownDir = new Vector3()
   const puffMean = puffs.reduce((a, p) => a + p.radius, 0) / Math.max(1, puffs.length)
+  const toLimb = limbsOf(sk)
   for (const p of puffs) {
     const count = Math.round((leaf.density ?? 88) * o.leaves * (p.radius / puffMean) ** 1.4) + 6
     const turn = rng.range(0, 6.28)
@@ -311,6 +352,9 @@ function crownCards(sk: Skeleton, sp: Species, rng: Rng, o: BuildOptions): Loose
       const light = clamp(0.3 + dir.y * 0.3 + up * 0.26 + (e - 0.7) * 0.42 - buried * 0.35, 0, 1)
       n.copy(crownDir).normalize().multiplyScalar(0.62).addScaledVector(dir, 0.5).addScaledVector(UP, 0.16).normalize()
       const s = p.radius * (leaf.size ?? 0.5) * rng.range(0.74, 1.2) * (deep > 1 ? 0.7 : 1)
+      // Leaves grow at the ends of branches. Around a thick limb, and on the side of a mass where its branch comes in, they
+      // would hide how the tree is built. Seen from below, every limb would then look sawn off.
+      if (dir.y < 0.45 && (toLimb(c) < s || (dir.dot(p.along) < -0.45 && rng.chance(0.85)))) continue
       out.push({
         center: c,
         width: s,

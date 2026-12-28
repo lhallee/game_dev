@@ -186,13 +186,14 @@ describe('the film camera', () => {
 
 describe('film light', () => {
   /** Someone facing south, seen by a camera that stands southeast of them, under a sky this bright. */
-  const film = async (brightness: number, roof = false) => {
+  const film = async (brightness: number, { roof = false, leaves = 0 } = {}) => {
     game = new Game({ id: 'film-light' })
     await game.use(physicsModule())
     await game.use(vfxModule())
     if (roof) game.service('physics').addStatic({ kind: 'box', half: [3, 0.1, 3] }, new Vector3(0, 4, 0))
     game.advance(0.1)
-    game.provide('render' as never, { environment: { brightness, keyDirection: new Vector3(0, 1, 0) } } as never)
+    const environment = { brightness, keyDirection: new Vector3(0, 1, 0) }
+    game.provide('render' as never, { environment, canopy: { under: () => leaves } } as never)
     const who = game.world.spawn(at(0, 0, 0, Math.PI)) as Entity
     const light = new FilmLight(game)
     light.shine(who, null, { from: new Vector3(1, 1.6, 1.4), look: new Vector3(0, 1.6, 0), fov: 34 })
@@ -204,8 +205,11 @@ describe('film light', () => {
     expect((await film(1)).lamps()).toHaveLength(0)
   })
   it('helps a little under a roof by day', async () => {
-    const { lamps } = await film(1, true)
+    const { lamps } = await film(1, { roof: true })
     expect(lamps().map((l) => l.palette)).toEqual(['film-key', 'film-rim'])
+  })
+  it('helps under trees as well, whose crowns are nothing you can bump into', async () => {
+    expect((await film(1, { leaves: 0.8 })).lamps()).toHaveLength(2)
   })
   it('lights a face from the front at night, and its hair from behind', async () => {
     const { lamps } = await film(0.2)

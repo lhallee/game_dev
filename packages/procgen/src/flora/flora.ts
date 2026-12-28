@@ -83,10 +83,16 @@ export class Flora {
     let l = this.guests.get(key)
     if (l) return l
     l = main.clone()
-    // Bare twigs take their color from the bark.
+    // Bare twigs take after the bark. They are grayer, whatever the trunk's color, and a winter wood from afar is all twigs.
+    const { dark, light } = sp.bark
     l.setLeaves(
       leaves.look === 'bark'
-        ? { shade: sp.bark.dark, base: mixColor(sp.bark.dark, sp.bark.light, 0.35), light: sp.bark.light, glow: 0 }
+        ? {
+            shade: mixColor(dark, '#332e31', 0.5),
+            base: mixColor(mixColor(dark, light, 0.35), '#655e60', 0.5),
+            light: mixColor(light, '#8a8484', 0.5),
+            glow: 0,
+          }
         : leaves.look,
     )
     l.twigs = bark
@@ -151,7 +157,8 @@ export class Flora {
             half: [e.side, (e.top - e.bottom) / 2],
             sway: sp.wind.lean * built.height * 0.01 * look.motion.w,
             rock: look.motion.x,
-            glow: look.glow,
+            // Twigs stop light instead of passing it on.
+            glow: built.lods[0].leaves.every((l) => l.look === 'bark') ? 0 : look.glow,
           })
           lods.push({ parts: [picture], until: size * 85 * reach * detail })
         }

@@ -4,7 +4,7 @@ import { Flora, type Plant } from '@gf/procgen/flora/flora'
 import { buildPlant, type PlantBody, plantBody } from '@gf/procgen/flora/grow'
 import { type PlantSeason, speciesOf } from '@gf/procgen/flora/species'
 import { floraWork } from '@gf/procgen/flora/work'
-import { InstanceList, type RenderService, Scatter, type ScatterChunk } from '@gf/render'
+import { type AddCrown, InstanceList, type RenderService, Scatter, type ScatterChunk } from '@gf/render'
 import { Box3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import type * as THREE from 'three/webgpu'
 import type { LandService } from '../module.ts'
@@ -25,7 +25,7 @@ export interface PlantFieldOptions {
   biome: BiomeChoice
   seed?: number | string
   season?: PlantSeason
-  /** Snow resting on branches, 0..1. */
+  /** Snow resting on branches whatever the weather, 0..1. What `environment.setWeather({ snow })` brings comes on top. */
   snow?: number
   /** Meters to which trees stand one by one, at full quality. Beyond, the terrain draws a canopy. */
   reach?: number
@@ -124,6 +124,8 @@ interface Chunk {
   count: number
   /** Plants big enough to matter to gameplay: they block, can be cut, or shade others. */
   solid: PlantSpot[]
+  /** What each solid plant is like. */
+  bodies: PlantBody[]
   /** Where each solid plant is in the scatter list. */
   at: number[]
   /** Solid plants that would stand here if they hadn't been cut. */
@@ -287,6 +289,10 @@ export class PlantField {
       }),
     )
     if (o.reactions !== false) this.offs.push(game.events.on('world:impact', (i) => this.impact(i)))
+    if (render) {
+      render.canopy.sources.add(this.crowns)
+      this.offs.push(() => render.canopy.sources.delete(this.crowns))
+    }
     const memory = memoryOf(game)
     memory.field = this
     this.gone = memory.gone
@@ -584,6 +590,7 @@ export class PlantField {
               scatter: null,
               count: 0,
               solid: [],
+              bodies: [],
               at: [],
               cut: [],
               trunks: [],
@@ -715,6 +722,7 @@ export class PlantField {
             continue
           }
           c.solid.push(s)
+          c.bodies.push(body)
           c.at.push(list?.count ?? 0)
           if (body.girth > 0) c.trunks.push({ x: s.x, z: s.z, radius: body.girth * s.scale * 1.5 + 0.2 })
         }
@@ -737,8 +745,27 @@ export class PlantField {
       }
     c.scatter = list && this.view ? this.view.scatter.addChunk(anchor, list) : null
     c.state = 'planted'
+    if (c.tall) this.render?.canopy.refresh(c.x, c.z, c.x + c.size, c.z + c.size)
     this.stats[c.tall ? 'trees' : 'low'] += c.count
     this.stats.planted++
+  }
+
+  /** Tells the renderer which crowns keep the sky out of a box. */
+  private crowns = (minX: number, minZ: number, maxX: number, maxZ: number, add: AddCrown) => {
+    const { size } = TREES
+    for (let j = Math.floor(minZ / size); j <= Math.floor(maxZ / size); j++)
+      for (let i = Math.floor(minX / size); i <= Math.floor(maxX / size); i++) {
+        const c = this.trees.get(`${i},${j}`)
+        if (c?.state !== 'planted') continue
+        for (let k = 0; k < c.solid.length; k++) {
+          const s = c.solid[k]
+          if (s.x < minX || s.z < minZ || s.x > maxX || s.z > maxZ || this.gone.has(s.id)) continue
+          const { crown, height } = c.bodies[k]
+          if (!crown) continue
+          const left = 1 - this.burnAt(s.x, s.z, s.seed) * 0.8
+          add(s.x, s.z, crown.reach * s.scale, s.y + crown.from * s.scale, s.y + height * s.scale, crown.hides * left, crown.green)
+        }
+      }
   }
 
   private pushStump(list: InstanceList, s: PlantSpot, girth: number, b: Biome, anchor: { x: number; y: number; z: number }) {
@@ -749,7 +776,7 @@ export class PlantField {
 
   private unplant(c: Chunk) {
     this.stats[c.tall ? 'trees' : 'low'] -= c.count
-    c.count = c.solid.length = c.at.length = c.cut.length = c.trunks.length = 0
+    c.count = c.solid.length = c.bodies.length = c.at.length = c.cut.length = c.trunks.length = 0
     if (!this.view) return
     for (const e of c.extras.splice(0)) this.view.scatter.removeChunk(e)
     if (c.scatter) this.view.scatter.removeChunk(c.scatter)
@@ -889,6 +916,9 @@ export class PlantField {
     this.solids.delete(p.id)
     const [c, index] = this.locate(p) ?? []
     if (c?.scatter && index !== undefined) this.view?.scatter.hide({ chunk: c.scatter, index: c.at[index] })
+    // Where a tree falls, the light comes in.
+    const { x, z } = p.position
+    if (c?.tall) this.render?.canopy.refresh(x, z, x, z)
   }
 
   /**
@@ -990,6 +1020,7 @@ export class PlantField {
   burn(x: number, z: number, radius: number, amount: number) {
     this.burns.push({ x, z, radius, amount: clamp(amount, 0, 1) })
     if (this.burns.length > 400) this.burns.splice(0, 100)
+    this.render?.canopy.refresh(x - radius, z - radius, x + radius, z + radius)
     const scatter = this.view?.scatter
     scatter?.near(x, z, radius, (ref, i, at) => {
       const state = this.burnAt(at.x, at.z, i.seed)

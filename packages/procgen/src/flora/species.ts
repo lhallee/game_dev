@@ -1,4 +1,5 @@
-import type { BarkLook, LeafLook } from './look.ts'
+import { Color } from 'three'
+import type { BarkLook, LeafColors, LeafLook } from './look.ts'
 import type { CrownProfile, CrownShape, TreeForm } from './skeleton.ts'
 
 export type PlantSeason = 'spring' | 'summer' | 'autumn' | 'winter'
@@ -203,12 +204,20 @@ export function speciesOf(name: string): Species {
 }
 export const speciesNames = (): string[] => [...registry.keys()]
 
+/** Cold takes the freshness out of leaves that stay on. */
+function wintry(l: LeafLook): LeafLook {
+  const dull = (c: LeafColors['base']) => new Color(c).lerp(HARDY, 0.4)
+  const all = (c: LeafColors): LeafColors => ({ shade: dull(c.shade), base: dull(c.base), light: dull(c.light) })
+  return { ...l, ...all(l), ...(l.vary ? { vary: all(l.vary) } : {}), glow: (l.glow ?? 0.5) * 0.7 }
+}
+const HARDY = new Color('#3a4334')
+
 /** Work out how leaves look in a season. Null means bare. */
 export function seasonLook(s: Species, season: PlantSeason): LeafLook | null {
   const given = s.seasons[season]
   if (given) return given
   const summer = s.seasons.summer
-  if (season === 'summer' || s.evergreen) return summer
-  if (season === 'winter') return null
+  if (season === 'summer') return summer
+  if (season === 'winter') return s.evergreen ? wintry(summer) : null
   return summer
 }

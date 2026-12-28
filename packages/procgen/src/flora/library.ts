@@ -60,7 +60,7 @@ const bark = {
   oak: { style: 'ridged', dark: '#352b24', light: '#93826c', moss: 0.35, scale: 1.1 },
   elm: { style: 'ridged', dark: '#3a322b', light: '#9a8b78', moss: 0.2, scale: 0.9 },
   maple: { style: 'flaky', dark: '#4a4038', light: '#9c8f7d', moss: 0.2, scale: 1 },
-  beech: { style: 'smooth', dark: '#6d6a63', light: '#b4b0a4', moss: 0.3, scale: 1.4 },
+  beech: { style: 'smooth', dark: '#57544d', light: '#9a968b', moss: 0.35, scale: 1.4 },
   chestnut: { style: 'ridged', dark: '#41352b', light: '#a08c74', moss: 0.2, scale: 1.2 },
   birch: { style: 'birch', dark: '#2a2523', light: '#ece6d8', relief: 0.35, scale: 0.9 },
   aspen: { style: 'birch', dark: '#3d3d34', light: '#cfd0b8', relief: 0.3, scale: 1.1 },
@@ -69,7 +69,7 @@ const bark = {
   hemlock: { style: 'ridged', dark: '#3c2e28', light: '#8a7060', moss: 0.35, scale: 0.8 },
   cedar: { style: 'fibrous', dark: '#4c3329', light: '#a8826a', scale: 0.9 },
   cherry: { style: 'smooth', dark: '#4a332e', light: '#8f6b60', scale: 0.8 },
-  gray: { style: 'smooth', dark: '#55524b', light: '#a5a196', moss: 0.2, scale: 1 },
+  gray: { style: 'smooth', dark: '#4a4741', light: '#928e83', moss: 0.2, scale: 1 },
   dead: { style: 'fibrous', dark: '#5d564e', light: '#b8aea0', relief: 0.8, scale: 1 },
 } satisfies Record<string, BarkLook & { scale: number }>
 

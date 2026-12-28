@@ -610,7 +610,9 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
     glow.addAssign(vec3(0.05, 0.16, 0.3).mul(pow(state.frost, 3)).mul(0.25))
 
     const n = normalize(land.add(bump.mul(keep)))
-    const open = light.openSky(positionWorld.xz)
+    // Far off, the ground itself knows where the woods are. Painted forest shows their tops, which stand in the open.
+    const shady = mix(render.canopy.beyond(positionWorld, maps.z), 1, woods)
+    const open = light.openSky(positionWorld.xz).mul(shady)
     return Shaded(vec4(color, rough), vec4(n, ao.mul(open)), vec4(glow, cover))
   })().toVar('landShaded')
 

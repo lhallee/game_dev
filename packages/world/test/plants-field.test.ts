@@ -2,7 +2,7 @@ import { Game, type Impact, MemoryStorage, Player, resetTunables, setTunable, Tr
 import { physicsModule } from '@gf/physics'
 import { buildPlant, type GrowOptions, plantBody } from '@gf/procgen/flora/grow'
 import { type PlantSeason, speciesOf } from '@gf/procgen/flora/species'
-import { Environment, type RenderService } from '@gf/render'
+import { Canopy, Environment, type RenderService } from '@gf/render'
 import { Quaternion, Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -237,6 +237,7 @@ function stage(game: Game): RenderService {
     quality: { name: 'low', density: 1, viewDistance: 1, aa: 'fxaa' },
     sun: new THREE.DirectionalLight(),
     ground: { paint: () => {} },
+    canopy: new Canopy(),
     add: (...o: THREE.Object3D[]) => root.add(...o),
     remove: (...o: THREE.Object3D[]) => root.remove(...o),
   } as unknown as RenderService
@@ -310,6 +311,35 @@ it('draws the same plants, their fires and their stumps, through saves and a cha
   expect(near(plants, 20, -30, 30)).not.toContain(tree.id)
   expect(scorched()).toBe(burnt)
   plants.dispose()
+}, 60_000)
+
+it('keeps the sky out where trees stand, and lets it in where they are cut or burnt', async () => {
+  const game = new Game({ id: 'plants-test', storage: new MemoryStorage() })
+  await game.use(landModule({ source }))
+  await game.service('land').load(0, 0, 40)
+  const render = stage(game)
+  game.provide('render', render)
+  const plants = new PlantField(game, options)
+  if (!plants.view) throw new Error('nothing to draw with')
+  Object.assign(plants.view.flora, quick)
+  await plants.settled(true)
+  const { canopy } = render
+  const under = (x: number, z: number, y = 1.7) => {
+    canopy._update(1, { x: 0, y: 24, z: 0 }, { x: 0, y: 0, z: 0 }, 100, 1)
+    return canopy.under(x, height(x, z) + y, z)
+  }
+  expect(under(10, 10)).toBeGreaterThan(0.35)
+  expect(under(10, 10, 60)).toBeLessThan(0.01)
+  expect(under(60, -40)).toBeGreaterThan(0.35)
+
+  for (const t of plants.near(10, 10, 26)) plants.remove(t)
+  expect(under(10, 10)).toBeLessThan(0.1)
+  const before = under(60, -40)
+  plants.burn(60, -40, 40, 1)
+  expect(under(60, -40)).toBeLessThan(before * 0.6)
+
+  plants.dispose()
+  expect(canopy.sources.size).toBe(0)
 }, 60_000)
 
 it('plants what the camera sees first, and the rest while the game runs', async () => {

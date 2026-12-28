@@ -98,8 +98,8 @@ function lookReader(env: Environment) {
 
 const leafShade: N = varyingProperty('vec4', 'gfLeafShade')
 const plantUp: N = varyingProperty('vec3', 'gfPlantUp')
-/** Share of the sunlight that reaches a leaf, and how squarely it faces the sun. */
-const leafSun: N = varyingProperty('vec2', 'gfLeafSun')
+/** Share of the sunlight that reaches a leaf, how squarely it faces the sun, and how much of the sky's light comes down to it. */
+const leafSun: N = varyingProperty('vec3', 'gfLeafSun')
 
 const placeWood =
   (env: Environment, read: ReturnType<typeof lookReader>): PlaceVertex =>
@@ -118,22 +118,44 @@ const placeWood =
     }
   }
 
+/** One of the five numbers `bakeDepth` packed, 0..1. Squared, it's a share of light. */
+const way = (depth: N, k: number): N =>
+  depth
+    .shiftRight(uint(k * 6))
+    .bitAnd(uint(63))
+    .toFloat()
+    .div(63)
+
 /** Share of the sunlight that reaches the corner of a card through the foliage in front of it. `bakeDepth` measured it from five sides. */
 function sunThrough(env: Environment, i: InstanceContext, depth: N, corner: N): N {
   const sun = env.u.keyDir
   const from = vec3(sun.dot(i.turn(vec3(1, 0, 0))), sun.dot(i.turn(vec3(0, 1, 0))), sun.dot(i.turn(vec3(0, 0, 1))))
     .normalize()
     .toVar()
-  const way = (k: number): N =>
-    depth
-      .shiftRight(uint(k * 6))
-      .bitAnd(uint(63))
-      .toFloat()
-      .div(63)
-  const root = vec3(from.x.greaterThan(0).select(way(0), way(1)), way(4), from.z.greaterThan(0).select(way(2), way(3))).toVar()
+  const to = (k: number) => way(depth, k)
+  const root = vec3(from.x.greaterThan(0).select(to(0), to(1)), to(4), from.z.greaterThan(0).select(to(2), to(3))).toVar()
   // A corner that sticks out toward the sun has less in front of it than the middle of its card.
   const nearer = sun.dot(corner).div(i.scale).mul(PER_METER).exp()
   return from.mul(from).dot(root.mul(root)).mul(nearer).min(1)
+}
+
+/** Where the sunray through a leaf crosses a height that neighboring trees share, and how wide the gaps are there. Only shadows know. */
+const ray: N = varyingProperty('vec3', 'gfRay')
+
+/**
+ * True in the gaps of a roof of leaves. They line up along the sun's rays
+ * through every layer and from tree to tree, so flecks of sun reach the ground
+ * and shafts of light hang in the haze. Chance alone would close them all.
+ */
+function sunGap(env: Environment): N {
+  const { time } = env.u
+  const at = ray.xy
+  const sway = vec2(time.mul(0.9).add(at.y.mul(0.07)).sin(), time.mul(0.7).add(at.x.mul(0.07)).cos()).mul(0.1)
+  const p = at.add(sway)
+  // Spots up to 70 cm across, and small ones between them.
+  return noiseAt(p.div(16))
+    .z.lessThan(ray.z)
+    .or(noiseAt(p.div(6.4)).z.lessThan(ray.z))
 }
 
 const placeLeaves =
@@ -171,9 +193,19 @@ const placeLeaves =
     const corner = right.mul(card.x).add(up.mul(card.y)).mul(i.scale)
 
     leafShade.assign(unpackUnorm4x8(bits.y))
-    if (!i.before) leafSun.assign(vec2(sunThrough(env, i, bits.w, corner), n.dot(env.u.keyDir)))
+    if (!i.before) leafSun.assign(vec3(sunThrough(env, i, bits.w, corner), n.dot(env.u.keyDir), way(bits.w, 4)))
     // How far above the middle of its card a point sits, so snow rests on top.
     plantUp.assign(vec3(n.y, positionGeometry.y, corner.y.div(max(i.scale.mul(card.xy.length()), 1e-3))))
+    if (i.shadow) {
+      const sun = env.u.keyDir
+      const at = i.root.add(center).add(corner)
+      // Trees up and down a slope share a height as far as they can. A single one for the whole world would let the flecks race along as the sun moves.
+      const height = i.root.y.div(32).floor().mul(32).add(25)
+      const p = at.xz.sub(sun.xz.div(max(sun.y, 0.25)).mul(at.y.sub(height))).add(env.u.originTile.xz)
+      // Some places are sunnier than others: from none of the sun to half, and a fifth on average.
+      // The noise has to be smooth, or each layer of leaves would open a little differently and close the gaps of the last.
+      ray.assign(vec3(p, smoothstep(0.36, 0.68, noiseAt(p.div(64), 4).x).mul(0.35)))
+    }
     const still = n.mul(flutter.mul(0.09)).mul(i.scale)
     return {
       position: center
@@ -325,7 +357,8 @@ function makeLeaves(env: Environment): SurfaceMaterial {
   const cover = env.u.snow.add(extra.x).clamp(0, 1)
   const heap = plantUp.z.mul(0.6).add(tex.x.sub(0.5).mul(0.55)).add(leafShade.z.sub(0.5).mul(0.9)).add(plantUp.x.mul(0.35))
   const level = mix(1.15, 0.06, cover)
-  const onTwigs = tex.z.mul(smoothstep(0.05, 0.5, cover))
+  // Twigs hold little until it has snowed for long. Before that, dark trees stand on white ground.
+  const onTwigs = tex.z.mul(smoothstep(0.3, 1, cover))
   const snow = mix(smoothstep(level, level.add(0.16), heap), onTwigs, extra.z)
     .mul(smoothstep(0, 0.1, cover))
     .toVar()
@@ -335,11 +368,21 @@ function makeLeaves(env: Environment): SurfaceMaterial {
 
   const wrap = 0.42
   const thin = extra.y.sqrt().mul(1.1).mul(snow.oneMinus()).mul(burn.char.oneMinus())
+  // From below, a leaf shows the light that fell on it from above. That makes the roof of a wood its brightest part, with trunks dark against it.
+  const below = smoothstep(0.1, -0.55, cameraPosition.sub(positionWorld).normalize().y)
+  const lit = mix(mix(base, bright, tex.x.mul(0.8)), petal, onPetal)
+    .mul(tex.y.mul(0.4).add(0.6))
+    .mul(tint)
+  const skylight = lit
+    .mul(vec3(3.4, 2.9, 1.7))
+    .mul(leafSun.z.mul(0.8).add(0.2))
+    .mul(below)
+    .mul(thin)
   const m = new SurfaceMaterial({
     roughness: 0.8,
     side: THREE.DoubleSide,
     alphaTest: LEAF_CUTOFF,
-    traits: { rim: 0.12, wrap, translucency: lightThroughLeaves(c, leafSun.y, leafSun.x.mul(thin), wrap) },
+    traits: { rim: 0.12, wrap, translucency: lightThroughLeaves(c, leafSun.y, leafSun.x.mul(thin), wrap), skylight },
   }) as any
   m.name = 'flora leaves'
   // Burning strips a tree clump by clump.
@@ -347,7 +390,7 @@ function makeLeaves(env: Environment): SurfaceMaterial {
   const gone = hue.mul(0.55).add(tex.x.mul(0.45)).lessThan(left)
   const alpha = gone.select(0, tex.w)
   m.colorNode = vec4(c, alpha)
-  m.userData.alpha = () => alpha
+  m.userData.alpha = (shadow: boolean) => (shadow ? sunGap(env).select(0, alpha) : alpha)
   m.emissiveNode = vec3(1, 0.3, 0.05).mul(burn.glow.mul(3)).mul(env.u.display)
   m.specularIntensityNode = float(0.35)
   m.normalNode = normalViewGeometry

@@ -33,6 +33,8 @@ export interface InstanceContext {
   turn(v: N): N
   /** True while working out where the vertex was last frame, for motion vectors. */
   before: boolean
+  /** True where only its shadow is drawn. */
+  shadow: boolean
 }
 
 /**
@@ -103,6 +105,7 @@ export function placeMesh<M extends THREE.Material>(source: M): M {
         tint: vec3(1),
         state,
         turn: (v: N) => modelWorldMatrix.mul(vec4(v, 0)).xyz,
+        shadow: false,
       },
       fade: vec2(1, 0),
     }),

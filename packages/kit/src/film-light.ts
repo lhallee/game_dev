@@ -11,7 +11,7 @@ export const filmLightTuning = tune('kit.filmLight', {
   /** The light from behind that lifts hair and shoulders off a dark background. */
   rim: 0.5,
   /** How much of the main light a face gets by day when it's in the shade. */
-  shade: 0.35,
+  shade: 0.5,
 })
 
 /** Meters the lamps reach. Faces are lit from nearer than a third of it. */
@@ -90,7 +90,10 @@ export class FilmLight {
     if (!env) return 0
     const dark = clamp(1.15 - env.brightness * 1.4, 0, 1)
     if (dark >= filmLightTuning.shade) return dark
-    const inShade = this.game.maybe('physics')?.raycast(at, env.keyDirection, 80, { layers: Layer.terrain | Layer.static })
+    // Trunks are solid and crowns aren't, so the shade of a forest has to be asked for.
+    const inShade =
+      (this.game.maybe('render')?.canopy.under(at.x, at.y, at.z) ?? 0) > 0.4 ||
+      this.game.maybe('physics')?.raycast(at, env.keyDirection, 80, { layers: Layer.terrain | Layer.static })
     return inShade ? filmLightTuning.shade : dark
   }
 

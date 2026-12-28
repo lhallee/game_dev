@@ -382,17 +382,17 @@ function impostorMaterial(env: Environment, any: THREE.RenderTarget): THREE.Mate
 
   const seed = instanceInfo.z
   const value = luminance(albedo)
+  // Bare twigs let no light through.
+  const bare = at1.z.lessThan(0.01).select(1, 0)
   // No two trees of a kind are quite the same green.
-  const warm = seed.mul(7.31).fract().sub(0.5)
+  const warm = seed.mul(7.31).fract().sub(0.5).mul(bare.mul(-0.6).add(1))
   let color: N = albedo.mul(vec3(warm.mul(0.22).add(1), float(1).add(warm.mul(0.06)), warm.mul(-0.2).add(1)))
   const burnt = smoothstep(0.05, 0.6, instanceTint.w)
   color = mix(color, vec3(0.018, 0.016, 0.016), burnt)
-  const snow = smoothstep(
-    mix(1.05, 0.1, env.u.snow),
-    mix(1.3, 0.35, env.u.snow),
-    world.y.mul(0.62).add(smoothstep(0.02, 0.3, value).mul(0.42)),
-  )
-    .mul(smoothstep(0, 0.1, env.u.snow))
+  // Twigs hold less of it than leaves do.
+  const fall = mix(env.u.snow, smoothstep(0.3, 1, env.u.snow).mul(0.8), bare).toVar()
+  const snow = smoothstep(mix(1.05, 0.1, fall), mix(1.3, 0.35, fall), world.y.mul(0.62).add(smoothstep(0.02, 0.3, value).mul(0.42)))
+    .mul(smoothstep(0, 0.1, fall))
     .toVar()
   color = mix(color, vec3(0.74, 0.79, 0.86), snow)
     .mul(instanceTint.rgb)

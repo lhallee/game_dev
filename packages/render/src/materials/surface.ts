@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { overhead } from '../canopy.ts'
 import { type PlanarReflection, planarShare } from '../reflection.ts'
 import type { SunShadow } from '../sky/sun-shadow.ts'
 import type { StyleProfile } from '../style.ts'
@@ -64,11 +65,12 @@ export function applyStyleUniforms(s: StyleProfile) {
 /** 1 on surfaces that ink lines must leave alone. See `SurfaceTraits.ink`. */
 export const inkless: N = property('float', 'Inkless')
 
-/** The key light without its shadow, for light that travels through things. The render service sets it. */
-export const surfaceSun: { shadow: SunShadow | null; color: N; direction: N } = {
+/** The key light without its shadow, and all of the sky's light together, for light that travels through things. The render service sets them. */
+export const surfaceSun: { shadow: SunShadow | null; color: N; direction: N; sky: N } = {
   shadow: null,
   color: uniform(new THREE.Color(0, 0, 0)),
   direction: uniform(new THREE.Vector3(0, 1, 0)),
+  sky: uniform(new THREE.Color(0, 0, 0)),
 }
 
 /** Combed fibers: hair, fur, silk, a horse's tail. They shine in a ring across the strands instead of a spot. */
@@ -90,6 +92,8 @@ export interface SurfaceTraits {
   rim?: number
   /** Light passing through from behind, as a color: leaves, cloth, ears. */
   translucency?: N
+  /** The sky's light passing through from above, as a color: leaves seen from below, an awning. */
+  skylight?: N
   /**
    * Light that enters, wanders, and comes out nearby, as a color: skin, wax,
    * snow, jade. It softens shadow edges, and thin parts glow against the sun.
@@ -297,14 +301,18 @@ class SurfaceLightingModel extends PhysicalModel {
     super.indirectDiffuse(builder)
     const added = reflectedLight.indirectDiffuse.sub(before)
     const s = styleUniforms
-    const tint = mix(vec3(1), s.shadowTint, s.shadowTintAmount.mul(this.lit.oneMinus().clamp(0, 1)))
-    reflectedLight.indirectDiffuse.assign(before.add(added.mul(tint)))
+    // Shade is blue because the sky is. Under leaves it isn't.
+    const tint = mix(vec3(1), s.shadowTint, s.shadowTintAmount.mul(this.lit.oneMinus().clamp(0, 1)).mul(overhead.y))
+    const { skylight } = this.traits
+    const through = skylight ? added.mul(tint).add(surfaceSun.sky.mul(skylight).mul(1 / Math.PI)) : added.mul(tint)
+    reflectedLight.indirectDiffuse.assign(before.add(through.mul(overhead.rgb)))
   }
 
   override indirectSpecular(builder: any) {
     const { mirror } = this.traits
+    const { radiance } = builder.context
+    radiance.mulAssign(overhead.rgb)
     if (mirror) {
-      const { radiance } = builder.context
       const seen = mirror.sample(normalView, roughness).toVar()
       radiance.assign(mix(radiance, seen.rgb, seen.a))
       planarShare.assign(seen.a)
@@ -350,7 +358,7 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
   override customProgramCacheKey(): any {
     const t = this.traits
-    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}|${t.ink}`
+    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.skylight?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}|${t.ink}`
   }
   override copy(source: this): this {
     super.copy(source as any)

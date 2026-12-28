@@ -17,6 +17,7 @@ export default demo({
     const land = game.service('land')
     env.setTimeOfDay(num('hour', 9.5))
     env.clouds.cover = num('cover', 0.4)
+    env.setWeather({ snow: num('snow', 0) })
     env.rebuildSky()
 
     /** Stand somewhere, looking along a compass bearing, and wait for everything there to load. */

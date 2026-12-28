@@ -88,6 +88,7 @@ These types are the seams between packages. Change one only with everything that
 | `Caster`, `MagicService` | `magic/types.ts` | magic | ai, ui, player control |
 | `Land` | `world/types.ts` | world | physics users, ai, magic, story, ui |
 | `GroundField` | `render/ground-field.ts` | magic, vfx, footsteps | terrain, grass, water, gameplay |
+| `Canopy` | `render/canopy.ts` | The plant field, and anything else that hides the sky | every `SurfaceMaterial`, exposure, film light |
 | `LandSource` | `world/source.ts` | Earth and noise sources | terrain, scatter, water |
 | `SurfaceMaps` | `render/materials/maps.ts` | procgen, asset import | world, procgen models, characters |
 | `StructurePlan` | `physics/structure-types.ts` | procgen buildings and props | destruction |

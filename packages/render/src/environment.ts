@@ -15,6 +15,12 @@ const GRAY_NOON = 0.2
 const GRAY_TARGET = 0.22
 /** How much of the usual adaptation still applies in the dark. */
 const NIGHT_ADAPTATION = 0.2
+/**
+ * How far the camera opens up under a closed roof of leaves, in stops, by day
+ * and at night. By day that's less than the light lost there, so a forest stays
+ * darker than a field. At night there is nothing left to lose.
+ */
+const SHADE_STOPS = [0.6, 1.2]
 /** Every surface texture must repeat at a length that divides this, so patterns stay put when the origin moves. */
 export const ORIGIN_TILE = 4096
 const ORIGIN_NOISE = 65536
@@ -70,6 +76,8 @@ export class Environment {
   exposureBias = 0
   /** How fully the camera adapts to darkness. 1 makes night as bright as day. */
   adaptation = 0.72
+  /** How much of the sky trees hide from the camera, 0..1. It opens up a little for that, as eyes do. The render service sets it. */
+  shade = 0
   /** Extra light multiplier for story moments and spells that darken the sky. */
   readonly skyTint = new THREE.Color(1, 1, 1)
   /** The same for the sun or moon alone. */
@@ -346,8 +354,9 @@ export class Environment {
     const card = (0.18 / Math.PI) * (luminance(this.ambient) + key)
     const stops = Math.log2(GRAY_NOON / Math.max(1e-6, card))
     const adapted = this.adaptation * (Math.min(stops, 3) + Math.max(0, stops - 3) * NIGHT_ADAPTATION)
-    this.exposure = (GRAY_TARGET / GRAY_NOON) * 2 ** (Math.min(adapted, 6) + this.exposureBias)
     this.darkness = smoothstep(3, 4.6, stops)
+    const opened = this.shade * lerp(SHADE_STOPS[0], SHADE_STOPS[1], this.darkness)
+    this.exposure = (GRAY_TARGET / GRAY_NOON) * 2 ** (Math.min(adapted, 6) + this.exposureBias + opened)
     this.brightness = 2 ** (Math.min(adapted, 6) + this.exposureBias - stops)
 
     const u = this.u
