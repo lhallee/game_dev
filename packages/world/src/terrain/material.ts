@@ -392,17 +392,44 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
       .mul(n128.x.sub(0.5).mul(0.8).add(0.85))
       .toVar()
     If(scrub.greaterThan(0.02), () => {
-      const [p0, x0, y0] = [near.div(32), ax.div(32), ay.div(32)]
-      const [p1, x1, y1] = [turn(near).div(128), turn(ax).div(128), turn(ay).div(128)]
       const far = smoothstep(4, 14, dist.div(u.crisp)).toVar()
-      const growth = mix(tone(brushLayer, p0, x0, y0).rgb, tone(brushLayer, p1, x1, y1).rgb, far)
-      const s0 = shape(brushLayer, p0, x0, y0).toVar()
-      const s1 = shape(brushLayer, p1, x1, y1).toVar()
-      const tiltAt = mix(s0.xy, vec2(s1.x.sub(s1.y), s1.x.add(s1.y)).mul(0.7), far)
+      const growth = vec3(0).toVar()
+      const lean = vec2(0).toVar()
+      const open = float(0).toVar()
+      If(far.lessThan(0.99), () => {
+        const [p0, x0, y0] = [near.div(32), ax.div(32), ay.div(32)]
+        const s = shape(brushLayer, p0, x0, y0).toVar()
+        const w = far.oneMinus()
+        growth.addAssign(tone(brushLayer, p0, x0, y0).rgb.mul(w))
+        lean.addAssign(s.xy.mul(w))
+        open.addAssign(s.w.mul(w))
+      })
+      If(far.greaterThan(0.01), () => {
+        // From afar dozens of copies show at once, and rows of them look like wallpaper.
+        // Each stretch of land reads another part of the pattern and melts into the next.
+        const stretch = n1024.y.mul(11).add(n128.y.mul(2)).toVar()
+        const next = smoothstep(0.2, 0.8, fract(stretch)).toVar()
+        const [x1, y1] = [turn(ax).div(128), turn(ay).div(128)]
+        for (const [i, share] of [
+          [0, next.oneMinus()],
+          [1, next],
+        ] as [number, N][]) {
+          const part = floor(stretch).add(i)
+          const p1 = turn(near)
+            .div(128)
+            .add(vec2(part.mul(0.7549), part.mul(0.5698)))
+            .toVar()
+          const s = shape(brushLayer, p1, x1, y1).toVar()
+          const w = far.mul(share).toVar()
+          growth.addAssign(tone(brushLayer, p1, x1, y1).rgb.mul(w))
+          lean.addAssign(vec2(s.x.sub(s.y), s.x.add(s.y)).mul(0.7).mul(w))
+          open.addAssign(s.w.mul(0.5).add(0.5).mul(w))
+        }
+      })
       const k = saturate(scrub)
       color.mulAssign(mix(vec3(1), growth, k))
-      bump.addAssign(vec3(tiltAt.x, 0, tiltAt.y).mul(k).mul(0.7))
-      orm.x.mulAssign(mix(1, mix(s0.w, 1, far.mul(0.5)), k))
+      bump.addAssign(vec3(lean.x, 0, lean.y).mul(k).mul(0.7))
+      orm.x.mulAssign(mix(1, open, k))
     })
     // Open sand and stone have only broad shading to show at this range.
     const mottle = n16.y
