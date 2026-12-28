@@ -2,7 +2,7 @@ import { Rng } from '@gf/core'
 import { Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { B, CAST, Cloth, clip, fabrik, Rig, reachArm, reachLeg } from '../src/index.ts'
-import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
+import { buildCharacter, type CharacterDef, type CharacterModel } from '../src/model/character.ts'
 import { offSheet } from '../src/model/sheet.ts'
 import { bodyColliders } from '../src/rig/cloth.ts'
 import { humanShape } from '../src/rig/skeleton.ts'
@@ -155,6 +155,56 @@ describe('hair and cloth', () => {
     }
     expect(seen).toBeGreaterThan(500)
     expect(deepest).toBeLessThan(0.015)
+  })
+  it('lie on a cloak and its collar where hair is long, and come to rest there', () => {
+    const { traveler } = CAST as Record<string, CharacterDef>
+    const hair = { color: '#333333', ...traveler.hair }
+    const under = (traveler.outfit ?? []).filter((g) => g.wear !== 'scarf')
+    const cases = [
+      { tie: 'none', back: 'long', collar: 'fur', moves: 'runs' },
+      { tie: 'twintails', back: 'none', collar: 'none', moves: 'jumps' },
+      { tie: 'ponytail', back: 'none', collar: 'hood', moves: 'turns' },
+    ] as const
+    for (const { tie, back, collar, moves } of cases) {
+      const made = buildCharacter(
+        { ...traveler, hair: { ...hair, tie, back }, outfit: [...under, { wear: 'cloak', color: '#445566', length: 'calf', collar }] },
+        0.3,
+      )
+      const cloak = made.sheets.findIndex((s) => s.name === 'cloak')
+      const { cols, rows } = made.sheets[cloak]
+      const long = made.sheets.filter((s) => s.over?.[0]?.sheet === made.sheets[cloak])
+      expect(long.length, tie).toBeGreaterThan(0)
+      const rig = new Rig(humanShape(made.body), made.sheets, made.boneCount)
+      const cloth = new Cloth(made.sheets, bodyColliders(made.body, made.worn))
+      const at = new Vector3()
+      const turn = new Quaternion()
+      const way = new Float64Array(6)
+      let deepest = 0
+      let fastest = 0
+      let before: number[] = []
+      for (let i = 0; i < 300; i++) {
+        const speed = i < 90 ? Math.min(7, i * 0.35) : 0
+        const yaw = moves === 'turns' ? Math.min(Math.PI, Math.max(0, i - 45) * 0.25) : 0
+        const up = moves === 'jumps' ? Math.max(0, i - 40) / 60 : 0
+        turn.setFromAxisAngle(new Vector3(0, 1, 0), yaw)
+        at.set(at.x - (Math.sin(yaw) * speed) / 60, Math.max(0, 6.5 * up - 8.1 * up * up), at.z - (Math.cos(yaw) * speed) / 60)
+        cloth.step(rig, at, turn, 1 / 60)
+        const on = Array.from({ length: (rows + 1) * cols }, (_, n) => cloth.pointAt(cloak, n % cols, Math.floor(n / cols))).flat()
+        const points = long.flatMap((s) =>
+          Array.from({ length: s.rows * s.cols }, (_, n) => cloth.pointAt(made.sheets.indexOf(s), n % s.cols, 1 + Math.floor(n / s.cols))),
+        )
+        for (const p of points) {
+          if (!offSheet(made.sheets[cloak], on, 0, p, way)) continue
+          // Above the shoulders hair is still on its way there, and the cloak's free edges fold over in the wind.
+          if (way[3] >= 1 && way[5] >= 1 && way[5] <= cols - 2) deepest = Math.max(deepest, -way[4])
+        }
+        const now = points.flat()
+        if (i >= 250) now.forEach((x, n) => (fastest = Math.max(fastest, Math.abs(x - before[n]) * 60)))
+        before = now
+      }
+      expect(deepest, `${tie}: meters into the cloak`).toBeLessThan(0.01)
+      expect(fastest, `${tie}: meters a second, long after stopping`).toBeLessThan(0.02)
+    }
   })
   it('go around the arms, also between their points', () => {
     const hunter = buildCharacter(CAST.hunter, 0.3)

@@ -5,7 +5,7 @@ import type { Body } from './body.ts'
 import type { HeadBuild } from './head.ts'
 import { armTube, buildFoot, legTube, torsoTube } from './limbs.ts'
 import { type MeshBuilder, mixSkin, type Paint, type PatternName, paint, rgb, type Skin, scaleRgb } from './mesh.ts'
-import { FEEL, type FeelName, offSheet, type Padding, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
+import { type Collar, FEEL, type FeelName, offSheet, type Padding, type Sheet, type SheetSet, sheetSkin } from './sheet.ts'
 import { AXES, blob, facing, type Surface, shell, strap, type Trim } from './shell.ts'
 
 /** What cloth is made of: how it shines, how it's woven, and how it moves. */
@@ -252,6 +252,10 @@ export class Tailor {
   private readonly rng: Rng
   /** Extra room taken by a cloak, scarf, or pack over the shoulders. */
   private outer = 0
+  /** What reaches farthest out around the neck. */
+  private collar: Collar | undefined
+  /** The cloak, for hair to lie on. */
+  mantle: NonNullable<Sheet['over']> = []
   /** Where boots begin on the leg, so trousers can stop inside them. */
   private bootTop = 3
 
@@ -337,23 +341,32 @@ export class Tailor {
     const out = { x: 0, z: 0 }
     const top = body.torsoTop
     const k = body.k
+    const { collar } = this
+    const high = collar ? Math.max(0, collar.up + collar.size - 0.02 * k) : 0
+    const thick = collar ? Math.max(0, collar.off + collar.size + 0.012 - off) : 0
     return (y, a) => {
-      const near = smoothstep(top + 0.05 * k, top - 0.03 * k, y)
+      const near = smoothstep(top + 0.05 * k + high, top - 0.03 * k + high, y)
       if (near <= 0) {
         out.x = out.z = 0
         return out
       }
       const at = Math.min(y, top)
-      out.x = body.torso(at, Math.PI / 2, off, p).x * near
-      out.z = Math.cos(a) > 0 ? body.torso(at, 0, off, p).z * near : body.torso(at, Math.PI, off, p).z * near
+      // In front, collars are open and lie flat.
+      const past = off + thick * smoothstep(top - 0.15 * k, top - 0.02 * k, y) * smoothstep(-0.3, 0.3, Math.cos(a))
+      out.x = body.torso(at, Math.PI / 2, past, p).x * near
+      out.z = Math.cos(a) > 0 ? body.torso(at, 0, past, p).z * near : body.torso(at, Math.PI, past, p).z * near
       return out
     }
+  }
+
+  private around(c: Collar) {
+    if (!this.collar || c.off + c.size > this.collar.off + this.collar.size) this.collar = c
   }
 
   /** How thick everything put on so far is, for cloth and hair to stay outside of. */
   get padding(): Padding {
     const { torso, arms, legs } = this.worn
-    return { torso, arms, legs }
+    return { torso, arms, legs, collar: this.collar }
   }
 
   private n(x: number, min = 3) {
@@ -809,6 +822,8 @@ export class Tailor {
     const { body, mesh } = this
     const k = body.k
     const y = body.torsoTop
+    // As far as its thickest tufts reach.
+    this.around({ size: size * k * 1.33, off, up: -0.006 * k })
     const start = mesh.count
     const first = mesh.index.length
     const c = new Vector3()
@@ -1332,6 +1347,9 @@ export class Tailor {
       avoid: ['torso', 'legs', 'arms'],
       lies: 1,
     })
+    // Hair lies on it, and on its folds, which its points don't have.
+    const fold = (r: number) => (0.012 + 0.05 * flare + 0.018 * wrap) * smoothstep(0, 0.9, Math.max(0, r - 1) / (rows - 1))
+    if (!g.hoodUp) this.mantle = [{ sheet, lift: Array.from({ length: rows + 1 }, (_, r) => (0.014 + fold(r) * 0.7) * k) }]
     const s: Surface = (u, v, lift, p) => {
       at(u, v, lift, 1, p)
       const r = v > 1 - top ? (1 - v) / top : 1 + (1 - v / (1 - top)) * (rows - 1)
@@ -1463,6 +1481,7 @@ export class Tailor {
   private hoodDown(cp: Paint, lining: Paint, off: number, gap: number) {
     const { body } = this
     const k = body.k
+    this.around({ size: 0.044 * k, off: off + 0.05 * k, up: 0.008 * k })
     const y = body.torsoTop
     const s: Surface = (u, v, lift, out) => {
       const a = lerp(Math.PI + gap, Math.PI * 3 - gap, u)
@@ -1522,6 +1541,7 @@ export class Tailor {
       mesh.smooth(start, first)
     }
     this.outer = Math.max(this.outer, r * 0.6)
+    this.around({ size: r * 1.1, off: off * 0.6 + r * 0.6, up: 0.012 * k })
     const tail = g.tails ?? 0.42
     if (tail > 0) {
       const a = { left: Math.PI + 0.55, right: Math.PI - 0.55, back: 0.35, front: Math.PI + 0.2 }[g.side ?? 'left']

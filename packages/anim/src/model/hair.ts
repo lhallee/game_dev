@@ -84,6 +84,8 @@ export class Stylist {
   private readonly rng: Rng
   /** How far out hair must be to clear the clothes at a height and angle, in meters from the body's axis. */
   private readonly clear: (y: number, a: number) => { x: number; z: number }
+  /** What long hair lies on. */
+  private readonly over: Sheet['over']
   private base: [number, number, number] = [0, 0, 0]
   private tip: [number, number, number] = [0, 0, 0]
   private vol = 1
@@ -103,6 +105,7 @@ export class Stylist {
     head: HeadBuild,
     sheets: SheetSet,
     clear: (y: number, a: number) => { x: number; z: number },
+    over: Sheet['over'] = [],
     detail = 1,
     seed: number | string = 1,
   ) {
@@ -110,6 +113,7 @@ export class Stylist {
     this.head = head
     this.sheets = sheets
     this.clear = clear
+    this.over = over
     this.detail = detail
     this.rng = new Rng(seed)
     this.shoulderY = body.joints[B.rightUpperArm].y + 0.03 * body.k
@@ -533,7 +537,8 @@ export class Stylist {
       points,
       anchor: Array.from({ length: cols }, () => HEAD),
       feel: o.feel ?? { ...FEEL.hair, hold: [FEEL.hair.hold[0] + stiff, FEEL.hair.hold[1] + stiff] },
-      avoid: ['torso', 'arms', 'head'],
+      avoid: ['torso', 'arms', 'head', 'collar'],
+      over: this.over,
     })
     const skinFor =
       (a: number, d0: number, d1: number) =>
@@ -948,7 +953,19 @@ export class Stylist {
       const i = Math.min(n - 1, Math.floor(f))
       points.push(this.toWorld(path[i].clone().lerp(path[i + 1], f - i)))
     }
-    const sheet = this.sheets.add({ name, cols, rows, closed: false, points, anchor: [HEAD], feel, avoid: ['torso', 'arms', 'head'] })
+    // What hangs in front comes past the open side of a collar.
+    const behind = path[n].z > path[0].z
+    const sheet = this.sheets.add({
+      name,
+      cols,
+      rows,
+      closed: false,
+      points,
+      anchor: [HEAD],
+      feel,
+      avoid: behind ? ['torso', 'arms', 'head', 'collar'] : ['torso', 'arms', 'head'],
+      over: this.over,
+    })
     return { sheet, skin: (t) => mixSkin(HEAD, sheetSkin(sheet, 0, t * rows), smoothstep(0, 0.12, t)) }
   }
 

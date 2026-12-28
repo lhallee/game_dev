@@ -44,13 +44,24 @@ export interface Sheet {
   over?: { sheet: Sheet; lift: number[] }[]
 }
 
-export type ColliderGroup = 'head' | 'torso' | 'arms' | 'legs'
+export type ColliderGroup = 'head' | 'torso' | 'arms' | 'legs' | 'collar'
+
+/** Something thick around the back of the neck that hair falls over: a fur collar, a scarf, a lowered hood. In meters. */
+export interface Collar {
+  /** Half its thickness. */
+  size: number
+  /** How far its middle is from the skin. */
+  off: number
+  /** How high its middle is above the top of the torso. */
+  up: number
+}
 
 /** How thick the clothes on a body are, in meters. */
 export interface Padding {
   torso: number
   arms: number
   legs: number
+  collar?: Collar
 }
 
 export const FEEL = {
@@ -117,8 +128,8 @@ export function sheetSkin(s: Sheet, c: number, r: number): Skin {
 
 /**
  * How many meters the place `x, y, z` in `spot` lies outside the cloth between a sheet's points, which are in `pos`
- * from index `start` on. Writes the way out, the row it is at, and the meters to `at`, or gives false where there is
- * no cloth behind it. Expects columns that go around the body the way angles grow, as a skirt's do.
+ * from index `start` on. Writes the way out, the row it is at, the meters, and the column to `at`, or gives false
+ * where there is no cloth behind it. Expects columns that go around the body the way angles grow, as a skirt's do.
  */
 export function offSheet(
   { cols, rows, closed }: Sheet,
@@ -189,20 +200,44 @@ export function offSheet(
     const down = pos[b + k] - pos[p + k]
     const skew = pos[q + k] - pos[b + k] - across
     _o[k] = pos[p + k] + u * across + v * down + u * v * skew
-    _e[k] = (across + v * skew) * dc
-    _f[k] = (down + u * skew) * dr
+    _n[k] = 0
   }
-  const nx = _f[1] * _e[2] - _f[2] * _e[1]
-  const ny = _f[2] * _e[0] - _f[0] * _e[2]
-  const nz = _f[0] * _e[1] - _f[1] * _e[0]
-  const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-  at[0] = nx / l
-  at[1] = ny / l
-  at[2] = nz / l
+  // Smooth across bends in the cloth. If this changed at once from cell to cell, what lies there would twitch.
+  faces(pos, start, cols, rows, closed, c, r, (1 - u) * (1 - v))
+  faces(pos, start, cols, rows, closed, side, r, u * (1 - v))
+  faces(pos, start, cols, rows, closed, c, r + dr, (1 - u) * v)
+  faces(pos, start, cols, rows, closed, side, r + dr, u * v)
+  const l = Math.sqrt(_n[0] * _n[0] + _n[1] * _n[1] + _n[2] * _n[2]) || 1
+  at[0] = _n[0] / l
+  at[1] = _n[1] / l
+  at[2] = _n[2] / l
   at[3] = r + v * dr
   at[4] = (x - _o[0]) * at[0] + (y - _o[1]) * at[1] + (z - _o[2]) * at[2]
+  at[5] = c + u * dc
   return true
 }
-const _e = new Float64Array(3)
-const _f = new Float64Array(3)
 const _o = new Float64Array(3)
+const _n = new Float64Array(3)
+
+/** Add which way the cloth faces at one of its points to `_n`, as seen from the points around it. */
+function faces(pos: ArrayLike<number>, start: number, cols: number, rows: number, closed: boolean, c: number, r: number, share: number) {
+  if (share <= 0) return
+  const row = start + r * cols
+  const a = (row + (closed ? (c + cols - 1) % cols : Math.max(0, c - 1))) * 3
+  const b = (row + (closed ? (c + 1) % cols : Math.min(cols - 1, c + 1))) * 3
+  const e = (start + Math.max(0, r - 1) * cols + c) * 3
+  const f = (start + Math.min(rows, r + 1) * cols + c) * 3
+  const ax = pos[b] - pos[a]
+  const ay = pos[b + 1] - pos[a + 1]
+  const az = pos[b + 2] - pos[a + 2]
+  const dx = pos[f] - pos[e]
+  const dy = pos[f + 1] - pos[e + 1]
+  const dz = pos[f + 2] - pos[e + 2]
+  const x = dy * az - dz * ay
+  const y = dz * ax - dx * az
+  const z = dx * ay - dy * ax
+  const k = share / (Math.sqrt(x * x + y * y + z * z) || 1)
+  _n[0] += x * k
+  _n[1] += y * k
+  _n[2] += z * k
+}

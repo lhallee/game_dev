@@ -19,7 +19,7 @@ export interface BodyCollider {
   rb: number
 }
 
-const GROUPS: readonly ColliderGroup[] = ['head', 'torso', 'arms', 'legs']
+const GROUPS: readonly ColliderGroup[] = ['head', 'torso', 'arms', 'legs', 'collar']
 const ARMS = 1 << GROUPS.indexOf('arms')
 
 /** Capsules that follow a person's shape. */
@@ -87,6 +87,16 @@ export function bodyColliders(body: Body, worn: Padding): BodyCollider[] {
     ra: seat.r,
     rb: seat.r,
   })
+  // A collar, as pieces of a ring around the back of the neck. In front it's open.
+  if (worn.collar) {
+    const { size, off, up } = worn.collar
+    const at = (piece: number) => {
+      const p = body.torso(body.torsoTop, (piece - 2) * 0.7, off)
+      return rel(B.upperChest, p.x, p.y + up, p.z)
+    }
+    for (let i = 0; i < 4; i++)
+      out.push({ group: 'collar', a: B.upperChest, ao: at(i), b: B.upperChest, bo: at(i + 1), ra: size, rb: size })
+  }
   for (const s of SIDES) {
     const arm = (t: number) => (body.armShape(t).across + body.armShape(t).deep) / 2 + worn.arms
     // A little thicker than the leg, because cloth is flat between its points.
@@ -130,8 +140,8 @@ const back = new Float64Array(4)
 const spot = new Float64Array(4)
 /** The middle of four points. */
 const cell = new Float64Array(3)
-/** The answer: the way out. From `offSheet` also the row and how far off it is, and from `clear` how far it moved. */
-const way = new Float64Array(5)
+/** The answer: the way out. From `offSheet` also row, meters off, and column, and from `clear` how far it moved. */
+const way = new Float64Array(6)
 
 interface Strip {
   start: number
@@ -683,6 +693,12 @@ export class Cloth {
                   if (this.wayOut(k, id, above)) this.move(i, 2)
                 }
               }
+              // A collar is thinner than the points are far apart.
+              if (colliders[k].group === 'collar') {
+                this.middle(i, u)
+                if (this.wayOut(k, id, above)) this.move(i, 2)
+                spot[3] = radius
+              }
               this.middle(i, i)
               if (this.wayOut(k, id, above)) this.move(i, 1)
             }
@@ -816,6 +832,8 @@ export class Cloth {
   /** Whether the `spot` is closer than `lift` to the outside of another sheet, and how it gets away, in `way`. */
   private wayOff({ base: { sheet, start }, lift }: Strip['over'][number]): boolean {
     if (!offSheet(sheet, this.pos, start, spot, way)) return false
+    // The free edges of a cloak fold over in the wind. What seems deep under one is beside it.
+    if (!sheet.closed && way[4] < -0.03 && (way[5] < 1 || way[5] > sheet.cols - 2)) return false
     const r = Math.min(Math.floor(way[3]), sheet.rows - 1)
     const need = lift[r] + (lift[r + 1] - lift[r]) * (way[3] - r) - way[4]
     if (need <= 0) return false

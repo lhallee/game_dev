@@ -139,7 +139,7 @@ export function buildCharacter(def: CharacterDef, detail = 1): CharacterModel {
   // --- hair ---
   if (def.hair) {
     const covers: HairCover = hood ? 'hood' : cover.hat ? coverOf(cover.hat.style) : 'none'
-    const stylist = new Stylist(rest, body, built, sheets, tailor.clearance(), detail, `${seed}/hair`)
+    const stylist = new Stylist(rest, body, built, sheets, tailor.clearance(), tailor.mantle, detail, `${seed}/hair`)
     stylist.build(def.hair, covers, cover.hat ? hatEdge(cover.hat.style) : undefined)
   }
   bakeOcclusion([head, rest], 0.022 * Math.max(0.6, body.k), 1, BONE_COUNT)
