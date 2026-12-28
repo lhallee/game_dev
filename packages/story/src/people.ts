@@ -242,9 +242,9 @@ export class People {
   position(ref: Ref<'person'>): (Point & { moving: boolean }) | null {
     const s = this.state(ref)
     if (!s.place) return null
-    const to = this.story.places.positionOf(s.place)
+    const to = this.story.places.standAt(s.place)
     if (!s.from) return { ...to, moving: false }
-    const from = this.story.places.positionOf(s.from)
+    const from = this.story.places.standAt(s.from)
     const meters = Math.hypot(to.x - from.x, to.z - from.z)
     const hours = (meters / settings.walkSpeed) * this.story.hoursPerSecond
     const t = hours > 0 ? (this.story.clock.total - s.since) / hours : 1

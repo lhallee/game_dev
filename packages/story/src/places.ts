@@ -11,6 +11,16 @@ export interface PlaceDef {
   within?: Ref<'place'>
   /** Meters from the center that count as being there. */
   radius: number
+  /**
+   * What stands here. For a settlement, the style its homes are built in:
+   * 'cottage', 'log-cabin'. For anything else, what the building is, such as
+   * 'inn', 'forge', or 'chapel', or the style of one, such as 'round-tower'.
+   */
+  look?: string
+  /** Which way the front of the building faces, as a compass bearing: 90 is east. The nearest street, if left out. */
+  facing?: number
+  /** How many live in a settlement, which decides how many homes it has. Its size decides, if left out. */
+  people?: number
   /** The player can rest and return here, and nothing attacks unannounced. */
   safe?: boolean
   /** On the map from the start. Otherwise it appears when the player finds it. */
@@ -53,6 +63,7 @@ export class Places {
   /** Turn latitude and longitude into world coordinates. */
   readonly project: (lat: number, lon: number) => Point
   private readonly resolved = new Map<string, Point>()
+  private readonly doorsteps = new Map<string, Point>()
   private inside = new Set<string>()
   /** @internal */
   _entered: (place: string) => void = () => {}
@@ -86,6 +97,14 @@ export class Places {
     }
     this.resolved.set(id, p)
     return p
+  }
+  /** Where people stand when they are at a place. That's its middle, unless something solid stands there and `doorstep` said so. */
+  standAt(ref: Ref<'place'>): Point {
+    return this.doorsteps.get(idOf(ref)) ?? this.positionOf(ref)
+  }
+  /** Say where people stand at a place they can't walk into: in front of the door. */
+  doorstep(ref: Ref<'place'>, at: Point) {
+    this.doorsteps.set(idOf(ref), { x: at.x, z: at.z })
   }
   /** Recompute positions after the map projection changes. */
   refresh() {

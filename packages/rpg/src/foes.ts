@@ -4,8 +4,8 @@ import type { LootDef } from './loot.ts'
 
 /**
  * The numbers behind an enemy: what it's worth, and enough about how it fights
- * for the balance tools. How it looks and behaves is up to `@gf/ai`; give both
- * the same id.
+ * for the balance tools. How it looks and behaves is up to `@gf/ai`. `foeFor`
+ * makes one for an enemy that already exists there.
  */
 export interface FoeDef {
   id: string
@@ -23,6 +23,16 @@ export interface FoeDef {
   tags?: readonly string[]
 }
 export const defineFoe = (foe: FoeDef): Made<'foe', FoeDef> => made('foe', foe)
+/**
+ * What an enemy or boss made with `@gf/ai` is worth, under its own name and
+ * with its own health, so the two can't drift apart.
+ *
+ *   export const wolf = foeFor(ridgeWolf, { level: 1, damage: 9, every: 2, xp: 24, loot: wolfLoot })
+ */
+export const foeFor = (
+  enemy: { id: string; name: string; hp: number },
+  worth: Omit<FoeDef, 'id' | 'name' | 'hp'> & Partial<Pick<FoeDef, 'name'>>,
+): Made<'foe', FoeDef> => defineFoe({ id: enemy.id, name: enemy.name, hp: enemy.hp, ...worth })
 
 declare module '@gf/story' {
   interface ContentKinds {

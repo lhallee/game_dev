@@ -294,6 +294,8 @@ export interface QuestMarker {
   z: number
   /** An area to search rather than an exact spot. Zero for a point. */
   radius: number
+  /** Whoever it's about, if it's someone. */
+  person: string | null
 }
 
 /** Tracks every quest. Signals and changes to the story move them along. */
@@ -647,10 +649,10 @@ export class Quests {
           optional: o.optional === true,
         }
         const at = person ? people.position(person) : null
-        if (at) out.push({ ...base, x: at.x, z: at.z, radius: 0 })
+        if (at) out.push({ ...base, x: at.x, z: at.z, radius: 0, person: person ?? null })
         else if (place && this.content.has('place', place)) {
-          const c = places.positionOf(place)
-          out.push({ ...base, x: c.x, z: c.z, radius: o.kind === 'escort' ? 0 : this.content.get('place', place).radius })
+          const c = o.kind === 'escort' ? places.standAt(place) : places.positionOf(place)
+          out.push({ ...base, x: c.x, z: c.z, radius: o.kind === 'escort' ? 0 : this.content.get('place', place).radius, person: null })
         }
       }
     }

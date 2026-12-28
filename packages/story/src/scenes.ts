@@ -478,8 +478,8 @@ export class Scenes {
     if (who === 'you') return Number.isNaN(places.player.x) ? null : { x: places.player.x, z: places.player.z }
     return people.position(who)
   }
-  /** Find a target in the world. */
-  private locate(t: Target | undefined): CuePoint | null {
+  /** Find a target in the world: where to look, or where someone going there should stand. */
+  private locate(t: Target | undefined, stand = false): CuePoint | null {
     if (t === undefined) return null
     const def = this.def as SceneDef
     if (t === 'you' || (typeof t === 'string' && t in def.cast)) {
@@ -487,12 +487,13 @@ export class Scenes {
       const at = this.spot(who) ?? (def.at === undefined ? { x: 0, z: 0 } : this.story.places.positionOf(def.at))
       return { who, place: null, x: at.x, z: at.z }
     }
-    const p = this.story.places.positionOf(t as Ref<'place'>)
+    const { places } = this.story
+    const p = stand ? places.standAt(t as Ref<'place'>) : places.positionOf(t as Ref<'place'>)
     return { who: null, place: idOf(t as Ref), x: p.x, z: p.z }
   }
   private walk(c: Extract<Cue, { move: any }>) {
     const who = this.who(c.move)
-    const goal = this.locate(c.to) as CuePoint
+    const goal = this.locate(c.to, true) as CuePoint
     const to = { ...goal, x: goal.x + (c.offset?.[0] ?? 0), z: goal.z + (c.offset?.[1] ?? 0) }
     const from = this.spot(who)
     const pace = typeof c.pace === 'number' ? c.pace : PACE[c.pace ?? 'walk']

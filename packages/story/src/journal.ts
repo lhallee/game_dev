@@ -215,7 +215,7 @@ export class Checkpoints {
   set(at?: Ref<'place'>) {
     const { places } = this.story
     const here = places.at()
-    const p = at === undefined ? { x: places.player.x, z: places.player.z } : places.positionOf(at)
+    const p = at === undefined ? { x: places.player.x, z: places.player.z } : places.standAt(at)
     if (Number.isNaN(p.x)) return
     this.last = { place: at === undefined ? (here?.id ?? null) : idOf(at), x: p.x, z: p.z }
     this.first ??= this.last
@@ -231,7 +231,7 @@ export class Checkpoints {
     let to = rules.at === 'start' ? this.first : this.last
     if (rules.at === 'nearest-safe') {
       const safe = story.places.nearest(story.places.player, (p) => p.safe === true && story.places.found.has(p.id))
-      if (safe) to = { place: safe.id, ...story.places.positionOf(safe.id) }
+      if (safe) to = { place: safe.id, ...story.places.standAt(safe.id) }
     }
     if (!to) return null
     if (rules.hours > 0) story.clock.advance(rules.hours)

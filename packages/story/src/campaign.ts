@@ -229,7 +229,7 @@ export class Campaign {
     if (b?.hour !== undefined) story.clock.set(1, b.hour)
     if (b?.weather !== undefined) story.clock.setWeather(b.weather)
     if (b?.place !== undefined) {
-      const at = story.places.positionOf(b.place)
+      const at = story.places.standAt(b.place)
       story.checkpoints.set(b.place)
       story.events.emit('story:respawn', { x: at.x, z: at.z, place: idOf(b.place), why: 'begin' })
       story.places.movePlayer(at.x, at.z)

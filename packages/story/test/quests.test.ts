@@ -372,7 +372,7 @@ describe('what the player sees', () => {
     s.clock.set(1, 10)
     s.quests.start(lampQuest)
     expect(s.quests.markers()).toEqual([
-      { quest: 'lamp', objective: 'cove', text: 'Go to the cove', optional: false, x: 500, z: 0, radius: 30 },
+      { quest: 'lamp', objective: 'cove', text: 'Go to the cove', optional: false, x: 500, z: 0, radius: 30, person: null },
     ])
     s.places.movePlayer(500, 0)
     s.apply(giveItem('oil-can', 2))
@@ -380,7 +380,7 @@ describe('what the player sees', () => {
     // Points at Oona wherever she is right now.
     const m = s.quests.markers()[0]
     const at = s.people.position(keeper)
-    expect([m.objective, m.x, m.radius]).toEqual(['give', at?.x, 0])
+    expect([m.objective, m.x, m.radius, m.person]).toEqual(['give', at?.x, 0, keeper.id])
     s.quests.tracked = null
     expect(s.quests.markers()).toEqual([])
     expect(s.quests.markers('all')).toHaveLength(1)
