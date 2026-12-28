@@ -4,6 +4,7 @@ import { type Content, idOf } from './content.ts'
 import type { DialogueDef } from './dialogue.ts'
 import { Dice } from './dice.ts'
 import type { EncounterDef } from './encounters.ts'
+import type { Point } from './places.ts'
 import type { Objective, QuestDef } from './quests.ts'
 import { Story } from './story.ts'
 import { survey } from './validate.ts'
@@ -39,6 +40,18 @@ export interface SimOptions {
   campaign?: string
   /** Prepare each new story, for example to add `@gf/rpg` or raise a stat. */
   setup?: (story: Story) => void
+  /** Turns latitude and longitude into world coordinates, as in the game. Without it, any flat map will do. */
+  project?: (lat: number, lon: number) => Point
+}
+
+/** A flat map around the first place given by latitude and longitude. On paper, nobody minds a few meters. */
+function flatMap(content: Content): SimOptions['project'] {
+  for (const { at } of content.all('place'))
+    if ('lat' in at) {
+      const degree = 111_320
+      const narrow = Math.cos((at.lat * Math.PI) / 180)
+      return (lat, lon) => ({ x: (lon - at.lon) * degree * narrow, z: (at.lat - lat) * degree })
+    }
 }
 
 export interface DeadEnd {
@@ -76,6 +89,7 @@ export function simulateStory(content: Content, o: SimOptions = {}): SimReport {
   const runs = o.runs ?? 12
   const maxSteps = o.maxSteps ?? 600
   const wanted = wantedItems(content)
+  const project = o.project ?? flatMap(content)
   const tried = new Map<string, number>()
   const nodes = new Set<string>()
   const outcomes = new Set<string>()
@@ -96,7 +110,7 @@ export function simulateStory(content: Content, o: SimOptions = {}): SimReport {
   for (const policy of policies) {
     for (let i = 0; i < runs; i++) {
       const seed = (o.seed ?? 1) * 1000 + i
-      const story = new Story({ content, seed })
+      const story = new Story({ content, seed, project })
       const dice = new Dice(`${policy}:${seed}`)
       const trace: string[] = []
       report.playthroughs++
@@ -156,15 +170,16 @@ export function simulateStory(content: Content, o: SimOptions = {}): SimReport {
 export function playAhead(
   content: Content,
   part: string,
-  o: Pick<SimOptions, 'campaign' | 'maxSteps' | 'seed' | 'setup'> = {},
+  o: Pick<SimOptions, 'campaign' | 'maxSteps' | 'seed' | 'setup' | 'project'> = {},
 ): Story | null {
   const wanted = wantedItems(content)
+  const project = o.project ?? flatMap(content)
   // Someone in a hurry gets there most of the time. Otherwise try what others haven't.
   for (const policy of ['greedy', 'thorough'] as const) {
     const tried = new Map<string, number>()
     for (let i = 0; i < 12; i++) {
       const seed = (o.seed ?? 1) * 1000 + i
-      const story = new Story({ content, seed })
+      const story = new Story({ content, seed, project })
       o.setup?.(story)
       story.campaign.begin(o.campaign)
       const there = () => story.campaign.is(part, 'active')
@@ -420,7 +435,7 @@ function pursue(
   }
   if (o.kind === 'defeat') {
     const foes = story.encounters._tally(o.foe, o.at)
-    const next = foes?.next
+    const next = foes?.fights[0]
     if (foes && !next && foes.coming === 0) return null
     return {
       label: `defeat ${o.count - have} × ${o.foe}`,

@@ -457,6 +457,28 @@ describe('what the player sees', () => {
     expect(s.quests.markers('all')).toHaveLength(1)
   })
 
+  test('a marker on the nearest fight that has the enemy', () => {
+    const den = (id: string, at: typeof field, open = true) =>
+      defineEncounter({ id, at, trigger: 'manual', if: open ? undefined : f.atLeast('rain', 5), waves: [{ spawn: { ogre: 1 } }] })
+    const quest = defineQuest({
+      id: 'q',
+      name: 'Q',
+      start: 'a',
+      stages: { a: { journal: 'A', objectives: { x: defeat('ogre', 2, 'Beat them') }, next: 'ok' } },
+      outcomes: { ok: {} },
+    })
+    const hill = definePlace({ id: 'hill', name: 'Hill', at: [40, 0], radius: 4 })
+    const content = { field, barn, hill, ann, f, quest, far: den('far', barn), near: den('near', field), later: den('later', hill, false) }
+    const s = new Story({ content: collectContent(content) })
+    s.quests.start('q')
+    s.places.movePlayer(30, 0)
+    const at = () => s.quests.markers().map((m) => [m.x, m.radius])
+    expect(at()).toEqual([[0, 10]])
+    s.encounters.start('near')
+    s.signal({ type: 'defeat', what: 'ogre', encounter: 'near' })
+    expect(at()).toEqual([[100, 5]])
+  })
+
   test('the main quest takes over tracking', () => {
     const q = (id: string, kind: string) =>
       defineQuest({

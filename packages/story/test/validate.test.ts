@@ -34,6 +34,8 @@ import {
   playScene,
   questGraph,
   questIs,
+  reach,
+  sendSignal,
   signal,
   simulateStory,
   startFight,
@@ -368,8 +370,71 @@ describe('the simulator', () => {
     expect(formatSimulation(r)).toContain('No dead ends found.')
   })
 
+  test('plays on real ground, where places have a latitude and a longitude', () => {
+    const at = [
+      { lat: 62.1, lon: 7.2 },
+      { lat: 62.11, lon: 7.22 },
+    ]
+    const [home, peak] = at.map((at, i) => definePlace({ id: ['home', 'peak'][i], name: 'P', at, radius: 30 }))
+    const climb = defineQuest({
+      id: 'climb',
+      name: 'Climb',
+      start: 'a',
+      stages: { a: { journal: 'A', objectives: { x: reach(peak, 'Go up') }, next: 'ok' } },
+      outcomes: { ok: {} },
+    })
+    const campaign = defineCampaign({
+      id: 'c',
+      name: 'C',
+      begin: { place: home },
+      acts: [
+        {
+          id: 'a1',
+          name: 'A',
+          chapters: [{ id: 'c1', name: 'C', beats: [{ id: 'up', enter: startQuest(climb), until: questIs(climb, 'done') }] }],
+        },
+      ],
+      endings: [{ id: 'top', name: 'Top', if: questIs(climb, 'done') }],
+    })
+    const r = simulateStory(collectContent({ home, peak, climb, campaign }), { runs: 3 })
+    expect(r.errors).toEqual([])
+    expect(r.endings.top).toBe(9)
+  })
+
   test('gives the same answer every time', () => {
     expect(simulateStory(tiny(), { runs: 3 })).toEqual(simulateStory(tiny(), { runs: 3 }))
+  })
+
+  test('finds a fight that can be won before the quest asks for it to be watched', () => {
+    // The quest listens for a signal that only the end of the fight sends, and nobody can win it twice.
+    const field = definePlace({ id: 'field', name: 'Field', at: [0, 0], radius: 10 })
+    const lair = definePlace({ id: 'lair', name: 'Lair', at: [200, 0], radius: 10 })
+    const beast = defineEncounter({ id: 'beast', at: lair, waves: [{ spawn: { beast: 1 } }], rewards: sendSignal('roar') })
+    const hunt = defineQuest({
+      id: 'hunt',
+      name: 'Hunt',
+      start: 'a',
+      stages: {
+        a: { journal: 'A', objectives: { x: reach(field, 'Go back to the field') }, next: 'b' },
+        b: { journal: 'B', objectives: { x: signal('roar', 1, 'Hear it') }, next: 'ok' },
+      },
+      outcomes: { ok: {} },
+    })
+    const campaign = defineCampaign({
+      id: 'c',
+      name: 'C',
+      begin: { place: lair },
+      acts: [
+        {
+          id: 'a1',
+          name: 'A',
+          chapters: [{ id: 'c1', name: 'C', beats: [{ id: 'go', enter: startQuest(hunt), until: questIs(hunt, 'done') }] }],
+        },
+      ],
+      endings: [{ id: 'end', name: 'End', if: questIs(hunt, 'done') }],
+    })
+    const r = simulateStory(collectContent({ field, lair, beast, hunt, campaign }), { runs: 6 })
+    expect(r.deadEnds.length).toBeGreaterThan(0)
   })
 
   // The validator can't see this one: every step is possible on its own, but one choice closes the only way on.

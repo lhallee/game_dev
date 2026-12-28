@@ -186,10 +186,10 @@ export class Encounters {
   /**
    * @internal Enemies of one kind, by id or tag, in everything the story has
    * written down: how many are beaten for good, how many are still to come, and
-   * the next fight that has them. Null if no fight does, so they must come from
+   * the fights that have them. Null if no fight does, so they must come from
    * the game's own code.
    */
-  _tally(foe: string, at?: string): { gone: number; coming: number; next: EncounterDef | null } | null {
+  _tally(foe: string, at?: string): { gone: number; coming: number; fights: EncounterDef[] } | null {
     const { content } = this
     const counts = (spawn: Readonly<Record<string, number>>) => {
       let n = 0
@@ -200,7 +200,7 @@ export class Encounters {
       return n
     }
     let [gone, coming, known] = [0, 0, false]
-    let next: EncounterDef | null = null
+    const fights: EncounterDef[] = []
     for (const def of content.all('encounter')) {
       if (at !== undefined && idOf(def.at) !== at) continue
       const waves = def.waves.map((w) => counts(w.spawn))
@@ -212,10 +212,10 @@ export class Encounters {
       const rest = over ? 0 : f ? counts(f.left) + waves.slice(f.wave).reduce((a, b) => a + b, 0) : all
       gone += Math.max(0, all - rest)
       coming += def.repeat === undefined ? rest : Number.POSITIVE_INFINITY
-      if (rest > 0 || def.repeat !== undefined) next ??= def
+      if (rest > 0 || def.repeat !== undefined) fights.push(def)
     }
     for (const e of content.all('worldEvent')) if (e.fight && counts(e.fight) > 0) [known, coming] = [true, Number.POSITIVE_INFINITY]
-    return known ? { gone, coming, next } : null
+    return known ? { gone, coming, fights } : null
   }
   /** Enemies still standing in one fight, or in all of them. */
   left(ref?: Ref<'encounter'>): number {

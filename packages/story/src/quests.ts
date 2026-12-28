@@ -651,11 +651,13 @@ export class Quests {
             ? o.place
             : o.kind === 'escort'
               ? o.to
-              : o.kind === 'defeat' || o.kind === 'survive'
-                ? (o.at ?? null)
-                : o.kind === 'discover'
-                  ? o.what
-                  : null
+              : o.kind === 'defeat'
+                ? (o.at ?? this.fightWith(o.foe))
+                : o.kind === 'survive'
+                  ? (o.at ?? null)
+                  : o.kind === 'discover'
+                    ? o.what
+                    : null
         const base = {
           quest: id,
           objective: key,
@@ -671,6 +673,19 @@ export class Quests {
       }
     }
     return out
+  }
+
+  /** The nearest place where a fight with this enemy is going on or can begin. */
+  private fightWith(foe: string): string | null {
+    const { encounters, places } = this.story
+    const open = encounters._tally(foe)?.fights.filter((f) => encounters.isActive(f.id) || testCondition(f.if, this.story)) ?? []
+    let [best, near]: [string | null, number] = [null, Number.POSITIVE_INFINITY]
+    for (const f of open) {
+      const at = places.positionOf(f.at)
+      const far = Math.hypot(at.x - places.player.x, at.z - places.player.z)
+      if (far < near) [best, near] = [idOf(f.at), far]
+    }
+    return best
   }
 
   /** @internal Objectives still open in active quests, for the simulator. */

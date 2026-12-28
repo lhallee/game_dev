@@ -1,5 +1,5 @@
 import { Rpg } from '@gf/rpg'
-import { type Content, playAhead, type StorySave } from '@gf/story'
+import { type Content, type Point, playAhead, type StorySave } from '@gf/story'
 import type { GameDef } from './define.ts'
 
 export interface Later {
@@ -10,14 +10,14 @@ export interface Later {
   yaw?: number
 }
 
-/** The story as it stands when `part` begins, and where the player would be by then. */
-export function storyAt(def: GameDef, content: Content, part: string): Later {
+/** The story as it stands when `part` begins, and where the player would be by then. `map` places latitude and longitude in the world. */
+export function storyAt(def: GameDef, content: Content, part: string, map: (lat: number, lon: number) => Point): Later {
   const known = content
     .all('campaign')
     .flatMap((c) => c.acts.flatMap((a) => a.chapters.flatMap((h) => [a.id, h.id, ...h.beats.map((b) => b.id)])))
   if (!known.includes(part))
     throw new Error(`The story has no part called "${part}". There are: ${known.join(', ') || 'none, because it has no campaign'}`)
-  const story = playAhead(content, part, { setup: (s) => void (def.without?.includes('rpg') || new Rpg(s, def.rpg)) })
+  const story = playAhead(content, part, { project: map, setup: (s) => void (def.without?.includes('rpg') || new Rpg(s, def.rpg)) })
   if (!story) throw new Error(`No simulated player ever reached "${part}". Run pnpm story to find out where they get stuck.`)
   const { places, encounters } = story
   const save = story.save()
