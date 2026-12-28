@@ -30,6 +30,7 @@ defineFoliage('daisy', P.flowers('daisy'))
 defineFoliage('poppy', P.flowers('poppy'))
 defineFoliage('bell', P.flowers('bell'))
 defineFoliage('spike', P.flowers('spike'))
+defineFoliage('plume', P.flowers('plume', { stems: 4 }))
 defineFoliage('umbel', P.flowers('umbel'))
 defineFoliage('star', P.flowers('star'))
 defineFoliage('ball', P.flowers('ball'))
@@ -1019,12 +1020,12 @@ const flower = (name: string, foliage: string, accent: string, height: [number, 
 export const flowerSpecies = [
   flower('daisy', 'daisy', '#fff8e6'),
   flower('poppy', 'poppy', '#e8402a', [0.4, 0.65]),
-  flower('bluebell', 'bell', '#6f82e6', [0.28, 0.45]),
+  flower('bluebell', 'bell', '#959ae0', [0.28, 0.45]),
   flower('lupine', 'spike', '#8a66d0', [0.55, 0.95]),
   flower('queen anne lace', 'umbel', '#fbfaf0', [0.6, 1]),
   flower('aster', 'star', '#a983e0', [0.4, 0.7]),
   flower('clover', 'ball', '#e39ac0', [0.18, 0.3]),
-  flower('goldenrod', 'spike', '#f2c232', [0.7, 1.1]),
+  flower('goldenrod', 'plume', '#f0cd52', [0.7, 1.1]),
   flower('tulip', 'cup', '#ee6a5a', [0.3, 0.45]),
   flower('buttercup', 'star', '#ffd83a', [0.3, 0.5]),
 ]

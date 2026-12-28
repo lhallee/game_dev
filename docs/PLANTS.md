@@ -111,6 +111,17 @@ map.settle(0, 0)
 
 Grass reads `render.ground`, so whatever presses, burns, freezes, or wets the ground shows in it. Pressed grass stands up again in about half a minute.
 
+## Light through leaves
+
+Leaves and blades lit from behind glow in their own color, warmed a little. A species' `glow` sets how much light comes through, 0 to 1. Growing a plant also works out how much light reaches each leaf past the others, so a crown against a low sun is bright at its rim and dark in its middle, at any distance.
+
+For a leafy material of your own, pass the same light to `SurfaceMaterial`:
+
+```ts
+const glow = lightThroughLeaves(color, normalWorld.dot(environment.u.keyDir), float(0.6), 0.4) // 0.6 of the sunlight arrives
+const material = new SurfaceMaterial({ roughness: 0.8, traits: { wrap: 0.4, translucency: glow } })
+```
+
 ## Draw many of anything
 
 `Scatter` is not only for plants:
@@ -135,4 +146,4 @@ Positions in a list are offsets from the chunk's anchor. The GPU drops what is o
 - Grass needs compute shaders. Trees fall back to culling on the CPU.
 - A `PlantField` keeps the season it was made with.
 - Past about a kilometer the terrain paints a canopy in place of single trees.
-- Mirrors show trees but not grass.
+- Mirrors leave out grass, and reflect only plants that the main view draws too.

@@ -664,7 +664,7 @@ export const grassTuft =
     }
   }
 
-export type BloomKind = 'daisy' | 'poppy' | 'bell' | 'spike' | 'cup' | 'umbel' | 'star' | 'ball'
+export type BloomKind = 'daisy' | 'poppy' | 'bell' | 'spike' | 'plume' | 'cup' | 'umbel' | 'star' | 'ball'
 
 /** A few flowers on stems with a skirt of leaves. */
 export const flowers =
@@ -715,25 +715,61 @@ export const flowers =
           })
         g.dot(x, y - s * 0.05, s * 0.18, s * 0.12, 0, 0.2, 1, 0.6)
       } else if (kind === 'bell') {
-        for (let k = 0; k < 6; k++) {
-          const u = k / 6
-          const bx = x - lean * 0.35 * u + (k % 2 ? 0.08 : -0.02)
-          const by = y - u * 0.55
-          g.leaf('petal', bx, by, Math.PI + 0.4 * (k % 2 ? -1 : 1), s * 0.95, tone - u * 0.12, d, { accent: 1, vein: false, width: 1.05 })
+        // Bells hang from short stalks on both sides, the lower ones in the shade of the others, each with a pale lip.
+        for (let k = 7; k >= 0; k--) {
+          const u = k / 7
+          const side = k % 2 ? 1 : -1
+          const bx = x - lean * 0.35 * u + side * s * 0.42
+          const by = y - u * 0.58
+          const hue = tone - u * 0.2 - side * 0.12
+          g.stroke(
+            [
+              [x - lean * 0.35 * u, by + s * 0.12],
+              [bx, by],
+            ],
+            0.014,
+            0.01,
+            0.4,
+            0.6,
+          )
+          g.leaf('petal', bx, by, Math.PI + side * 0.35, s * 0.72, hue, d * (1 - u * 0.3), { accent: 1, vein: false, width: 0.95 })
+          g.dot(bx - Math.sin(side * 0.35) * s * 0.66, by - s * 0.66, s * 0.17, s * 0.06, side * 0.35, hue + 0.3, d, 1)
         }
       } else if (kind === 'spike') {
-        for (let k = 0; k < 26; k++) {
-          const u = k / 26
-          g.dot(
-            x - lean * 0.3 * u + rng.range(-1, 1) * s * 0.34 * (0.35 + u),
-            y - u * 0.62,
-            s * 0.17,
-            s * 0.15,
-            0,
-            tone + rng.range(-0.2, 0.14),
-            d,
-            1,
-          )
+        // Rings of florets around a stalk, lowest first. The round shape has to be painted in, or it melts into one flat color.
+        for (let k = 11; k >= 0; k--) {
+          const u = k / 11
+          const wide = s * (0.1 + 0.34 * u ** 0.7)
+          for (const side of [-1, 1, -0.45, 0.5, 0]) {
+            const cx = x - lean * 0.3 * u + side * wide
+            const cy = y - u * 0.66 + (1 - Math.abs(side)) * s * 0.06
+            g.dot(cx, cy, s * 0.13, s * 0.11, side * 0.6, tone - side * 0.2 - u * 0.24 + rng.range(-0.09, 0.09), d * (1 - 0.35 * u), 1)
+          }
+        }
+      } else if (kind === 'plume') {
+        // Sprays that arch out from the stalk and carry tiny blooms along their upper side.
+        for (let k = 9; k >= 0; k--) {
+          const u = k / 9
+          const side = k % 2 ? 1 : -1
+          const from: [number, number] = [x - lean * 0.45 * u, y - u * 0.52]
+          const reach = s * (0.35 + 1.15 * u) * rng.range(0.8, 1.15)
+          for (let i = 0; i <= 9; i++) {
+            const v = i / 9
+            const cx = from[0] + side * reach * v
+            const cy = from[1] + reach * (0.62 * v - 0.72 * v * v)
+            const size = s * 0.085 * (1.15 - 0.6 * v)
+            g.dot(cx, cy - size * 0.8, size, size * 0.8, 0, tone - 0.34 - u * 0.1, d * 0.75, 1)
+            g.dot(
+              cx + rng.range(-0.3, 0.3) * size,
+              cy + size * 0.5,
+              size,
+              size * 0.85,
+              0,
+              tone + 0.14 - side * 0.08 + rng.range(-0.1, 0.1),
+              d,
+              1,
+            )
+          }
         }
       } else if (kind === 'umbel') {
         // Lace: small clusters on spokes, with air between them.

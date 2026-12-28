@@ -143,6 +143,8 @@ export class Flora {
         const lods: ScatterLod[] = built.lods.map((_, i) => ({ parts: parts(i), until: ends[i] * reach }))
         if (far && !small) {
           const e = extent(built.lods[Math.min(1, built.lods.length - 1)])
+          // The materials send new colors once a frame. A second tree photographed in the same frame would come out black, for good.
+          looks.sync()
           const picture = this.impostors.bake({
             parts: parts(1),
             center: [0, (e.top + e.bottom) / 2, 0],

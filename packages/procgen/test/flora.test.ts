@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { defineFoliage, foliageCell } from '../src/flora/atlas.ts'
 import { BARKS } from '../src/flora/bark.ts'
 import { LOD_BUDGET } from '../src/flora/build.ts'
+import { DEPTH_WAYS, depthAt } from '../src/flora/depth.ts'
 import { buildPlant, type GrowOptions, speciesOf } from '../src/flora/grow.ts'
 import { defineSpecies, type PlantSeason, speciesNames } from '../src/flora/species.ts'
 import { floraWork, workFlora } from '../src/flora/work.ts'
@@ -128,6 +129,49 @@ describe('species', () => {
     const b = grow('silver birch')
     expect(b.height).toBeLessThan(9)
     expect(speciesNames()).toContain('silver birch')
+  })
+})
+
+describe('light through leaves', () => {
+  /** Share of the light from one way that reaches each leaf, on the side it comes from and on the far side. */
+  const reach = (name: string, way: number, level = 0) => {
+    const [dx, dy, dz] = DEPTH_WAYS[way]
+    const found: [along: number, share: number][] = []
+    for (const part of buildPlant(speciesOf(name), { seed: 3 }).lods[level].leaves) {
+      if (part.look === 'bark') continue
+      const p = part.geometry.getAttribute('position').array
+      const bits = part.geometry.getAttribute('gfBits').array
+      for (let i = 0; i * 3 < p.length; i++) {
+        found.push([p[i * 3] * dx + p[i * 3 + 1] * dy + p[i * 3 + 2] * dz, depthAt(bits[i * 4 + 3], way)])
+      }
+    }
+    found.sort((a, b) => b[0] - a[0])
+    const mean = (l: typeof found) => l.reduce((sum, f) => sum + f[1], 0) / l.length
+    const part = Math.ceil(found.length / 6)
+    return { lit: mean(found.slice(0, part)), far: mean(found.slice(-part)), least: Math.min(...found.map((f) => f[1])) }
+  }
+
+  it.each(['oak', 'birch', 'spruce', 'willow'])('keeps the far side dark: %s', (name) => {
+    // Sideways only. Seen from above, a crown is widest near its bottom, so its sides are open to the sky too.
+    for (let way = 0; way < 4; way++) {
+      const { lit, far } = reach(name, way)
+      // The outer sixth of an oak is two meters deep, so even its lit side is partly shaded.
+      expect(lit).toBeGreaterThan(0.25)
+      expect(far).toBeLessThan(lit * 0.4)
+    }
+  })
+
+  it('looks the same at every level of detail', () => {
+    for (const name of ['oak', 'spruce']) {
+      const near = reach(name, 0)
+      const coarse = reach(name, 0, 1)
+      expect(Math.abs(near.lit - coarse.lit)).toBeLessThan(0.15)
+      expect(Math.abs(near.far - coarse.far)).toBeLessThan(0.1)
+    }
+  })
+
+  it('hardly dims plants too small to shade themselves', () => {
+    for (const name of ['daisy', 'clover']) expect(reach(name, 0).least).toBeGreaterThan(0.8)
   })
 })
 
