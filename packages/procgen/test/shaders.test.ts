@@ -92,14 +92,13 @@ describe('surface shaders', { timeout: 60_000 }, () => {
   it('shine as brightly on screen at midnight as at noon', () => {
     const day = new Environment()
     const { emissiveNode } = createModelMaterial(stack, day) as unknown as { emissiveNode: THREE.Node }
-    const paced: { value: number; update: (frame: unknown) => void }[] = []
-    emissiveNode.traverse((n: any) => void (n.isUniformNode && n.updateType === 'frame' && paced.push(n)))
-    expect(paced).toHaveLength(1)
+    let paced = false
+    emissiveNode.traverse((n: any) => void (paced ||= n === day.u.display))
+    expect(paced).toBe(true)
     const seen = [12, 17.5, 18.3, 0].map((hour) => {
       day.setTimeOfDay(hour)
       day.update(0, new THREE.Vector3())
-      paced[0].update({})
-      return { screen: paced[0].value * day.exposure, exposure: day.exposure }
+      return { screen: day.u.display.value * day.exposure, exposure: day.exposure }
     })
     expect(seen[3].exposure).toBeGreaterThan(seen[0].exposure * 3)
     for (const { screen } of seen) expect(screen).toBeCloseTo(1, 5)
