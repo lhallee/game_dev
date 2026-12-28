@@ -48,6 +48,7 @@ import {
   vec4,
 } from './tsl.ts'
 import { pastWind, trackWind } from './wind.ts'
+import { windowMask } from './window.ts'
 
 export * from './scatter-data.ts'
 export * from './scatter-impostor.ts'
@@ -65,6 +66,9 @@ export interface ScatterPart {
    * per layer, and their shadows skip the work of coloring them. It must be a
    * function: three copies `userData` through JSON whenever it clones a
    * material, and a node would bring all its textures along.
+   *
+   * With `userData.window` it opens up when it stands between the player and
+   * the camera. See `windowMask`.
    */
   material: THREE.Material
   /**
@@ -717,7 +721,10 @@ export class Scatter {
       // Last frame's view was measured from last frame's origin.
       previous: (p) => p.add(pastWind(this.render.environment).shift),
     })
-    if (!shadow) material.maskNode = material.maskNode ? material.maskNode.and(fadeMask()) : fadeMask()
+    if (!shadow) {
+      const seen = source.userData.window ? fadeMask().and(windowMask()) : fadeMask()
+      material.maskNode = material.maskNode ? material.maskNode.and(seen) : seen
+    }
     this.prepared.set(key, material)
     return material
   }

@@ -575,10 +575,36 @@ describe('rigs', () => {
 })
 
 describe('with a renderer', () => {
-  it('writes the view and the focus', async () => {
+  const drawn = async () => {
     const s = await stage()
-    const render = { view: { position: new Vector3(), quaternion: new Quaternion(), fov: 0 }, focus: new Vector3() }
+    const render = {
+      view: { position: new Vector3(), quaternion: new Quaternion(), fov: 0 },
+      focus: new Vector3(),
+      window: { at: new Vector3(), size: 0, floor: 0, near: 0 },
+    }
     ;(s.game as unknown as { provide(n: string, v: unknown): void }).provide('render', render)
+    return { s, render }
+  }
+
+  it('keeps the view of the player clear, except in films', async () => {
+    const { s, render } = await drawn()
+    const { window } = render
+    s.game.advance(0.5)
+    expect(window.size).toBeGreaterThan(1.2)
+    expect(window.near).toBeGreaterThan(0.5)
+    expect(window.at.distanceTo(s.feet)).toBeLessThan(1.2)
+    // The grass around their feet stays.
+    expect(window.floor).toBeGreaterThan(s.feet.y + 0.2)
+    const { stop } = playShots(s.cam, [{ from: new Vector3(4, 2, 4), look: s.player, seconds: 5 }])
+    frame(s, 2)
+    expect(window).toMatchObject({ size: 0, near: 0 })
+    stop()
+    s.game.advance(2)
+    expect(window.size).toBeGreaterThan(1.2)
+  })
+
+  it('writes the view and the focus', async () => {
+    const { s, render } = await drawn()
     s.input.setMove(0, 1)
     s.game.advance(1)
     expect(render.view.position.distanceTo(s.cam.view.position)).toBe(0)

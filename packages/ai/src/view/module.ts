@@ -1,7 +1,6 @@
 import { type Entity, type Game, type GameModule, Order, Transform } from '@gf/core'
-import { Motor } from '@gf/movement'
-import { closeWindow, openWindow, type RenderService } from '@gf/render'
-import { type Object3D, Vector3 } from 'three'
+import type { RenderService } from '@gf/render'
+import type { Object3D } from 'three'
 import type { Boss } from '../bosses/fight.ts'
 import { Fixture } from '../bosses/fight.ts'
 import { type BodyContext, type BossBody, bossBodies, fixtureLooks } from './bodies.ts'
@@ -115,23 +114,9 @@ export class AiView {
     this.leaving.delete(boss)
   }
 
-  /** Giants step over people. While the player's own camera is watching, stone in front of them opens up. */
-  private window() {
-    const { world, origin } = this.game
-    const cam = this.game.maybe('camera')
-    const e = cam && cam.rig === cam.follow ? cam.target : null
-    const t = e === null ? undefined : world.get(e, Transform)
-    if (e === null || !t) return closeWindow()
-    const tall = world.get(e, Motor)?.bodyHeight ?? 1.75
-    at.copy(t.viewPosition).sub(origin)
-    at.y += tall * 0.55
-    openWindow(at, tall * 0.85)
-  }
-
   private update(dt: number) {
     const { world } = this.game
     const ai = this.game.service('ai')
-    this.window()
     for (const f of ai.fights)
       for (const b of f.bosses) {
         if (!world.exists(b.entity)) continue
@@ -160,8 +145,6 @@ export class AiView {
     })
   }
 }
-
-const at = new Vector3()
 
 /** Draws what the AI does. Needs `aiModule`, `vfxModule`, and a renderer. Leave it out of tests and servers. */
 export function aiViewModule(o: AiViewOptions = {}): GameModule {

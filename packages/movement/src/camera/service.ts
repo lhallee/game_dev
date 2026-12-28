@@ -1,5 +1,6 @@
 import { angleDelta, clamp, DEG, type Entity, type Game, type GameModule, Order, Player, Transform } from '@gf/core'
 import { Vector3 } from 'three'
+import { Motor } from '../motor.ts'
 import { comfort } from './comfort.ts'
 import { FollowRig } from './follow.ts'
 import { copyPose, direction, easeInOut, mixPose, type Pose, pose } from './pose.ts'
@@ -236,6 +237,19 @@ export class CameraService {
     render.view.fov = this.view.fov
     const t = this.target === null ? undefined : world.get(this.target, Transform)
     if (t) render.focus.copy(t.viewPosition)
+    // Whatever gets between the player's own camera and their character opens up. Films show the world as it is.
+    let own = 0
+    for (const l of layers) own += ((l.rig === this.follow ? 1 : 0) - own) * l.weight
+    if (!t || this.target === null) own = 0
+    else {
+      const tall = world.get(this.target, Motor)?.bodyHeight ?? 1.75
+      const { at } = render.window
+      at.copy(t.viewPosition)
+      render.window.floor = at.y + tall * 0.25
+      at.y += tall * 0.55
+      render.window.size = tall * 0.85 * own
+    }
+    render.window.near = 1.3 * own
   }
 }
 

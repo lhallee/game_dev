@@ -21,6 +21,7 @@ import { type Panorama, paintSun } from './sky/panorama.ts'
 import { SunShadow } from './sky/sun-shadow.ts'
 import { type StyleName, type StyleProfile, styles } from './style.ts'
 import { cameraPosition, cos, Fn, output, positionWorld, screenUV, sin, uniform, vec3, vec4 } from './tsl.ts'
+import { placeWindow, type ViewWindow } from './window.ts'
 
 declare module '@gf/core' {
   interface ServiceMap {
@@ -75,6 +76,8 @@ export class RenderService {
   readonly ground = new GroundField(this.environment)
   /** What the ground field and other near-field effects follow. Defaults to the camera; games set it to the player. */
   readonly focus = new THREE.Vector3(NaN, 0, 0)
+  /** What the player must be able to see through giants, trunks, and branches: themselves. The camera keeps it up to date. */
+  readonly window: ViewWindow = { at: new THREE.Vector3(), size: 0, floor: 0, near: 0 }
   readonly pipeline: FramePipeline
   readonly fx: ScreenFx
   readonly sun = new THREE.DirectionalLight('#ffffff', 1)
@@ -380,6 +383,7 @@ export class RenderService {
     env.update(dt, o)
     const f = Number.isNaN(this.focus.x) ? this.view.position : this.focus
     this.ground._update(f.x, f.z, o)
+    placeWindow(this.window, o)
     this.pipeline.grade.exposure.value = env.exposure * this.style.grade.exposure
     this.pipeline.grade.darkness.value = env.darkness
     env.u.eye.value.copy(cam.position)

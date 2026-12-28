@@ -287,6 +287,7 @@ function makeWood(env: Environment): SurfaceMaterial {
   const world = g.mul(nxy.x).add(b.mul(nxy.y)).mul(scale)
   m.normalNode = n.add(transformNormalToView(world.add(vec3(0, 1e-6, 0))).mul(world.length())).normalize()
   m.userData.place = placeWood(env, read)
+  m.userData.window = true
   return m
 }
 
@@ -353,5 +354,6 @@ function makeLeaves(env: Environment): SurfaceMaterial {
   // Judge shadows from slightly nearer the sun, so a leaf isn't speckled by its own neighbors and only big masses cast.
   m.receivedShadowPositionNode = positionWorld.add(env.u.keyDir.mul(0.55))
   m.userData.place = placeLeaves(env, read)
+  m.userData.window = true
   return m
 }

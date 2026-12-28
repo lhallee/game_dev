@@ -192,7 +192,7 @@ A profile isn't part of a saved game and outlives it. After loading, set every s
 
 Bosses and the parts of them that can break get a `LockTarget` by themselves. Give one to anything else that is much larger or smaller than a person: `LockTarget({ height, half })` is where to look, in meters above its position, and half of how tall it is, so the camera steps back far enough to show it.
 
-The follow camera looks after itself. On a hillside the view tilts with the slope, along a wall it moves to the open side, and with something right behind the character it steps aside or higher instead of pressing in. The direction the player chose never changes. When a giant steps over the character, the camera keeps its distance and looks through the stone: anything drawn with a material that went through `seeThrough(material)` opens around the character.
+The follow camera looks after itself. On a hillside the view tilts with the slope, along a wall it moves to the open side, and with something right behind the character it steps aside or higher instead of pressing in. The direction the player chose never changes. Whatever still gets between them, such as a trunk, a low branch, or the leg of a giant, opens around the character like a window. Plants and `RigidBody` do that by themselves, and any other material does after `seeThrough(material)`.
 
 All of them blend. `camera.comfort` holds what players may adjust: field of view, distance, shake, motion, shoulder, and how strongly the view swings behind the character on a gamepad. `motion: 0` removes everything that isn't needed to play.
 
