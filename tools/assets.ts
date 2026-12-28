@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { basename, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { unzipSync } from 'fflate'
+import { bytes, json } from './lib/download.ts'
 import { main, pickGame, UserError } from './lib/games.ts'
 
 interface Credit {
@@ -25,26 +26,6 @@ interface Credit {
   source: string
   files: string[]
 }
-
-// Poly Haven asks API users to identify the tool making requests.
-const headers = { 'User-Agent': 'game-factory-assets/1.0' }
-
-async function get(url: string): Promise<Response> {
-  let r: Response
-  try {
-    r = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) })
-  } catch (err) {
-    throw new UserError(
-      `Couldn't reach ${new URL(url).host} (${(err as Error).message}). In a cloud session, add it to the environment's allowed hosts.`,
-    )
-  }
-  if (r.status === 403)
-    throw new UserError(`${new URL(url).host} refused the request. In a cloud session, add it to the environment's allowed hosts.`)
-  if (!r.ok) throw new UserError(`${url} answered ${r.status}`)
-  return r
-}
-const json = async (url: string) => (await get(url)).json() as Promise<any>
-const bytes = async (url: string) => new Uint8Array(await (await get(url)).arrayBuffer())
 
 const libraries = {
   polyhaven: {
