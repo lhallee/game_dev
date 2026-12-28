@@ -7,7 +7,7 @@ import { Transform, teleport } from '@gf/core'
 import { castAssist } from '@gf/magic'
 import { Motor, movementProfile } from '@gf/movement'
 import { village } from '@gf/rpg/samples/village/index'
-import { collectContent, defineCampaign, defineEncounter, defineNpc, definePlace } from '@gf/story'
+import { collectContent, defineCampaign, defineEncounter, defineNpc, definePlace, startFight } from '@gf/story'
 import { noiseSource, routeFrame } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -105,6 +105,75 @@ describe('checking a game before it starts', () => {
   it('has nothing to say about a game that is fine', async () => {
     kit = await headless(def({ content: story(fight('test-brute', 'boss')) }))
     expect(kit.state).toBe('playing')
+  })
+})
+
+describe('a locked arena', () => {
+  const locked = (enemy: string) =>
+    defineEncounter({
+      id: 'ring',
+      at: ford,
+      trigger: 'manual',
+      waves: [{ spawn: { [enemy]: 1 } }],
+      arena: { radius: 14, lock: true },
+    })
+  const walk = async (k: Kit, x: number, z: number, seconds: number) => {
+    const p = k.game.world.need(k.player!, Transform).position
+    const { intent } = k.game.world.need(k.player!, Motor)
+    for (let t = 0; t < seconds; t += 0.1) {
+      intent.move.set(x - p.x, z - p.z).clampLength(0, 1)
+      k.game.advance(0.1)
+    }
+    await new Promise((r) => setTimeout(r))
+  }
+
+  it('closes once the player is inside, and opens when the fight is won', async () => {
+    kit = await headless(def({ content: story(locked('test-brute')) }))
+    const { game } = kit
+    const [story_, movement, ai] = [game.service('story'), game.service('movement'), game.service('ai')]
+    const mid = story_.places.positionOf('ford')
+    const place = (dx: number) =>
+      movement.place(kit!.player!, mid.x + dx, game.service('land').heightAt(mid.x + dx, mid.z) + 0.05, mid.z, 0)
+    game.world.need(kit.player!, Combatant).protected = true
+    place(20)
+    story_.apply(startFight('ring'))
+    await settle(kit, 0.5)
+    const [fence] = ai.fences
+    expect(fence.locked).toBe(false)
+    place(2)
+    await settle(kit, 0.25)
+    expect(fence.locked).toBe(true)
+    const out = () => Math.hypot(...(['x', 'z'] as const).map((k) => game.world.need(kit!.player!, Transform).position[k] - mid[k]))
+    await walk(kit, mid.x + 60, mid.z, 5)
+    expect(out()).toBeLessThan(14)
+    for (const m of ai.minds)
+      if (m.kind === 'test-brute')
+        game.service('combat').strike(m.entity, hitSpec({ damage: 1e6, blockable: false }), {
+          attacker: null,
+          at: m.t.position,
+          direction: new Vector3(1, 0, 0),
+        })
+    await settle(kit, 1)
+    expect(story_.encounters.won.has('ring')).toBe(true)
+    expect(ai.fences.size).toBe(0)
+    await walk(kit, mid.x + 60, mid.z, 5)
+    expect(out()).toBeGreaterThan(16)
+  })
+
+  it('of a boss waits for the player too', async () => {
+    kit = await headless(def({ content: story(locked('the-warden')) }))
+    const { game } = kit
+    const mid = game.service('story').places.positionOf('ford')
+    const place = (dx: number) =>
+      game.service('movement').place(kit!.player!, mid.x + dx, game.service('land').heightAt(mid.x + dx, mid.z) + 0.05, mid.z, 0)
+    place(19)
+    game.service('story').apply(startFight('ring'))
+    await settle(kit, 0.5)
+    const [fight] = game.service('ai').fights
+    expect([fight.state, fight.radius]).toEqual(['waiting', 14])
+    place(8)
+    await settle(kit, 0.25)
+    expect(fight.state).toBe('intro')
   })
 })
 

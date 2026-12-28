@@ -8,6 +8,7 @@ import { Vector3 } from 'three'
 import type { AttackDef, ShotDef } from './attacks/def.ts'
 import { type Strike, Strikes } from './attacks/strikes.ts'
 import { type BossDef, bossById, bosses } from './bosses/define.ts'
+import { Fence } from './bosses/fence.ts'
 import { BossFight, type FightOptions } from './bosses/fight.ts'
 import { Mind, type MindSpec } from './brain/mind.ts'
 import { type Being, Crowd, heightOf, radiusOf } from './crowd.ts'
@@ -72,6 +73,8 @@ export class Ai {
   /** Townsfolk, animals, and companions. */
   readonly life: Life
   readonly fights: BossFight[] = []
+  /** Places that are closed off for a fight without a boss. */
+  readonly fences = new Set<Fence>()
   readonly conditions: Conditions = conditions()
   readonly difficulty: Difficulty = { reaction: 1, aggression: 1, accuracy: 1, attackers: 1, senses: 1, skill: 1 }
   /** Layers that count as walls. */
@@ -297,6 +300,16 @@ export class Ai {
       o,
     )
     this.fights.push(f)
+    return f
+  }
+  /**
+   * Keep players in one place for a fight without a boss: once someone is
+   * inside, nobody gets out until you call `open()`. Boss fights do this by
+   * themselves.
+   */
+  fence(at: Vector3, radius: number): Fence {
+    const f = new Fence(at, radius, (gone) => this.fences.delete(gone))
+    this.fences.add(f)
     return f
   }
   fightOf(e: Entity): BossFight | undefined {
@@ -530,6 +543,7 @@ export class Ai {
   _settle(dt: number) {
     this.strikes._update(dt)
     for (const f of [...this.fights]) f._update(dt)
+    for (const f of this.fences) f._update(this.crowd.players)
     this.squads._update(dt)
     this.life._update(dt)
     this.grid._update(aiTuning.cells)

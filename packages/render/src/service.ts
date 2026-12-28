@@ -155,6 +155,8 @@ export class RenderService {
     })
     await renderer.init()
     renderer.toneMapping = THREE.NoToneMapping
+    // Three would count frames by the display. The game draws when it wants to, and a frame that isn't counted looks like a sudden jump to everything that remembers the last one.
+    renderer.frameAutoUpdate = false
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
     return new RenderService(game, renderer, o)
@@ -507,6 +509,7 @@ export function renderModule(options: RenderOptions): GameModule {
       }
       game.world.onAdd(View, attach)
       game.world.onRemove(View, (_e, v) => v.object?.removeFromParent())
+      game.system('input', Order.input.device - 1000, 'render:frame', () => service.renderer.updateFrame())
       game.system('input', Order.input.device, 'render:origin', () => service._followOrigin())
       game.system('update', Order.update.world + 1, 'render:sync', () => {
         game.world.each([View, Transform], (_e, v, t) => {

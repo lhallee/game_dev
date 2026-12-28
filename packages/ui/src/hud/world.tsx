@@ -25,7 +25,8 @@ sheet(
   .plate-marks .icon { width: 24u; height: 24u; }
   .plate-threat { color: var(--glow-bad); width: 30u; height: 30u; animation: gf-pulse 0.5s infinite; }
 
-  .waypoint { display: grid; justify-items: center; gap: 2u; font-size: calc(18 * var(--t)); white-space: nowrap; }
+  .waypoint { display: grid; justify-items: center; gap: 2u; font-size: calc(18 * var(--t)); white-space: nowrap; transition: opacity 0.2s; }
+  .pinned[data-cut] .waypoint { opacity: 0; }
   .waypoint .icon { width: 38u; height: 38u; }
   .waypoint[data-kind="quest"] .icon, .waypoint[data-kind="waypoint"] .icon { color: var(--glow-gold); }
 
@@ -42,16 +43,36 @@ sheet(
 `,
 )
 
-/** Keep an element over a point in the world. Writes only when it has moved by a visible amount. */
+/**
+ * Keep an element over a point in the world. Writes only when it has moved by a
+ * visible amount. While part of it would be off the screen it's marked with
+ * `data-cut`.
+ */
 export function usePin(at: () => WorldPoint | null | undefined, lift = 0) {
   const ui = useUi()
   const ref = useRef<HTMLDivElement>(null)
   const last = useRef('')
+  const size = useRef({ half: 0, room: 0 })
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      size.current = { half: el.offsetWidth / 2, room: el.parentElement?.clientWidth ?? 0 }
+    })
+    watch.observe(el)
+    if (el.parentElement) watch.observe(el.parentElement)
+    return () => watch.disconnect()
+  }, [])
   useFrame(() => {
     const el = ref.current
     if (!el) return
     const p = at()
     const s = p ? ui.project(p) : null
+    const { half, room } = size.current
+    if (s && room) {
+      const cut = s.x < half || s.x > room - half
+      if (cut !== 'cut' in el.dataset) el.toggleAttribute('data-cut', cut)
+    }
     const now = s ? `translate(${s.x.toFixed(1)}px,${(s.y - lift).toFixed(1)}px)` : ''
     if (now === last.current) return
     last.current = now

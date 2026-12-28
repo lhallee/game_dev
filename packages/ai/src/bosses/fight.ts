@@ -17,10 +17,11 @@ import type { AttackDef, StrikeDef } from '../attacks/def.ts'
 import type { Strike } from '../attacks/strikes.ts'
 import type { Mind } from '../brain/mind.ts'
 import { type Behavior, mix, type Script } from '../brain/script.ts'
-import { type Being, radiusOf } from '../crowd.ts'
+import type { Being } from '../crowd.ts'
 import { spawnEnemy } from '../enemies/define.ts'
 import type { Ai } from '../service.ts'
 import type { BossDef, PartDef, PhaseDef, PhaseWhen, Staging } from './define.ts'
+import { confine, INSIDE } from './fence.ts'
 
 /** Something solid that a fight put into its arena, such as a pillar. Whatever draws the game can go by `look` and `shape`. */
 export const Fixture = defineComponent('Fixture', () => ({
@@ -456,7 +457,7 @@ export class BossFight {
       return
     }
     if (this.state === 'waiting') {
-      if (this.ai.crowd.players.some((p) => !p.body?.dead && this.distance(p) < this.radius * 0.82)) this.begin()
+      if (this.ai.crowd.players.some((p) => !p.body?.dead && this.distance(p) < this.radius * INSIDE)) this.begin()
       return
     }
     for (let i = this.pulls.length - 1; i >= 0; i--) {
@@ -465,9 +466,9 @@ export class BossFight {
       else for (const p of this.ai.crowd.players) this.drag(p, w, dt)
     }
     if (this.locked) {
-      for (const p of this.ai.crowd.players) this.confine(p)
+      for (const p of this.ai.crowd.players) confine(this, p)
       // A lunge at someone by the wall must not carry a boss through it.
-      for (const b of this.bosses) if (!b.down) this.confine(b.mind.being)
+      for (const b of this.bosses) if (!b.down) confine(this, b.mind.being)
     }
     if (this.state === 'lost') {
       this.ended += dt
@@ -803,35 +804,6 @@ export class BossFight {
 
   private distance(b: Being) {
     return Math.hypot(b.t.position.x - this.at.x, b.t.position.z - this.at.z)
-  }
-
-  /** A soft wall around the arena: slide along it, but never through. */
-  private confine(b: Being) {
-    const p = b.t.position
-    const x = p.x - this.at.x
-    const z = p.z - this.at.z
-    const d = Math.hypot(x, z)
-    const most = this.radius - radiusOf(b)
-    // Someone far outside was never in the fight.
-    if (d <= most || d > this.radius + 8) return
-    const nx = x / d
-    const nz = z / d
-    const back = Math.min(d - most, 0.35)
-    p.x -= nx * back
-    p.z -= nz * back
-    const m = b.motor
-    if (!m) return
-    const out = m.velocity.x * nx + m.velocity.z * nz
-    if (out > 0) {
-      m.velocity.x -= nx * out
-      m.velocity.z -= nz * out
-    }
-    const dv = m.drive?.velocity
-    const push = dv ? dv.x * nx + dv.z * nz : 0
-    if (dv && push > 0) {
-      dv.x -= nx * push
-      dv.z -= nz * push
-    }
   }
 
   // --- how it ends ---
