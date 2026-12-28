@@ -14,6 +14,7 @@ import {
   Fn,
   float,
   frontFacing,
+  fwidth,
   getViewPosition,
   If,
   length,
@@ -184,6 +185,8 @@ export function waterMaterial(p: WaterParts): SurfaceMaterial {
   const exposure = varying(exposure0, 'vExposure')
   const dist = varying(away, 'vAway')
   const lift = varying(float(0), 'vLift')
+  /** Runs from 0 to 1 down the walls that hang from the edges of each tile, and is 0 on the surface. */
+  const skirt = varying(grid.y, 'vSkirt')
 
   /** Thickness of the ice, 0..1. `Water.iceAt` does the same math on the CPU. */
   const iceCover = (xz: N, depth: N, speed: N, open: N, lod?: N): N => {
@@ -253,7 +256,10 @@ export function waterMaterial(p: WaterParts): SurfaceMaterial {
   const shaded = Fn(() => {
     const P = positionWorld
     const V = normalize(eye.sub(P)).toVar()
-    const above = frontFacing.toVar()
+    // Skirts show only through hairline cracks between tiles, so they must look like the surface beside them.
+    // Such a pixel is so close to the edge that the value itself rounds to 0, but it still changes from one pixel to the next.
+    const hanging = fwidth(skirt).greaterThan(1e-6)
+    const above = hanging.select(eye.y.greaterThan(level), frontFacing).toVar()
     const sea = smoothstep(0.6, 0.2, abs(level)).toVar()
     const absorb = mix(water.absorb[1], water.absorb[0], sea).toVar()
     const scatter = mix(water.scatter[1], water.scatter[0], sea).toVar()
@@ -268,8 +274,11 @@ export function waterMaterial(p: WaterParts): SurfaceMaterial {
     const calm = smoothstep(0, 0.4, ice).oneMinus().toVar()
 
     // --- waves ---
-    const dx = dFdx(rest).toVar()
-    const dy = dFdy(rest).toVar()
+    // How much water one pixel covers. On a skirt, that's the level water it stands for, not the wall itself.
+    const ray = P.sub(eye)
+    const landing = ray.xz.mul(level.sub(eye.y).div(abs(ray.y).lessThan(1e-3).select(float(1e-3), ray.y)))
+    const dx = hanging.select(dFdx(landing), dFdx(rest)).toVar()
+    const dy = hanging.select(dFdy(landing), dFdy(rest)).toVar()
     const swell = waves.light(rest, exposure.mul(calm), depth, dx, dy)
     const slope = swell.slope.toVar()
     const crest = swell.crest.toVar()

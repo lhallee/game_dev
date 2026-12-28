@@ -133,14 +133,23 @@ export interface SkyFeatures {
   stars?: boolean
   /** `true` draws the flat version. Pass a cloud pass's texture for solid ones. */
   clouds?: boolean | N
+  /**
+   * Below the horizon, go on with its haze instead of showing the bare planet.
+   * For the sky that people see: land ends before the horizon does, all the
+   * more from high up, and takes on this color toward its end.
+   */
+  haze?: boolean
 }
+
+/** Sine of the elevation where the sky has the color of the haze in front of distant things. */
+const HAZE = 0.015
 
 /** The full visible sky along a direction. */
 export const skyColor = (env: Environment, dir: N, f: SkyFeatures = {}): N =>
   Fn(() => {
     const u = env.u
     if (env.image) return env.image.color(dir, f.disks === true).mul(u.skyTint)
-    const c = skyLight(env, dir).toVar()
+    const c = skyLight(env, f.haze ? normalize(vec3(dir.x, max(dir.y, HAZE), dir.z)) : dir).toVar()
     if (f.stars) {
       const fade = u.starGain.mul(smoothstep(-0.03, 0.3, dir.y)).toVar()
       If(fade.greaterThan(0.001), () => {
@@ -158,7 +167,10 @@ export const skyColor = (env: Environment, dir: N, f: SkyFeatures = {}): N =>
   })()
 
 /** A dome that follows the camera and draws the sky behind everything. */
-export function createSkyDome(env: Environment, features: SkyFeatures = { disks: true, stars: true, clouds: true }): THREE.Mesh {
+export function createSkyDome(
+  env: Environment,
+  features: SkyFeatures = { disks: true, stars: true, clouds: true, haze: true },
+): THREE.Mesh {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false })
   mat.name = 'sky'
   mat.fog = false
@@ -202,7 +214,7 @@ export const aerialPerspective = (env: Environment, color: N, worldPos: N, camPo
   const mie = depth(float(1200), float(0)).mul(4.4e-6).mul(u.haze)
   const fog = depth(u.fogHeight, u.fogBase).mul(u.fogDensity)
   const T = exp(ray3.add(mie).add(fog).negate())
-  const seen = vec3(dir.x, max(dir.y, 0.015), dir.z).normalize()
+  const seen = normalize(vec3(dir.x, max(dir.y, HAZE), dir.z))
   const air = skyLight(env, seen)
   const fogLit = u.fogColor.mul(u.ambient.mul(0.3).add(u.keyColor.mul(0.09)))
   const scatter = mix(air, fogLit, u.fogTint.mul(fog.div(fog.add(0.02))).min(1))

@@ -68,7 +68,7 @@ export class PlanarReflection {
   _setSky(env: Environment, cloudSteps: number) {
     this.disposeSky()
     this.clouds = cloudSteps > 0 && !env.image ? new CloudPass(env, this.camera, Math.max(10, Math.round(cloudSteps * 0.6)), 0.3) : null
-    this.dome = createSkyDome(env, { disks: true, stars: true, clouds: this.clouds?.texture ?? true })
+    this.dome = createSkyDome(env, { disks: true, stars: true, haze: true, clouds: this.clouds?.texture ?? true })
   }
   private disposeSky() {
     this.clouds?.dispose()

@@ -450,7 +450,7 @@ export class RenderService {
     const env = this.environment
     const steps = env.image ? 0 : this.quality.cloudSteps
     this.clouds = steps > 0 ? new CloudPass(env, this.camera, steps, steps > 40 ? 0.7 : 0.5) : null
-    this.dome = createSkyDome(env, { disks: true, stars: true, clouds: this.clouds?.texture ?? true })
+    this.dome = createSkyDome(env, { disks: true, stars: true, haze: true, clouds: this.clouds?.texture ?? true })
     this.scene.add(this.dome)
     // A second copy without sun, moon, or stars lights the scene. Tiny bright spots would turn into sparkling noise.
     for (const old of [...this.envScene.children]) {
