@@ -33,6 +33,7 @@ export default defineGame({
 - **`frame`** is `placeFrame({ lat, lon })` for a region, or `routeFrame([a, b, c])` for a journey, whose axis follows the route. One unit is one meter, +X is east, and -Z is north. Scale is right to 0.1% within 280 km of the region's middle or the journey's line. To go farther, make a new frame and move the player with `reframe`. `frame.toWorld(lat, lon)` and `frame.toGeo(x, z)` convert.
 - **`era`** is a year, or an era from `eraFor`. 1250 BC is -1249. Import era packs before this call. Where no pack describes the place, general rules decide.
 - **`date`** decides where snow lies. Give `world.date` the same one for the sun, moon, stars, and weather.
+- **`world.water`** says what the sea looks like: `{ sea: 'coastal' }` for gray-green bays off low land, `'tropical'`, `'glacial'`, or the default `'sea'`, cold and clear. `inland` does the same for lakes and rivers. No survey knows this, so look at photographs of the place.
 - **`packs`** are folders in `public/` made by `pnpm world bake`. Any place works without one, but loads slowly and guesses more.
 
 Without the kit, use `landModule({ source })`, `applySky(environment, frame, date, position)`, and `applyWeather(environment, weather.at(date), frame.northAt(x, z))`.
@@ -48,6 +49,10 @@ Without the kit, use `landModule({ source })`, `applySky(environment, frame, dat
 | `pnpm world profile Geirangerfjord --toward southeast --length 12km --year 950` | Heights along a line, to see whether anyone could walk it. Also takes two places |
 | `pnpm world bake Geirangerfjord --year 950 --width 10km --heights --game my-game` | The pack your game ships, and the call that uses it |
 | `pnpm world verify games/my-game/public/land/geirangerfjord` | Whether a pack is sound. Without a folder, checks the whole pipeline against surveyed places |
+
+![A map of nine kilometers around Geirangerfjord in Norway, with ten numbered bluffs and lookouts](images/sites.webp)
+
+*What `pnpm world sites` draws. Each number is a place to stand, with its position ready to paste.*
 
 A place can also be `"62.105, 7.094"`, `"12 km north of Kyoto"`, or `"between Oslo and Bergen"`. Several places make a journey. `--pack games/my-game/src/era.ts` uses your game's own eras instead of the factory's samples.
 
@@ -119,7 +124,7 @@ Climate, place names, rivers, lakes, stars, and eras ship with the package. Baki
 
 A game with a pack baked with `--heights` needs no network: the area is sharp, and the land around it gets coarser out to the horizon. Without `--heights`, heights stream from a public server and are kept for the next visit. `--near` leaves out the horizon. That suits maps, but a game would stream it.
 
-For scale, 10 km of the fjord at zoom 13 with heights is 1.4 MB, and its horizon adds 9.4 MB. The gallery's map of Fuji, 56 km wide at zoom 11 without a horizon, is 1.8 MB. Files load as they're needed.
+For scale, 10 km of the fjord at zoom 13 with heights is 1.4 MB, and its horizon adds 9.4 MB. The gallery's map of Fuji, 56 km wide at zoom 11 without a horizon, is 1.8 MB. A journey down 1,500 km of coast, 12 km wide at zoom 12 with heights, is 34 MB and takes about 20 minutes to bake. Files load as they're needed.
 
 Every game must credit its data. `earthSource(...).credits` has the exact lines, and the kit adds them to the credits screen.
 
