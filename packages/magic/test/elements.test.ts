@@ -174,10 +174,12 @@ describe('rules', () => {
     const g = grid(undefined, { windX: 4 })
     for (let i = -50; i <= 50; i += 4) for (let j = -50; j <= 50; j += 4) g.add(i, j, 2.5, { heat: 0.8 })
     // Time this thread spent running. Wall time would also count waiting for a busy machine's cores.
+    // Node before 22.19 only knows it for the whole process.
+    const clock = process.threadCpuUsage ?? process.cpuUsage
     const wall = performance.now()
-    const t = process.threadCpuUsage()
+    const t = clock.call(process)
     run(g, 2)
-    const used = process.threadCpuUsage(t)
+    const used = clock.call(process, t)
     const ms = (used.user + used.system) / 1000 / 120
     if (process.env.MAGIC_TIMES)
       console.log(`wildfire ${ms.toFixed(2)} ms/step on the processor, ${((performance.now() - wall) / 120).toFixed(2)} waited`)
