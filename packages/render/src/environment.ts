@@ -134,7 +134,8 @@ export class Environment {
     | 'starPower'
     | 'starFrame'
     | 'fullCircle'
-    | 'eye',
+    | 'eye'
+    | 'display',
     N
   >
   readonly skyTexture: THREE.DataTexture
@@ -201,6 +202,8 @@ export class Environment {
       starFrame: uniform(this.starFrame),
       fullCircle: uniform(0),
       eye: uniform(new THREE.Vector3()),
+      /** Undoes the automatic exposure. A glow times this looks the same on screen at noon and at midnight. */
+      display: uniform(1),
     }
     this.rebuildSky()
     this.derive()
@@ -364,6 +367,7 @@ export class Environment {
     this.darkness = smoothstep(3, 4.6, stops)
 
     const u = this.u
+    u.display.value = 2 ** this.exposureBias / this.exposure
     u.sunDir.value.copy(this.sunDirection)
     u.moonDir.value.copy(this.moonDirection)
     u.keyDir.value.copy(this.keyDirection)

@@ -339,8 +339,9 @@ export class DestructionService {
     this.game.events.emit('structure:remove', { structure: s })
   }
 
-  /** Take away every body and every piece of rubble that belongs to a structure. */
+  /** Take away every body and every piece of rubble that belongs to a structure, and stop anything still coming down. */
   private clear(s: Structure) {
+    this.calm(s)
     for (const c of [...this.clusters, ...this.resting]) if (c.structure === s) this.dissolve(c)
     for (const n of this.rubble) if (n.structure === s) this.rubble.delete(n)
   }
@@ -2217,7 +2218,7 @@ export class DestructionService {
     n.sunk = false
     n.state = 'flying'
   }
-  /** @internal A repair begins: whatever was still coming down stops. */
+  /** @internal Whatever was still coming down stops. */
   calm(s: Structure) {
     const f = this.state(s)
     s.dirty = false

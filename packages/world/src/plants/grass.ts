@@ -639,7 +639,7 @@ export class Grass {
     m.colorNode = color
     m.roughnessNode = mix(0.66, 0.34, vHigh.w)
     m.specularIntensityNode = mix(0.32, 0.8, vHigh.w).mul(t)
-    m.emissiveNode = vec3(1.0, 0.25, 0.035).mul(vLow.w.mul(vLow.w)).mul(t.mul(5))
+    m.emissiveNode = vec3(1.0, 0.25, 0.035).mul(vLow.w.mul(vLow.w)).mul(t.mul(5)).mul(env.u.display)
     m.receivedShadowPositionNode = positionWorld.add(env.u.keyDir.mul(0.12))
     return m
   }

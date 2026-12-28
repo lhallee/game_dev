@@ -571,6 +571,22 @@ describe('saving', () => {
     expect(t.active).toBe(false)
     expect(b.d.stats()).toMatchObject({ bodies: 0, rubble: 0 })
   })
+
+  it('puts a building back while it is still coming down', async () => {
+    const a = await start()
+    const s = place(a.d, wallPlan({ length: 5, height: 5, seed: 7 }), 'falling')
+    a.run(0.1)
+    // As when a fight ends in a retry: at any moment of the collapse, and again and again.
+    for (let i = 0; i < 12; i++) {
+      a.hit(0.6 + (i % 4), 0.5, 0.2, 1.6, 90)
+      a.run(0.02 + i * 0.09)
+      a.d.reset()
+      expect(s.nodes.filter((n) => n.depth === 0).every((n) => n.state === 'home')).toBe(true)
+      expect(a.d.stats()).toMatchObject({ bodies: 0, rubble: 0 })
+      a.run(0.5)
+      expect(s.active, `reset ${i} left something falling`).toBe(false)
+    }
+  })
 })
 
 it('every material has its numbers', () => {

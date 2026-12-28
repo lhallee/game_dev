@@ -519,7 +519,8 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
     glow.addAssign(
       mix(vec3(1, 0.09, 0.008), vec3(1, 0.5, 0.12), ember)
         .mul(ember)
-        .mul(9),
+        .mul(8)
+        .mul(env.u.display),
     )
 
     // --- snow ---

@@ -270,7 +270,9 @@ function makeWood(env: Environment): SurfaceMaterial {
   c = mix(c, SNOW, snow)
   m.colorNode = c.mul(instanceTint.rgb)
   m.roughnessNode = mix(0.95, 0.55, wet.mul(0.8)).sub(snow.mul(0.2))
-  m.emissiveNode = vec3(1, 0.22, 0.03).mul(s.glow.mul(bark.x.oneMinus().add(0.2)).mul(5))
+  m.emissiveNode = vec3(1, 0.22, 0.03)
+    .mul(s.glow.mul(bark.x.oneMinus().add(0.2)).mul(5))
+    .mul(env.u.display)
 
   // Relief from the bark, in the plane of the surface.
   const nxy = vec2(bark.y, bark.z).mul(2).sub(1).mul(cut.w).mul(isCut.oneMinus()).mul(snow.oneMinus())
@@ -345,7 +347,7 @@ function makeLeaves(env: Environment): SurfaceMaterial {
   const alpha = gone.select(0, tex.w)
   m.colorNode = vec4(c, alpha)
   m.userData.alpha = () => alpha
-  m.emissiveNode = vec3(1, 0.3, 0.05).mul(burn.glow.mul(3))
+  m.emissiveNode = vec3(1, 0.3, 0.05).mul(burn.glow.mul(3)).mul(env.u.display)
   m.specularIntensityNode = float(0.35)
   m.normalNode = normalViewGeometry
   // Judge shadows from slightly nearer the sun, so a leaf isn't speckled by its own neighbors and only big masses cast.

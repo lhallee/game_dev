@@ -78,7 +78,6 @@ export function createModelMaterial(stack: SurfaceMapStack, env: Environment, o:
   m.positionNode = position.add(modelWorldMatrix.transpose().mul(vec4(drift, 0)).xyz)
 
   // The camera opens up in the dark. Left alone, that would turn a lit window into a white blaze.
-  const onScreen: N = uniform(1).onFrameUpdate(() => 2 ** env.exposureBias / env.exposure)
   const light = attribute('shade', 'vec4').w
   const night = max(smoothstep(0.2, 0, env.u.sunDir.y), lightUniforms.lampByDay)
   // Squared, so low settings give a soft light and high ones a strong one.
@@ -98,7 +97,7 @@ export function createModelMaterial(stack: SurfaceMapStack, env: Environment, o:
   const shine = tint.mul(mix(vec3(...FLAME), vec3(1), smoothstep(0.1, 0.45, hue)))
   // Glowing things keep a hint of their texture, however dark it is, so coals burn as well as crystal does.
   const grain = sqrt(saturate(luminance((m.colorNode as N).rgb).div(max(luminance(tint), 0.02))))
-  m.emissiveNode = shine.mul(lamp).add(tint.mul(grain).mul(glow)).mul(onScreen)
+  m.emissiveNode = shine.mul(lamp).add(tint.mul(grain).mul(glow)).mul(env.u.display)
   return m
 }
 
