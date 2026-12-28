@@ -161,7 +161,15 @@ export function playShots(cam: CameraService, shots: readonly Shot[], o: { blend
 export function bossIntro(
   cam: CameraService,
   boss: Entity,
-  o: { seconds?: number; begin?: () => void; reveal?: () => void } = {},
+  o: {
+    seconds?: number
+    begin?: () => void
+    reveal?: () => void
+    /** Meters from its middle to its furthest limb or snout. For anything longer than it's tall, or the camera would start under its belly. */
+    reach?: number
+    /** Where its head is right now, if that's not above its middle. */
+    head?: () => Vector3
+  } = {},
 ): ShotPlay {
   const { world } = cam.game
   const t = world.get(boss, Transform)
@@ -170,7 +178,8 @@ export function bossIntro(
   const seconds = o.seconds ?? 5
   const { half } = box
   const center = box.center.clone()
-  const head = center.clone().setY(center.y + half * 0.75)
+  const reach = o.reach ?? 0
+  const head = o.head?.().clone() ?? center.clone().setY(center.y + half * 0.75)
   const feet = center.y - half
   const player = cam.target === null ? undefined : world.get(cam.target, Transform)
 
@@ -189,7 +198,7 @@ export function bossIntro(
       .setY(feet + height)
   const seen = (p: Vector3) => !physics || physics.clear(p, head, { layers: Layer.terrain | Layer.static, ignore: boss })
 
-  const far = half * 2.6 + 1.6
+  const far = Math.max(half * 2.6 + 1.6, reach * 1.1 + half * 2 + 1)
   let sign = 1
   if (!seen(place(far, far * 0.35, 0.5)) && seen(place(far, -far * 0.35, 0.5))) sign = -1
   const clear = (p: Vector3) => {
@@ -208,7 +217,7 @@ export function bossIntro(
     return () => now.copy(who.viewPosition).add(off)
   }
 
-  const near = Math.max(half * 1.5, 1.4)
+  const near = Math.max(half * 1.5, 1.4, reach + half * 0.5)
   const shots: Shot[] = [
     {
       from: beside(t, clear(place(far * 0.8, far * 0.3 * sign, Math.max(0.35, half * 0.16)))),

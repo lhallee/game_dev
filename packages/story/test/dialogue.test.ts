@@ -523,6 +523,41 @@ describe('barks', () => {
   })
 })
 
+describe('passersby', () => {
+  const lines = defineBarks({
+    id: 'street',
+    who: { role: 'townsfolk' },
+    lines: [
+      { on: 'greet', say: 'Morning.' },
+      { on: 'greet', if: { fact: 'lamp', is: 'lit' }, priority: 1, say: 'The lamp is lit!' },
+    ],
+  })
+  const child = defineBarks({ id: 'kids', who: { role: 'child' }, lines: [{ on: 'play', say: 'You’re it!' }] })
+  const own = defineBarks({ id: 'own', who: [keeper], lines: [{ on: 'idle', say: 'My inn.' }] })
+  const boy = { id: 'house-3/2', name: '', roles: ['townsfolk', 'child'] }
+  const woman = { id: 'house-3/0', name: '', roles: ['townsfolk', 'grown'], voice: 'elder' }
+
+  test('say what was written for their kind, without being in the story', () => {
+    const facts = defineFacts({ lamp: 'dark' })
+    const s = new Story({ content: collectContent({ inn, keeper, lines, child, own, facts }) })
+    const said: SpokenLine[] = []
+    s.events.on('story:line', (e) => said.push(e.line))
+    expect([s.barks.has(boy, 'greet'), s.barks.has(boy, 'play'), s.barks.has(woman, 'play'), s.barks.has(woman, 'idle')]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
+    expect(s.barks.say(woman, 'greet')).toMatchObject({ who: 'house-3/0', name: '', title: '', text: 'Morning.', voice: 'elder' })
+    // Each of them has their own pause.
+    expect(s.barks.say(woman, 'greet')).toBeNull()
+    expect(s.barks.say(boy, 'greet')?.text).toBe('Morning.')
+    s.facts.set('lamp', 'lit')
+    expect(s.barks.say(woman, 'greet', true)?.text).toBe('The lamp is lit!')
+    expect(said).toHaveLength(3)
+  })
+})
+
 describe('people talking among themselves', () => {
   const gossip = defineDialogue({
     id: 'gossip',

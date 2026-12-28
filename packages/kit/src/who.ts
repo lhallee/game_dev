@@ -2,7 +2,7 @@ import { Combatant } from '@gf/combat'
 import { type Entity, type Game, Player, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Actor } from '@gf/story'
-import type { Quaternion, Vector3 } from 'three'
+import { type Quaternion, Vector3 } from 'three'
 
 /** Find whoever the story calls by this id. 'you' is the player. */
 export function entityOf(game: Game, id: string): Entity | undefined {
@@ -20,12 +20,18 @@ export const heightOf = (game: Game, e: Entity) => game.world.get(e, Combatant)?
 export interface Standing {
   at: Vector3
   turn: Quaternion
+  /** Meters from the ground to the top of their head as they stand, stoop, or sit. */
   height: number
 }
 export function standing(game: Game, e: Entity): Standing | null {
   const t = game.world.get(e, Transform)
-  return t ? { at: t.viewPosition, turn: t.viewQuaternion, height: heightOf(game, e) } : null
+  if (!t) return null
+  const eyes = game.maybe('anim')?.of(e)?.socket('eyes', v).y
+  // Eyes are a tenth of the body below the crown. Without a body to look at, go by the size it fights with.
+  const height = eyes === undefined || !(eyes - t.viewPosition.y > 0.3) ? heightOf(game, e) : (eyes - t.viewPosition.y) / 0.91
+  return { at: t.viewPosition, turn: t.viewQuaternion, height }
 }
+const v = new Vector3()
 
 /** Ground height at a point, or a fallback where there is no land yet. */
 export function groundAt(game: Game, x: number, z: number, fallback = 0): number {

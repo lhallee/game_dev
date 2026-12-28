@@ -79,3 +79,46 @@ export const chatter = defineBarks({
   who: [edda, bram],
   lines: [{ on: 'greet', say: ['Quiet, isn’t it.', 'I keep waking at the wrong hour.', 'Did you hear that? No. Me neither.'] }],
 })
+
+/** Everyone else in the streets. They have homes and work, but no part in the story. */
+export const streetTalk = defineBarks({
+  id: 'street-talk',
+  who: { role: 'townsfolk' },
+  lines: [
+    {
+      on: 'greet',
+      say: ['Morning. I think.', 'You’ll want Edda. Everyone does, lately.', 'Mind the goats.', 'If you’re selling clocks, you’re late.'],
+    },
+    {
+      on: 'greet',
+      if: questIs(quietBell, 'rung'),
+      priority: 1,
+      say: ['Did you hear it? Of course you did.', 'I slept the whole night. The whole night!'],
+    },
+    {
+      on: 'greet',
+      if: questIs(quietBell, 'kept'),
+      priority: 1,
+      say: ['They say you found it. I say nothing.', 'We’ll manage. We have a rooster.'],
+    },
+    {
+      on: 'chat',
+      say: ['…so I said, that’s not noon, that’s only Tuesday.', 'I’ve had supper twice today.', 'And the goat was inside the whole time.'],
+    },
+    { on: 'idle', say: ['Now where did I put it…', 'Nearly noon. Or nearly not.'] },
+    { on: 'marvel', say: ['Oh!', 'Did you see that?', 'Do that again.'] },
+    { on: 'startled', say: ['Whoa!', 'Easy, there.'] },
+    { on: 'scared', say: ['Inside! Get inside!', 'Not here! Not here!'] },
+    { on: 'excuse', say: ['Pardon.', 'After you.'] },
+    { on: 'rain', say: ['There goes the washing.', 'Good for the beans, at least.'] },
+    { on: 'fog', say: ['I couldn’t find my own gate this morning.'] },
+  ],
+})
+export const childTalk = defineBarks({
+  id: 'child-talk',
+  who: { role: 'child' },
+  lines: [
+    { on: 'greet', say: ['Are you here about the bell?', 'I can whistle louder than it ever rang.'] },
+    { on: 'play', say: ['You’re it!', 'Not fair!', 'Can’t catch me!'] },
+  ],
+})

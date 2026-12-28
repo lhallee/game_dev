@@ -134,10 +134,18 @@ export function defineDialogue<const C extends string, const N extends string>(
 /** Short remarks that people make by themselves: greetings, warnings, comments on the weather. */
 export interface BarksDef {
   id: string
-  /** Who says them: people, or everyone with a role or faction. */
+  /**
+   * Who says them: people, or everyone with a role or faction. The many people
+   * of a town who aren't in the story have the role 'townsfolk'.
+   */
   who: readonly Ref<'person'>[] | { role: string } | { faction: Ref<'faction'> } | 'anyone'
   lines: readonly {
-    /** The moment: 'greet', 'idle', 'fight', 'hurt', 'victory', 'rain', or anything the game triggers. */
+    /**
+     * The moment. In a game made with @gf/kit people speak up by themselves on
+     * 'greet', 'idle', 'chat' (with each other), 'marvel' (at magic),
+     * 'startled', 'scared', 'excuse' (someone in their way), and on the
+     * weather by its name: 'rain', 'snow', 'fog'. A game can trigger others.
+     */
     on: string
     say: string | readonly string[]
     if?: Condition
@@ -150,6 +158,15 @@ export interface BarksDef {
   cooldown?: number
 }
 export const defineBarks = (barks: BarksDef): Made<'barks', BarksDef> => made('barks', barks)
+
+/** Someone who speaks in passing without being in the story: one of the many people of a town. */
+export interface Passerby {
+  id: string
+  name: string
+  /** Remarks for any of these roles suit them, and so do those for 'anyone'. */
+  roles: readonly string[]
+  voice?: string
+}
 
 export const isLine = (s: unknown): s is Line => Array.isArray(s) && typeof s[0] === 'string'
 export const textsOf = (l: Line): readonly string[] => (typeof l[1] === 'string' ? [l[1]] : l[1])
@@ -859,11 +876,41 @@ export class Barks {
   }
 
   /** Have someone react to a moment. Returns what they said, or null if they kept quiet. */
-  say(person: Ref<'person'>, on: string, force = false): SpokenLine | null {
-    const id = idOf(person)
+  say(person: Ref<'person'> | Passerby, on: string, force = false): SpokenLine | null {
     const { story } = this
-    if (!force && ((this.quiet.get(id) ?? 0) > 0 || !story.people.is(id, 'awake'))) return null
-    const def = story.content.get('person', id)
+    const stranger = isPasserby(person) ? person : null
+    const id = stranger ? stranger.id : idOf(person as Ref<'person'>)
+    if (!force && ((this.quiet.get(id) ?? 0) > 0 || (!stranger && !story.people.is(id, 'awake')))) return null
+    const best = this.remarks(person, on)
+    if (best.length === 0) return null
+    const { set, line } = best[story.dialogue._rotate(`bark/${id}/${on}/${best.length}`, best.length)]
+    const texts = typeof line.say === 'string' ? [line.say] : line.say
+    const text = texts[story.dialogue._rotate(`bark/${set.id}/${texts[0]}`, texts.length)]
+    const key = textKey(set.id, text)
+    const said = story.say(key, text)
+    const spoken: SpokenLine = {
+      ...blank,
+      who: id,
+      name: stranger ? stranger.name : story.nameOf(id),
+      title: stranger ? '' : story.titleOf(id),
+      text: said,
+      mood: line.mood ?? 'neutral',
+      voice: line.voice ?? stranger?.voice ?? null,
+      seconds: speakSeconds(said),
+      key,
+    }
+    this.quiet.set(id, set.cooldown ?? 12)
+    story.dialogue._said(spoken, 'bark')
+    return spoken
+  }
+  /** Whether they would have anything to say. */
+  has(person: Ref<'person'> | Passerby, on: string): boolean {
+    return this.remarks(person, on).length > 0
+  }
+  /** Everything that suits someone and the moment, only the most important kind. */
+  private remarks(person: Ref<'person'> | Passerby, on: string) {
+    const { story } = this
+    const def = isPasserby(person) ? person : story.content.get('person', idOf(person))
     let best: { set: BarksDef; line: BarksDef['lines'][number] }[] = []
     let top = Number.NEGATIVE_INFINITY
     for (const set of story.content.all('barks')) {
@@ -878,26 +925,7 @@ export class Barks {
         best.push({ set, line })
       }
     }
-    if (best.length === 0) return null
-    const { set, line } = best[story.dialogue._rotate(`bark/${id}/${on}/${best.length}`, best.length)]
-    const texts = typeof line.say === 'string' ? [line.say] : line.say
-    const text = texts[story.dialogue._rotate(`bark/${set.id}/${texts[0]}`, texts.length)]
-    const key = textKey(set.id, text)
-    const said = story.say(key, text)
-    const spoken: SpokenLine = {
-      ...blank,
-      who: id,
-      name: story.nameOf(id),
-      title: story.titleOf(id),
-      text: said,
-      mood: line.mood ?? 'neutral',
-      voice: line.voice ?? null,
-      seconds: speakSeconds(said),
-      key,
-    }
-    this.quiet.set(id, set.cooldown ?? 12)
-    story.dialogue._said(spoken, 'bark')
-    return spoken
+    return best
   }
 
   /** The conversation playing in the background, if any. */
@@ -951,8 +979,11 @@ export class Barks {
   }
 }
 
-function speaks(who: BarksDef['who'], p: { id: string; role?: string; faction?: Ref<'faction'> }): boolean {
+const isPasserby = (p: Ref<'person'> | Passerby): p is Passerby => typeof p === 'object' && 'roles' in p
+
+function speaks(who: BarksDef['who'], p: { id: string; role?: string; faction?: Ref<'faction'> } | Passerby): boolean {
   if (who === 'anyone') return true
+  if ('roles' in p) return !Array.isArray(who) && 'role' in who && p.roles.includes(who.role)
   if (Array.isArray(who)) return (who as readonly Ref[]).some((w) => idOf(w) === p.id)
   const w = who as { role?: string; faction?: Ref<'faction'> }
   return w.role !== undefined

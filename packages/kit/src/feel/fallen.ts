@@ -1,4 +1,5 @@
 import { bosses, Enemy, enemies } from '@gf/ai'
+import type {} from '@gf/ai/view'
 import { Combatant } from '@gf/combat'
 import { type Entity, type Game, Player, Transform, tune } from '@gf/core'
 
@@ -7,6 +8,8 @@ export const fallenTuning = tune('kit.fallen', {
   lie: 3,
   /** Seconds it takes to fade. */
   fade: 1.3,
+  /** Seconds a giant takes to go to pieces. */
+  giant: 3,
 })
 
 /**
@@ -31,7 +34,9 @@ export function clearFallen(game: Game): void {
         game.maybe('vfx')?.play('death-dissolve', { at, palette: 'fire', quiet: true, scale: height / 1.95 })
         game.maybe('anim')?.of(e)?.fade(0, fallenTuning.fade, [1, 0.42, 0.12])
       }
-      game.timeline.after(fallenTuning.fade, () => stillDead(e) && world.destroy(e))
+      const seconds = how !== 'fall' && bosses.has(kind) ? fallenTuning.giant : fallenTuning.fade
+      game.maybe('ai:view')?.leave(e, seconds)
+      game.timeline.after(seconds, () => stillDead(e) && world.destroy(e))
     })
   }
   events.on('combat:death', ({ entity }) => {

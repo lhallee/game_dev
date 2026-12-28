@@ -133,6 +133,7 @@ export class Life {
         old &&
         old.doing === task.doing &&
         old.radius === task.radius &&
+        old.acts === task.acts &&
         (old.at === task.at || (old.at && task.at && old.at.equals(task.at)))
       )
         return

@@ -9,7 +9,7 @@ import type { CameraService, Rig } from './service.ts'
 const v = new Vector3()
 const dir = new Vector3()
 const side = new Vector3()
-const SOLID = { layers: Layer.terrain | Layer.static }
+const SOLID = { layers: Layer.terrain | Layer.static | Layer.giant }
 
 /** Through the character's eyes. Hide the character's own head while this is in use. */
 export class FirstPersonRig implements Rig {

@@ -10,7 +10,7 @@ import {
   type TransformData,
   yawToDir,
 } from '@gf/core'
-import { Body, type Shape } from '@gf/physics'
+import { Body, Layer, type Shape } from '@gf/physics'
 import { Quaternion, Vector3 } from 'three'
 import { grown } from '../attacks/area.ts'
 import type { AttackDef, StrikeDef } from '../attacks/def.ts'
@@ -380,8 +380,7 @@ export class BossFight {
     this.ai.attach(entity, b.entity)
     let solid: Entity | null = null
     if (d.solid) {
-      // A layer of its own keeps the boss's bulk from blocking blades aimed at its parts.
-      solid = world.spawn(place(at.x, at.y, at.z), Body({ type: 'kinematic', shape: d.solid, layer: 4, surface: 'stone' }))
+      solid = world.spawn(place(at.x, at.y, at.z), Body({ type: 'kinematic', shape: d.solid, layer: Layer.giant, surface: 'stone' }))
       this.ai.attach(solid, b.entity)
     }
     return { def: d, entity, solid, broken: false, healing: 0, at: new Vector3(...d.at), turn: new Quaternion() }
@@ -448,6 +447,14 @@ export class BossFight {
     this.raiseFixtures(dt)
     for (const b of this.bosses) this.playStage(b, dt)
 
+    if (this.state === 'won') {
+      for (const b of this.bosses) {
+        if (b.parts.length === 0 || world.exists(b.entity)) continue
+        for (const { solid } of b.parts) if (solid !== null && world.exists(solid)) world.destroy(solid)
+        b.parts.length = 0
+      }
+      return
+    }
     if (this.state === 'waiting') {
       if (this.ai.crowd.players.some((p) => !p.body?.dead && this.distance(p) < this.radius * 0.82)) this.begin()
       return
@@ -880,13 +887,8 @@ export class BossFight {
     this.state = 'won'
     this.clear()
     const { world } = this.ai.game
-    for (const o of this.bosses) {
-      for (const p of o.parts) {
-        if (world.exists(p.entity)) world.destroy(p.entity)
-        if (p.solid !== null && world.exists(p.solid)) world.destroy(p.solid)
-      }
-      o.parts.length = 0
-    }
+    // Nothing is left to hit. Its bulk stays solid as long as the body lies there, and its model goes on asking where that is.
+    for (const o of this.bosses) for (const p of o.parts) if (world.exists(p.entity)) world.destroy(p.entity)
     this.arena(false)
     this.tell(b, 'won', '', 0, null)
   }

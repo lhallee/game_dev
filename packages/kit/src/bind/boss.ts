@@ -36,8 +36,14 @@ export function bindBosses(game: Game, bodies: Bodies): void {
           end()
         },
       })
-      const { name, title } = m.boss.def
-      const mine = bossIntro(camera, m.entity, { seconds: m.seconds, reveal: () => void screens.open('boss-intro', { name, title }) })
+      const { boss } = m
+      const { name, title, radius, parts = [] } = boss.def
+      const mine = bossIntro(camera, m.entity, {
+        seconds: m.seconds,
+        reveal: () => void screens.open('boss-intro', { name, title }),
+        reach: Math.max(radius, ...parts.map((p) => Math.hypot(p.at[0], p.at[2]) + p.radius)),
+        head: parts.some((p) => p.id === 'head') ? () => boss.toWorld(boss.part('head').at) : undefined,
+      })
       show = mine
       void mine.done.then(() => {
         if (show === mine) end()

@@ -1107,6 +1107,13 @@ class OrreryBody implements BossBody {
     }
   }
 
+  crumble(k: number) {
+    this.body.crumble(k, (at, size) => {
+      const fx = this.ctx.vfx.spawn({ at, palette: 'light', seconds: 1.4 })
+      fx.burst(glints, Math.round(5 + size * 9), { spread: size * 0.8 }).burst(embers, Math.round(4 + size * 9), { spread: size })
+    })
+  }
+
   dispose() {
     this.unhook()
     this.star.stop(0.3)

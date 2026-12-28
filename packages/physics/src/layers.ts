@@ -13,12 +13,17 @@ export const Layer = {
   trigger: 64,
   /** Small bits of debris. They hit the world and larger pieces but not each other, which keeps big collapses cheap. */
   crumb: 128,
+  /**
+   * The bulk of a huge creature. Characters stand on it and bump into it, and cameras stay out of it, but blades and
+   * glances pass, or nobody could ever hit or see what's behind its foot.
+   */
+  giant: 256,
 } as const
 
 export type LayerName = keyof typeof Layer
 
 /** Everything a character can stand on or bump into. */
-export const Solid = Layer.terrain | Layer.static | Layer.dynamic
+export const Solid = Layer.terrain | Layer.static | Layer.dynamic | Layer.giant
 export const AnyLayer = 0xffff
 
 const collidesWith: Record<number, number> = {
@@ -26,6 +31,7 @@ const collidesWith: Record<number, number> = {
   [Layer.static]: Layer.dynamic | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
   [Layer.dynamic]: Solid | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
   [Layer.character]: Solid,
+  [Layer.giant]: Layer.dynamic | Layer.debris | Layer.crumb | Layer.character | Layer.projectile,
   [Layer.debris]: Solid | Layer.debris | Layer.crumb,
   [Layer.crumb]: Solid | Layer.debris,
   [Layer.projectile]: Solid | Layer.character,

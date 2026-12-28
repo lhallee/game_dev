@@ -34,6 +34,8 @@ export class AiView {
   /** The model of each boss on screen. */
   readonly bodies = new Map<Boss, BossBody>()
   private readonly entities = new Map<Boss, Entity>()
+  /** Fallen bosses that are going to pieces. */
+  private readonly leaving = new Map<Boss, { time: number; seconds: number }>()
   private readonly unseen = new Set<string>()
   private readonly fixtures = new Map<Entity, { object: Object3D; gone?(): void }>()
   private readonly ctx: BodyContext
@@ -83,6 +85,15 @@ export class AiView {
     }
     return body
   }
+  /**
+   * A boss has been beaten and its last scene is over: let its model go to
+   * pieces, before the entity is removed. Does nothing for anyone whose body
+   * isn't drawn here.
+   */
+  leave(e: Entity, seconds: number) {
+    for (const [boss, own] of this.entities) if (own === e && !this.leaving.has(boss)) this.leaving.set(boss, { time: 0, seconds })
+  }
+
   /** An invisible boss is hard to track down, so say so once. */
   private missing(boss: Boss) {
     const look = boss.def.look ?? boss.def.id
@@ -100,6 +111,7 @@ export class AiView {
     body.object.removeFromParent()
     this.bodies.delete(boss)
     this.entities.delete(boss)
+    this.leaving.delete(boss)
   }
 
   private update(dt: number) {
@@ -111,6 +123,12 @@ export class AiView {
         const body = this.find(b)
         if (body) body.update(dt, b)
         else if (f.time > 3) this.missing(b)
+        const end = this.leaving.get(b)
+        if (!body || !end) continue
+        end.time += dt
+        const k = Math.min(1, end.time / end.seconds)
+        if (body.crumble) body.crumble(k)
+        else body.object.scale.setScalar(Math.max(0.001, 1 - k ** 3))
       }
     for (const b of [...this.bodies.keys()]) if (!world.exists(b.entity) || !ai.fights.includes(b.fight)) this.drop(b)
     world.each([Fixture, Transform], (e, f, t) => {

@@ -209,6 +209,30 @@ describe('balance and parts', () => {
   })
 })
 
+describe('a fallen giant', () => {
+  it('lies there solid until its body is taken away, and then nothing is left', async () => {
+    const { a, hero, boss, fight } = await start('the-warden')
+    a.run(0.5)
+    const { world } = a.game
+    const parts = [...boss.parts]
+    const solids = parts.flatMap((p) => (p.solid === null ? [] : [p.solid]))
+    expect(solids.length).toBe(6)
+    // Every phase has to begin before the next blow can count.
+    for (let i = 0; i < 30 && fight.state === 'fighting'; i++) {
+      hurt(a, fight, hero, 0.6)
+      a.run(1.5)
+    }
+    expect(a.until(() => fight.state === 'won', 10)).not.toBeNull()
+    // Nothing is left to hit, but its model can still ask where the parts are, and people can stand on them.
+    expect(parts.map((p) => world.exists(p.entity))).toEqual(parts.map(() => false))
+    expect(boss.part('body').at.y).toBeGreaterThan(0)
+    expect(solids.map((s) => world.exists(s))).toEqual(solids.map(() => true))
+    world.destroy(boss.entity)
+    a.run(0.2)
+    expect(solids.map((s) => world.exists(s))).toEqual(solids.map(() => false))
+  })
+})
+
 describe('two at once', () => {
   it('take turns, and the survivor may change', async () => {
     const twin = (id: string) =>

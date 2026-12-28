@@ -388,6 +388,17 @@ class WardenBody implements BossBody {
     lower.quaternion.setFromUnitVectors(DOWN, side.subVectors(hip.copy(ankle), knee).normalize())
   }
 
+  crumble(k: number) {
+    this.fires.stop(0.6)
+    this.body.crumble(k, (at, size) => {
+      const fx = this.ctx.vfx.spawn({ at, palette: 'stone', seconds: 1.6 })
+      debris(fx, Math.round(5 + size * 5), { speed: 0.5, size: 0.8 + size * 0.7, spread: size * 0.7, palette: 'stone' })
+      fx.burst(stones, Math.round(8 + size * 10), { size: 1.2, spread: size * 0.8 })
+      kick(fx, 0.6 + size, { thick: 0.8 })
+      fx.shake(0.08 + size * 0.08, 0.25)
+    })
+  }
+
   dispose() {
     for (const f of this.offs) f()
     this.fires.stop(0.3)

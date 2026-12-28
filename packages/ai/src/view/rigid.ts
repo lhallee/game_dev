@@ -33,6 +33,8 @@ export interface RigidOptions {
 export class RigidBody extends THREE.Group {
   readonly mesh: THREE.SkinnedMesh
   readonly part: Record<string, THREE.Bone> = {}
+  /** Radius of each part's model, in the order they were given. 0 for a part that only carries others. */
+  private readonly sizes: number[] = []
   /** Shines all over for a moment when set. For hits and bright spells. */
   readonly flash = uniform(new Color(0, 0, 0))
   private readonly env: Environment
@@ -50,6 +52,8 @@ export class RigidBody extends THREE.Group {
       this.part[p.id] = b
       bones.push(b)
       if (p.model) chunks.push({ geometry: o.lib.prepare(p.model.geometry, p.model.surfaces), bone: bones.length - 1 })
+      p.model?.geometry.computeBoundingSphere()
+      this.sizes.push(p.model?.geometry.boundingSphere?.radius ?? 0)
     }
     const geometry = join(chunks)
     // Parts wander far from where they started, so measuring once would hide them too early.
@@ -75,6 +79,25 @@ export class RigidBody extends THREE.Group {
   shine(color: ColorRepresentation, strength: number) {
     this.flash.value.set(color).multiplyScalar(strength / Math.max(0.1, this.env.exposure))
   }
+
+  /**
+   * Let it go to pieces, the last part first. `k` runs 0..1, and at 1 nothing
+   * is left. Call it after posing. `gone` hears where each larger part was.
+   */
+  crumble(k: number, gone: (at: Vector3, size: number) => void) {
+    const { bones } = this.mesh.skeleton
+    const n = bones.length
+    for (let i = n - 1; i >= 0; i--) {
+      const mine = k * (n + 1) - (n - 1 - i)
+      if (mine <= 0) break
+      if (mine < 1 || !this.crumbled.has(i)) {
+        if (!this.crumbled.has(i) && this.sizes[i] > 0.2) gone(bones[i].getWorldPosition(new Vector3()), this.sizes[i])
+        this.crumbled.add(i)
+      }
+      bones[i].scale.setScalar(Math.max(0.0001, 1 - mine * 2))
+    }
+  }
+  private readonly crumbled = new Set<number>()
 
   override dispose() {
     this.mesh.geometry.dispose()

@@ -36,6 +36,14 @@ function axes(s: Sitting) {
   return { along, across: new Vector3(-along.z * s.side, 0, along.x * s.side) }
 }
 
+/** Aim lower, so that the subject moves up in the picture by that many half pictures. */
+export function lift(s: Setup, by: number): Setup {
+  const down = s.from.distanceTo(s.look) * Math.tan((s.fov * DEG) / 2) * by
+  s.look.y -= down
+  if (s.lookTo) s.lookTo.y -= down
+  return s
+}
+
 const close: Framing = (s) => {
   const { along, across } = axes(s)
   const eyes = s.height * 0.91

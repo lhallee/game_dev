@@ -3,6 +3,7 @@ import type { StringTable } from '@gf/core'
 /** Words the kit itself shows. A game's own string table wins over these. */
 export const kitStrings: StringTable = {
   'hud.mana': 'Mana',
+  'use.talk': 'Talk',
   'toast.discovered': 'Discovered',
   'toast.questStarted': 'New quest',
   'toast.questDone': 'Quest complete',

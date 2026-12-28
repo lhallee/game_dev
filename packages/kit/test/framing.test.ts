@@ -1,11 +1,14 @@
 import { Game } from '@gf/core'
 import { physicsModule } from '@gf/physics'
-import { Vector3 } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
-import { coverOf, openShot, type Setup } from '../src/framing.ts'
+import { coverOf, framings, lift, openShot, type Setup } from '../src/framing.ts'
 
-let game: Game
-afterEach(() => game.dispose())
+let game: Game | undefined
+afterEach(() => {
+  game?.dispose()
+  game = undefined
+})
 
 /** Flat ground with nothing on it, and trees where the test says. */
 const stage = async (trees: { x: number; z: number; height?: number; clear?: number; radius?: number }[] = []) => {
@@ -25,6 +28,24 @@ const shot = (from: [number, number, number], to?: [number, number, number]): Se
   look: new Vector3(0, 1, 0),
   fov: 40,
   ...(to ? { to: new Vector3(...to) } : {}),
+})
+
+describe('conversations', () => {
+  it.each(['close', 'over-shoulder', 'two-shot'])('keep faces above the words, seen %s', (name) => {
+    // Someone short and stooped, spoken to by someone tall.
+    const [subject, other] = [new Vector3(0, 0, 0), new Vector3(0, 0, 1.8)]
+    const s = framings.get(name)?.({ subject, height: 1.45, facing: new Vector3(0, 0, 1), other, otherHeight: 1.8, side: 1 }) as Setup
+    lift(s, 0.3)
+    const camera = new PerspectiveCamera(s.fov, 16 / 9, 0.1, 100)
+    camera.position.copy(s.from)
+    camera.lookAt(s.look)
+    camera.updateMatrixWorld()
+    const eyes = new Vector3(0, 1.45 * 0.91, 0).project(camera)
+    // From -1 at the bottom of the picture to 1 at the top. The words begin at about -0.3.
+    expect(eyes.y).toBeGreaterThan(0.1)
+    expect(eyes.y).toBeLessThan(0.75)
+    expect(Math.abs(eyes.x)).toBeLessThan(0.6)
+  })
 })
 
 describe('scene cameras', () => {

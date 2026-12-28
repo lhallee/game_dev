@@ -164,6 +164,10 @@ export class Sky {
     return weather === 'climate' ? null : (weather ?? 'fair')
   }
 
+  /** Where the weather is worked out for: wherever the player was a moment ago. */
+  get place(): { readonly x: number; readonly z: number } {
+    return this.at
+  }
   get hour(): number {
     return this.game.maybe('story')?.clock.hour ?? this.hourAlone
   }

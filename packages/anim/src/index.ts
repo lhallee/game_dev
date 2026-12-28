@@ -2,17 +2,17 @@
 
 // Skeletons, solvers, and things that swing.
 export { B, HUMAN_BONES, MIRROR } from './bones.ts'
-// People and creatures, described as data.
-export { CAST, type CastName } from './cast.ts'
-export { type Clip, type ClipDef, clip, clips, defineClip, findClip, type Travel, Warp } from './clip/clip.ts'
-export { cycleTime, type GaitStyle, gaitPose, MOVE_STYLES } from './clip/gait.ts'
-export { type ArmPose, type LegPose, makePose, mergePose, type PoseDef } from './clip/posing.ts'
-export { defineSwing, type Hold, holds, type SwingShape, swingClip } from './clip/swing.ts'
 // Motion recorded from real people.
 export { type BvhOptions, commonName, parseBvh, Take, type TakeJoint, writeBvh } from './capture/bvh.ts'
 export type { CaptureOptions } from './capture/clean.ts'
 export { type Landmark, Recorder, type RecorderOptions } from './capture/recorder.ts'
 export { loadBvh, Recording, type RecordingOptions } from './capture/retarget.ts'
+// People and creatures, described as data.
+export { CAST, type CastName } from './cast.ts'
+export { type Clip, type ClipDef, clip, clips, defineClip, findClip, type Travel, Warp } from './clip/clip.ts'
+export { cycleTime, type GaitStyle, gaitPose, MOVE_STYLES } from './clip/gait.ts'
+export { type ArmPose, type LegPose, makePose, mergePose, type PoseDef, STAND } from './clip/posing.ts'
+export { defineSwing, type Hold, holds, type SwingShape, swingClip } from './clip/swing.ts'
 // Motion.
 export { type BeastPose, beastActs, CH, defineMotion, findMotion, type Motion, type MotionDef, motions } from './creature/acts.ts'
 export { type BeastAsset, type CreatureAsset, creatureAsset } from './creature/asset.ts'
@@ -29,6 +29,19 @@ export {
 } from './creature/define.ts'
 export type { HeadShape, HornDef } from './creature/head.ts'
 export { PRESETS } from './creature/presets.ts'
+// Crowds.
+export {
+  defineFolk,
+  dressFolk,
+  type Folk,
+  type FolkBody,
+  type FolkColoring,
+  type FolkOutfit,
+  type FolkPicks,
+  folk,
+  folkById,
+  plainFolk,
+} from './folk.ts'
 export { isCreature, type LookDef, looks } from './looks.ts'
 export type { BodyDef } from './model/body.ts'
 export { type CharacterDef, defineCharacter } from './model/character.ts'

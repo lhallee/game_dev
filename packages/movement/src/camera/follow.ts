@@ -34,7 +34,7 @@ const feel = tune('camera.follow', {
 
 /** Radius of the ball kept free around the camera. Larger than the distance to the near plane's corners. */
 const CLEAR = 0.2
-const SOLID = { layers: Layer.terrain | Layer.static }
+const SOLID = { layers: Layer.terrain | Layer.static | Layer.giant }
 /** How far ahead in time it plans, in seconds, so it is already moving when a corner arrives. */
 const AHEAD = 0.2
 /**

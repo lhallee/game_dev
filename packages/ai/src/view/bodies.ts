@@ -20,6 +20,8 @@ export interface BossBody {
   moment?(moment: string, seconds: number, boss: Boss): void
   /** What it's visibly doing now. See `ai:act`. */
   act?(act: string | null, seconds: number): void
+  /** After its last scene, go to pieces. Runs after `update`. `k` goes from 0 to 1, and at 1 nothing is left. */
+  crumble?(k: number): void
   dispose?(): void
 }
 

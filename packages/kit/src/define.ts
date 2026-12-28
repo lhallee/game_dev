@@ -57,6 +57,14 @@ export interface TownsDef {
   sites?: readonly TownSiteOptions[]
   /** Other houses in the same places. */
   seed?: number
+  /**
+   * The ordinary people who live there: how they look and dress, by the id of
+   * something made with `defineFolk` in @gf/anim. Default 'plain'. Where
+   * different people live, say who lives where, by the id of the settlement or
+   * the style of its homes: `{ default: 'farmers', harbor: 'sailors' }`. False
+   * leaves the streets to the story's own characters.
+   */
+  folk?: string | false | Readonly<Record<string, string | false>>
 }
 
 export interface PictureDef {

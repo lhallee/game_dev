@@ -6,6 +6,7 @@ import { Vector3 } from 'three'
 import { Ahead } from './ahead.ts'
 import { bearingToYaw } from './bearing.ts'
 import { bindBosses } from './bind/boss.ts'
+import { bindChatter } from './bind/chatter.ts'
 import { bindHud } from './bind/hud.ts'
 import { bindMap } from './bind/map.ts'
 import { bindMenus } from './bind/menus.ts'
@@ -25,8 +26,11 @@ import { bindHero, placeHero } from './hero.ts'
 import { Doorsteps, housedPlaces, openView } from './houses.ts'
 import { storyAt } from './later.ts'
 import { installModules, installUi, type Screen } from './modules.ts'
+import { Nearby } from './nearby.ts'
+import { bindSenses } from './senses.ts'
 import { Sky } from './sky.ts'
 import { Stage } from './stage.ts'
+import { Townsfolk } from './townsfolk.ts'
 import { groundAt } from './who.ts'
 
 /** Meters an hour on foot, for how late it is after traveling. */
@@ -50,6 +54,8 @@ export class Kit {
   readonly stage: Stage
   readonly sky: Sky
   readonly saves: SaveControls
+  /** The ordinary people of every town, or null in a world without them. */
+  readonly folk: Townsfolk | null
   state: KitState = 'loading'
 
   private readonly screen: Screen | null
@@ -58,6 +64,7 @@ export class Kit {
   private readonly orbit: OrbitRig | null
   private readonly soon: Ahead
   private readonly doors: Doorsteps
+  private readonly nearby: Nearby
   /** Counts comings and goings, so whatever was still on its way when the player left does nothing on arrival. */
   private turn = 0
   private framed = false
@@ -123,6 +130,7 @@ export class Kit {
     clearFallen(game)
     keepClear(game, housedPlaces(def, this.land.source))
     this.soon = new Ahead(game)
+    this.nearby = new Nearby(game)
     bindSettings(game, { quality: o.quality })
     bindHud(game)
     bindMenus(game)
@@ -131,6 +139,11 @@ export class Kit {
     bindMap(game, def.world.fastTravel === false ? undefined : (place) => this.depart(place))
     bindConsole(this)
     bindPhoto(game)
+    const { towns } = def.world
+    const peopled = game.maybe('ai') && towns !== false && towns?.folk !== false
+    this.folk = peopled ? new Townsfolk(game, this.bodies, sky, this.nearby, towns?.folk, (looks) => this.soon.prepare(looks)) : null
+    if (game.maybe('ai')) bindSenses(game, sky, this.nearby)
+    bindChatter(game, this.folk)
     this.saves = bindSaves(game, this.clock, (slot) => void this.load(slot))
     this.orbit = game.maybe('camera') ? new OrbitRig({ interactive: false }) : null
 
@@ -207,6 +220,7 @@ export class Kit {
     await this.land.load(x, z, 24)
     const { towns } = this.land.source as { towns?: Towns }
     const plans = await towns?.near(x - distance, z - distance, x + distance, z + distance)
+    this.nearby.around = { x, z }
     if (orbit) this.frame(orbit, x, z, distance, height, openView(plans ?? [], x, z, distance, bearingToYaw(facing)))
     if (!(await this.show(mine))) return
     this.state = 'title'
@@ -247,11 +261,10 @@ export class Kit {
     camera.snap()
   }
 
-  /** Begin the story from the start. */
   /**
-   * Begin. For trying things out, `from` names a later part of the story to
-   * begin at: an act, a chapter, or a beat. A simulated player plays up to
-   * there first, so quests, items, and everyone's memory fit.
+   * Begin the story from the start. For trying things out, `from` names a later
+   * part to begin at: an act, a chapter, or a beat. A simulated player plays up
+   * to there first, so quests, items, and everyone's memory fit.
    */
   async newGame(from?: string): Promise<void> {
     const mine = await this.leave(this.def.title)
@@ -351,6 +364,7 @@ export class Kit {
     this.state = 'loading'
     game.time.pause('kit')
     this.bodies.releaseAll()
+    this.folk?.clear()
     menus.loading.place.value = place || this.def.title
     menus.loading.step.value = 'load.land'
     menus.loading.progress.value = 0.55
@@ -386,6 +400,8 @@ export class Kit {
       if (mine !== this.turn) return false
       step('people', 0.85)
       this.cast.gather()
+      await this.settleFolk()
+      if (mine !== this.turn) return false
       const me = this.player
       const at = me === undefined ? undefined : game.world.need(me, Transform).position
       await this.soon.prepare([...this.bodies.looks(), ...(at ? this.soon.looksNear(at.x, at.z) : [])])
@@ -397,12 +413,21 @@ export class Kit {
     } else {
       await game.maybe('towns')?.settled()
       this.cast.gather()
+      await this.settleFolk()
     }
     step('shaders', 1)
     game.time.resume('kit')
     this.curtain.to(0, 0)
     screens.closeAll()
     return true
+  }
+
+  /** Have everyone in place who'd be out at this hour. */
+  private async settleFolk() {
+    const { here } = this.nearby
+    if (!here) return
+    await this.nearby.learn(here.x, here.z)
+    this.folk?.gather()
   }
 
   private followPlayer(yaw: number) {

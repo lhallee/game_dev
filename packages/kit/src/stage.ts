@@ -3,9 +3,12 @@ import { lookFrom, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
 import type { Bodies } from './bodies.ts'
-import { clearView, coverOf, fitFov, framings, openShot, type Setup, sittingFor } from './framing.ts'
+import { clearView, coverOf, fitFov, framings, lift, openShot, type Setup, sittingFor } from './framing.ts'
 import type { Sky } from './sky.ts'
 import { entityOf, groundAt } from './who.ts'
+
+/** In a conversation the words take the lower third of the screen, so faces belong this far above its middle, in half pictures. */
+const ABOVE_WORDS = 0.3
 
 /**
  * Holds one camera setup, moving slowly if it has somewhere to go. Cutting to
@@ -127,7 +130,7 @@ export class Stage {
       // While the player decides, look at them listening.
       if (view.choices.length && this.framing !== 'choice') {
         this.framing = 'choice'
-        this.shoot('over-shoulder', partner, me, view.dialogue, 12)
+        this.shoot('over-shoulder', partner, me, view.dialogue, 12, ABOVE_WORDS)
       }
       return
     }
@@ -141,7 +144,7 @@ export class Stage {
     if (this.speaker === line.who && !named && this.takes % 3 !== 2 && this.framing !== 'choice') return
     this.speaker = line.who
     this.framing = framing
-    this.shoot(framing, speaker, listener, view.dialogue, Math.max(3, line.seconds))
+    this.shoot(framing, speaker, listener, view.dialogue, Math.max(3, line.seconds), ABOVE_WORDS)
   }
 
   private speak(line: SpokenLine, how: string) {
@@ -159,7 +162,8 @@ export class Stage {
     if (how === 'scene' && !this.film.setup) this.shoot('two-shot', e, null, line.key, line.seconds)
   }
 
-  private shoot(name: string, subject: Entity | Vector3, other: Entity | null, seed: string, seconds: number) {
+  /** `raise` lifts the subject in the picture, in half pictures, to keep a face out from behind the words. */
+  private shoot(name: string, subject: Entity | Vector3, other: Entity | null, seed: string, seconds: number, raise = 0) {
     const framing = framings.get(name) ?? framings.get('wide')
     if (!framing) return
     const sitting = sittingFor(this.game, subject, other, seed)
@@ -170,6 +174,7 @@ export class Stage {
       setup = coverOf(this.game, across.from, across.look, across.fov) <= 0.2 ? across : openShot(this.game, setup)
     }
     clearView(this.game, setup.from, setup.look)
+    lift(setup, raise)
     this.film.cut(setup, seconds)
     this.take()
   }

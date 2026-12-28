@@ -16,6 +16,8 @@ export interface Task {
   /** Meters around it to look for a good spot, or to spread out. Default 5. */
   radius?: number
   pace?: Pace
+  /** Clips that show it, instead of the usual ones. At work it also decides which spots suit: someone who digs won't take the anvil. */
+  acts?: readonly string[]
 }
 
 /** What an activity looks like. */
@@ -167,8 +169,10 @@ export function* carryOut(me: Mind, task: Task): Script {
   const middle = task.at ?? me.home
   const radius = task.radius ?? 5
   // At work, everyone does what their own trade looks like.
-  const trade = task.doing === 'work' ? me.recall<PersonDef>('person')?.work : undefined
+  const trade = task.acts ?? (task.doing === 'work' ? me.recall<PersonDef>('person')?.work : undefined)
   const acts = trade?.length ? trade : a.acts
+  const suits = (s: Spot) =>
+    s.for.includes(task.doing) && (task.doing !== 'work' || !trade?.length || trade.includes(s.act) || s.owner === me.entity)
   try {
     for (;;) {
       if (a.run) {
@@ -176,7 +180,7 @@ export function* carryOut(me: Mind, task: Task): Script {
         yield 0.3
         continue
       }
-      const spot = life.spots.claim(me, task.doing, middle, radius + 3)
+      const spot = life.spots.claimAny(me, middle, radius + 3, suits)
       // Someone who's already in place stays there.
       const here = !spot && me.recall('settled') === task && me.gap(middle) <= radius + 1
       if (!here) {
