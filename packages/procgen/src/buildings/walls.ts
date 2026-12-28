@@ -42,6 +42,10 @@ export interface Run {
   shared?: readonly [boolean, boolean]
   /** Something carries on above it. */
   above: boolean
+  /** What stands on it lies in the same plane, so the seam between them shows. */
+  lip?: boolean
+  /** Openings in the walls around its left and right corners. Their X counts from the corner. */
+  turned?: readonly [Opening[], Opening[]]
 }
 
 export interface Cell {
@@ -49,9 +53,17 @@ export interface Cell {
   x1: number
   y0: number
   y1: number
+  /** Heights at the left and right edges where a panel next door has a corner. */
+  ties?: readonly [number[], number[]]
+  /** A strip at the top reaches up behind the wall above. */
+  lip?: boolean
 }
 
-/** Split a wall into panels around its openings. */
+/**
+ * Split a wall into panels around its openings. Old walls are bent, which moves
+ * corners but leaves edges straight. So where one panel has a corner, the panel
+ * next door needs one too, or a gap opens between them.
+ */
 export function cells(run: Run, maxW: number, maxH: number, o: { from?: number; to?: number; xs?: number[] } = {}): Cell[] {
   const lo = o.from ?? -run.length / 2
   const hi = o.to ?? run.length / 2
@@ -62,7 +74,9 @@ export function cells(run: Run, maxW: number, maxH: number, o: { from?: number; 
   for (const p of run.openings) for (const s of [-1, 1]) put(p.x + (s * p.w) / 2)
   for (const x of o.xs ?? []) put(x)
   xs.sort((a, b) => a - b)
-  const out: Cell[] = []
+  const columns: Cell[][] = []
+  // Heights where each column has a corner.
+  const marks: number[][] = []
   for (let i = 0; i + 1 < xs.length; i++) {
     const n = Math.max(1, Math.ceil((xs[i + 1] - xs[i]) / maxW - 0.05))
     const step = (xs[i + 1] - xs[i]) / n
@@ -70,23 +84,59 @@ export function cells(run: Run, maxW: number, maxH: number, o: { from?: number; 
       const [x0, x1] = [xs[i] + step * k, xs[i] + step * (k + 1)]
       const mid = (x0 + x1) / 2
       const holes = run.openings.filter((p) => Math.abs(p.x - mid) < p.w / 2).sort((a, b) => a.y - b.y)
+      const column: Cell[] = []
+      const heights: number[] = []
       let y = 0
       for (const p of [...holes, null]) {
         const end = p ? p.y : run.height
         if (end - y > 0.02) {
           const rows = Math.max(1, Math.round((end - y) / maxH))
-          for (let r = 0; r < rows; r++) out.push({ x0, x1, y0: y + ((end - y) * r) / rows, y1: y + ((end - y) * (r + 1)) / rows })
+          for (let r = 0; r < rows; r++) {
+            const [y0, y1] = [y + ((end - y) * r) / rows, y + ((end - y) * (r + 1)) / rows]
+            column.push({ x0, x1, y0, y1, lip: run.lip && !p && r === rows - 1 })
+            heights.push(y0, y1)
+          }
         }
-        if (p) y = p.y + p.h
+        if (p) {
+          y = p.y + p.h
+          heights.push(y - archRise(p))
+        }
       }
+      columns.push(column)
+      marks.push(heights)
     }
   }
-  return out
+  const beside = (i: number, c: Cell) => [...new Set(marks[i])].filter((y) => y > c.y0 + 0.004 && y < c.y1 - 0.004).sort((a, b) => a - b)
+  return columns.flatMap((column, i) => column.map((c): Cell => ({ ...c, ties: [beside(i - 1, c), beside(i + 1, c)] })))
+}
+
+/** How far a lip reaches up, and how far behind the face it ends. Meters. */
+const LIP = [0.012, 0.004] as const
+
+/** A panel as a solid, with its faces in the order of `boxFaces`. */
+function solid({ x0, x1, y0, y1, ties = [[], []], lip }: Cell, z0: number, z1: number): Poly {
+  const verts: V3[] = []
+  const put = (x: number, y: number, z: number) => verts.push([x, y, z]) - 1
+  // Corners up the front left, front right, back left, and back right edges.
+  const [a, b, c, d] = [0, 1, 2, 3].map((k) => [y0, ...ties[k % 2], y1].map((y) => put(k % 2 ? x1 : x0, y, k < 2 ? z1 : z0)))
+  const down = (edge: number[]) => edge.slice(1).reverse()
+  const top = (edge: number[]) => edge[edge.length - 1]
+  const [left, right] = lip ? [x0, x1].map((x) => [put(x, y1 + LIP[0], z1 - LIP[1])]) : [[], []]
+  const faces = [
+    [b[0], ...d, ...right, ...down(b)],
+    [c[0], ...a, ...left, ...down(c)],
+    [left[0] ?? top(a), right[0] ?? top(b), top(d), top(c)],
+    [c[0], d[0], b[0], a[0]],
+    [a[0], ...b, ...down(a)],
+    [d[0], ...c, ...down(d)],
+  ]
+  if (lip) faces.push([top(a), top(b), right[0], left[0]])
+  return { verts, faces }
 }
 
 /** A box in wall space, cut to the roofline. Returns null when nothing is left. */
 export function block(run: Run, c: Cell, z0: number, z1: number): Poly | null {
-  let p = boxPoly(c.x1 - c.x0, c.y1 - c.y0, z1 - z0, [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (z0 + z1) / 2])
+  let p = solid(c, z0, z1)
   if (run.clip) {
     const whole = p
     p = run.clip(p)
@@ -96,7 +146,8 @@ export function block(run: Run, c: Cell, z0: number, z1: number): Poly | null {
 }
 
 export function slab(b: Builder, run: Run, c: Cell, z0: number, z1: number, o: BoxOptions & { axis?: number } = {}): boolean {
-  const p = block(run, c, z0, z1)
+  // Beveled parts show their joints anyway, and nobody sees a gap from far away.
+  const p = block(run, o.bevel === 0 && b.level < 2 ? c : { ...c, ties: undefined, lip: false }, z0, z1)
   if (p) b.poly(p, o)
   return p !== null
 }
@@ -209,10 +260,13 @@ function skin(
 function line(b: Builder, run: Run, c: Cell, thick: number, deep: number, surface: string, outer: BoxOptions) {
   const end = run.length / 2 - (run.corners ? thick : 0)
   const [x0, x1] = [Math.max(c.x0, -end), Math.min(c.x1, end)]
-  const [z0, z1] = [-thick, -thick + deep]
-  if (x1 - x0 > 0.01) slab(b, run, { ...c, x0, x1 }, z0, z1, { surface, bevel: 0, even: true, tint: '#ffffff' })
-  if (c.x0 < -end - 0.01) slab(b, run, { ...c, x1: Math.min(c.x1, -end) }, z0, z1, outer)
-  if (c.x1 > end + 0.01) slab(b, run, { ...c, x0: Math.max(c.x0, end) }, z0, z1, outer)
+  const part = (a: number, d: number, o: BoxOptions) => {
+    const ties = [a > c.x0 ? [] : (c.ties?.[0] ?? []), d < c.x1 ? [] : (c.ties?.[1] ?? [])] as const
+    slab(b, run, { ...c, x0: a, x1: d, ties, lip: false }, -thick, -thick + deep, o)
+  }
+  if (x1 - x0 > 0.01) part(x0, x1, { surface, bevel: 0, even: true, tint: '#ffffff' })
+  if (c.x0 < -end - 0.01) part(c.x0, Math.min(c.x1, -end), outer)
+  if (c.x1 > end + 0.01) part(Math.max(c.x0, end), c.x1, outer)
 }
 
 /** The wall above a round or pointed opening. */
@@ -470,10 +524,18 @@ defineWall('masonry', (b, w) => {
   const n = Math.max(1, Math.round(run.height / tall))
   const h = run.height / n
   const tones = ['#ffffff', '#ece6da', '#ddd8cf', '#f3ead8']
-  for (const s of corners(run))
+  // They stop short of the frame around an opening.
+  const fit = (want: number, openings: Opening[], y: number) => {
+    const by = openings.filter((p) => y + h > p.y - 0.08 && y < p.y + p.h + 0.12)
+    return Math.max(0.16, Math.min(want, ...by.map((p) => p.x - p.w / 2 - (p.style.frame === 'stone' ? 0.24 : 0.08))))
+  }
+  for (const s of corners(run)) {
+    const here = run.openings.map((p) => ({ ...p, x: run.length / 2 - s * p.x }))
+    const turned = run.turned?.[s < 0 ? 0 : 1] ?? []
     for (let i = 0; i < n; i++) {
       const long = (i + run.floor * n) % 2 === 0
-      const [wx, wz] = long ? [0.52, 0.3] : [0.3, 0.52]
+      const wx = fit(long ? 0.52 : 0.3, here, i * h)
+      const wz = fit(long ? 0.3 : 0.52, turned, i * h)
       const tint = tones[Math.floor(c.rng.float() * tones.length)]
       b.piece('stone', () =>
         b.box([wx, h - 0.012, wz], {
@@ -485,6 +547,7 @@ defineWall('masonry', (b, w) => {
         }),
       )
     }
+  }
 })
 
 /** Corner radius of a soft wall, as a share of its thickness. */
@@ -496,17 +559,15 @@ defineWall('smooth', (b, w) => {
   const r = t * SOFT
   const ends = run.corners && !run.round && !run.clip ? corners(run) : []
   const edge = (s: number) => (s * run.length) / 2 - (ends.includes(s) ? s * r : 0)
-  skin(b, w, 1.4, 1.2, { from: edge(-1), to: edge(1) })
+  const tall = 1.2
+  skin(b, w, 1.4, tall, { from: edge(-1), to: edge(1) })
   for (const p of run.openings) spandrel(b, w, p, 0)
-  // Round corners, as if shaped by hand.
+  // Round corners, as if shaped by hand, with as many rows as the panels beside them.
+  const rows = Math.max(1, Math.round(run.height / tall))
   for (const s of ends)
     b.piece(materialOf(style.surface), () =>
       b.lathe(
-        [
-          [r, 0],
-          [r, run.height / 2],
-          [r, run.height],
-        ],
+        Array.from({ length: rows + 1 }, (_, i): V2 => [r, (run.height * i) / rows]),
         {
           at: [edge(s), 0, -r],
           surface: style.surface,

@@ -199,7 +199,7 @@ function block(b: Builder, c: BuildContext, style: BuildingStyle, q: Block) {
         floor(b, c, style, q, w, d, f)
         if (out && f) jettyBeams(b, c, style, w, d, q.jetty, y)
         if (q.round) roundWalls(b, c, style, q, ws, f, h)
-        else walls(b, c, style, q, ws, w, d, f, h)
+        else walls(b, c, style, q, ws, w, d, f, h, roof.gables)
       })
       y += h
     })
@@ -264,7 +264,18 @@ function plan(style: BuildingStyle, q: Block, side: number, f: number, length: n
   }
 }
 
-function walls(b: Builder, c: BuildContext, style: BuildingStyle, q: Block, ws: WallStyle, w: number, d: number, f: number, h: number) {
+function walls(
+  b: Builder,
+  c: BuildContext,
+  style: BuildingStyle,
+  q: Block,
+  ws: WallStyle,
+  w: number,
+  d: number,
+  f: number,
+  h: number,
+  gables: RoofShape['gables'],
+) {
   const inside = Boolean(style.enterable) && q.key === 'main'
   const lining = inside
     ? ws.kind === 'logs'
@@ -285,8 +296,15 @@ function walls(b: Builder, c: BuildContext, style: BuildingStyle, q: Block, ws: 
     // Side walls fit between the front and back ones.
     const length = front ? w : ws.kind === 'logs' ? d : d - ws.thick * 2 * (ws.kind === 'smooth' ? SOFT : 1)
     const run = plan(style, q, side, f, length, h, f === q.floors.length - 1)
+    run.lip = run.above || gables[side] !== null
     run.corners = front
-    if (front) run.shared = side ? [shared(q, 3), shared(q, 1)] : [shared(q, 1), shared(q, 3)]
+    if (front) {
+      run.shared = side ? [shared(q, 3), shared(q, 1)] : [shared(q, 1), shared(q, 3)]
+      const deep = d - ws.thick * 2
+      const around = (step: 1 | 3) =>
+        plan(style, q, (side + step) % 4, f, deep, h, true).openings.map((p) => ({ ...p, x: d / 2 - (step === 1 ? p.x : -p.x) }))
+      run.turned = [around(1), around(3)]
+    }
     const yaw = YAW[side]
     b.group({ at: [Math.sin(yaw) * out, 0, Math.cos(yaw) * out], turn: yaw }, () => {
       wall(b, c, ws, run, lining)
@@ -356,6 +374,7 @@ function roundWalls(b: Builder, c: BuildContext, style: BuildingStyle, q: Block,
     round: true,
     corners: false,
     above: true,
+    lip: true,
   }
   b.bend(ring(r), () => {
     wall(b, c, ws, run)

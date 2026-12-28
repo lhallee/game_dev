@@ -85,7 +85,9 @@ export default demo({
     env.clouds.cover = 0.4
     env.fog.density = 0.0016
     env.fog.height = 60
-    env.fog.dust = 0.002
+    env.fog.dust = 0.0008
+    // Pale stone in full sun would lose its color at the usual exposure.
+    env.exposureBias = -0.55
     env.rebuildSky()
     look([0.4, 1.7, 20.5], [0, 5.4, -4], 46)
   },

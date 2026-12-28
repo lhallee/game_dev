@@ -48,7 +48,8 @@ for (const a of house.anchors) if (a.kind === 'light') addLamp(a.at, a.color, a.
 
 Windows and lanterns light up by themselves at sunset, and look equally bright on screen at any hour. `lightUniforms`
 sets how bright. To light their surroundings too, give a three.js light an `intensity` of
-`a.power * Math.PI / render.environment.exposure`.
+`a.power * Math.PI / render.environment.exposure`. Hang it a little below a paper lantern, not inside, or it burns out
+the panes.
 
 `surfaces.copies([{ model, matrices }])` draws many copies with instancing.
 

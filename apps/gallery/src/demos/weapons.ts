@@ -254,10 +254,10 @@ export default demo({
     }
     for (const s of [-1, 1]) {
       const fire = thing('brazier', s * 1.62, BACK + 1.35, { variant: 'iron', yaw: s * 0.6 })
-      light(fire.model, fire.object, { gain: 0.9, reach: 9, glow: 0.35, flicker: 1 })
+      light(fire.model, fire.object, { gain: 0.75, reach: 9, glow: 0.35, flicker: 1 })
       burn(fire.model, fire.object)
       const hung = thing('lantern', s * 2.75, BACK + 1.7, { variant: 'hanging', y: 4.05 })
-      light(hung.model, hung.object, { gain: 2.4, reach: 6, glow: 0.3 })
+      light(hung.model, hung.object, { gain: 1.7, reach: 6, glow: 0.3, below: 0.4 })
       thing('banner', s * (SIDE - 0.02), BACK + 4.1, { variant: 'wall', y: 3.9, yaw: (s * PI) / 2, color: s < 0 ? '#7c2f35' : '#2f4a72' })
     }
     thing('rug', 0, -0.75, { length: 4.6, yaw: PI / 2, y: 0.003, color: '#7d2f36' })
@@ -317,6 +317,7 @@ export default demo({
     env.moonPhase = 1
     env.clouds.cover = 0.1
     env.fog.dust = 0.05
+    env.exposureBias = -0.25
     env.rebuildSky()
     render.skyLightGain = 0.4
     look([0.4, 1.72, 2.7], [0, 1.88, BACK], 47)

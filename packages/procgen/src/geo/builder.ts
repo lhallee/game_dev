@@ -3,7 +3,7 @@ import type { Shape, StructureMaterial, StructurePlan } from '@gf/physics'
 import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import { surfaceFit } from '../surfaces/layout.ts'
 import { type Anchor, type AnchorKind, type Collider, finishModel, type Model, type ModelOptions } from './model.ts'
-import { boxPoly, faceNormal, type Poly, rockPoly, tidy } from './poly.ts'
+import { boxPoly, faceNormal, faceTriangles, type Poly, rockPoly, tidy } from './poly.ts'
 import {
   add,
   ccw,
@@ -1051,7 +1051,10 @@ export class Builder {
       for (let i = 0; i < nf; i++) {
         const first = this.count
         for (const k of faces[i]) put(v[k], normals[i], i, 0)
-        for (let k = 1; k < faces[i].length - 1; k++) this.tri(lists[i], first, first + k, first + k + 1)
+        if (faces[i].length > 4) {
+          const t = faceTriangles(v, faces[i])
+          for (let k = 0; k < t.length; k += 3) this.tri(lists[i], first + t[k], first + t[k + 1], first + t[k + 2])
+        } else for (let k = 1; k < faces[i].length - 1; k++) this.tri(lists[i], first, first + k, first + k + 1)
       }
       return
     }

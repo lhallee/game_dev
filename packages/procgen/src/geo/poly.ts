@@ -97,6 +97,44 @@ export function cut(p: Poly, normal: V3, d: number): Poly {
   return { verts, faces }
 }
 
+/**
+ * Triangles for a convex face, as places in its loop. Picks the least stretched
+ * ones, so a corner in the middle of a straight edge never gets a flat triangle.
+ */
+export function faceTriangles(verts: readonly V3[], face: readonly number[]): number[] {
+  const n = face.length
+  const cost = new Float64Array(n * n)
+  const via = new Uint8Array(n * n)
+  const stretched = (i: number, j: number, k: number) => {
+    const [a, b, c] = [verts[face[i]], verts[face[j]], verts[face[k]]]
+    const [u, v, w] = [sub(b, a), sub(c, b), sub(a, c)]
+    const area = cross3(u, v)
+    return (dot3(u, u) + dot3(v, v) + dot3(w, w)) / (Math.sqrt(dot3(area, area)) + 1e-9)
+  }
+  for (let span = 2; span < n; span++)
+    for (let i = 0; i + span < n; i++) {
+      const j = i + span
+      let best = Number.POSITIVE_INFINITY
+      for (let k = i + 1; k < j; k++) {
+        const total = cost[i * n + k] + cost[k * n + j] + stretched(i, k, j)
+        if (total >= best) continue
+        best = total
+        via[i * n + j] = k
+      }
+      cost[i * n + j] = best
+    }
+  const out: number[] = []
+  const split = (i: number, j: number) => {
+    if (j - i < 2) return
+    const k = via[i * n + j]
+    out.push(i, k, j)
+    split(i, k)
+    split(k, j)
+  }
+  split(0, n - 1)
+  return out
+}
+
 /** Merge corners that nearly touch, so bevels have room. */
 export function tidy(p: Poly, min: number): Poly {
   const map: number[] = []

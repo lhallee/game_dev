@@ -13,7 +13,9 @@ export function lantern(b: Builder, at: V3, o: { scale?: number; color?: string;
     b.use({ surface: 'iron', bevel: 0.0025 })
     b.box([w + 0.03, 0.018, w + 0.03], { at: [0, y, 0] })
     b.box([w + 0.005, 0.014, w + 0.005], { at: [0, y + 0.016, 0] })
-    for (const x of [-1, 1]) for (const z of [-1, 1]) b.box([0.013, h, 0.013], { at: [(x * w) / 2, y + 0.02, (z * w) / 2], from: 'base' })
+    // Without its frame, a lantern in the distance is only a bright box.
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) b.box([0.013, h, 0.013], { at: [(x * w) / 2, y + 0.02, (z * w) / 2], from: 'base', keep: true })
     b.box([w + 0.034, 0.014, w + 0.034], { at: [0, y + h + 0.026, 0] })
     b.box([w + 0.03, 0.075, w + 0.03], { at: [0, y + h + 0.033, 0], from: 'base', top: [0.3, 0.3] })
     b.cylinder(0.02, 0.026, { at: [0, y + h + 0.105, 0], segments: 10 })
@@ -28,8 +30,8 @@ export function lantern(b: Builder, at: V3, o: { scale?: number; color?: string;
           bevel: 0,
           wear: 0,
         })
-        b.box([0.006, h, 0.006], { at: [0, y + 0.02 + h / 2, w / 2] })
-        b.box([w, 0.006, 0.006], { at: [0, y + 0.02 + h * 0.5, w / 2] })
+        b.box([0.006, h, 0.006], { at: [0, y + 0.02 + h / 2, w / 2], keep: b.level < 2 })
+        b.box([w, 0.006, 0.006], { at: [0, y + 0.02 + h * 0.5, w / 2], keep: b.level < 2 })
       })
     b.cylinder(0.026, 0.09, { at: [0, y + 0.02, 0], surface: 'paper', tint: '#fff0c8', lamp: 1, segments: 9 })
     b.anchor('light', [0, y + 0.12, 0], { color: o.color ?? WARM, power: o.power ?? 1.1 })

@@ -57,7 +57,7 @@ const valley: [style: string, x: number, z: number, yaw: number][] = [
 export default demo({
   title: 'Modular facades',
   about:
-    'Every house is built from a floor plan, a list of parts, and a seed: walls, doors, windows, braces, dormers, and roofs. Double-click to build the street again. Add &view=valley to see every style.',
+    'Every house is built from a floor plan, a list of parts, and a seed: walls, doors, windows, braces, dormers, and roofs. Double-click to build the street again. Add &show=valley to see every style.',
   techniques: ['modular-facades', 'pbr-textures', 'procedural-instancing'],
   shotAt: 0.2,
   async setup(ctx) {
@@ -66,7 +66,7 @@ export default demo({
     const { put, light, floor } = showroom(ctx)
     const { environment: env } = render
     const flora = new Flora(render)
-    const all = q.get('view') === 'valley'
+    const all = q.get('show') === 'valley'
     const height = (x: number, z: number) => {
       const far = Math.hypot(x, z + 30)
       const hills = smoothstep(75, 420, far) * (30 + rolling(x, z, 190, 5) * 40)

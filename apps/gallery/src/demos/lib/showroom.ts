@@ -28,6 +28,8 @@ export interface LampOptions {
   flicker?: number
   /** Only the first few of the model's lights. Every light costs time on every pixel. */
   most?: number
+  /** Meters below the marked point. A light inside a paper lantern burns out its panes. */
+  below?: number
 }
 
 /** The yaw that turns a model at one spot to face another. */
@@ -77,9 +79,11 @@ export function showroom({ game, render }: DemoContext) {
     /** Turn on a placed model's own lights. */
     light(model: Model, object: THREE.Object3D, o: LampOptions = {}) {
       const list = model.anchors.filter((a) => a.kind === 'light').slice(0, o.most)
-      return list.map((a) =>
-        lamp(new THREE.Vector3(...a.at).applyMatrix4(object.matrixWorld), a.color ?? '#ffc06a', (a.power ?? 1) * (o.gain ?? 1), o),
-      )
+      return list.map((a) => {
+        const at = new THREE.Vector3(...a.at).applyMatrix4(object.matrixWorld)
+        at.y -= o.below ?? 0
+        return lamp(at, a.color ?? '#ffc06a', (a.power ?? 1) * (o.gain ?? 1), o)
+      })
     },
     /** Set a placed model's own fires burning. Needs the effects module. */
     burn(model: Model, object: THREE.Object3D) {
@@ -143,6 +147,8 @@ export function field({ render }: DemoContext, o: FieldOptions = {}): THREE.Mesh
       out.flowers = smoothstep(0.7, 0.2, n)
     },
   })
+  // A map fills up over a few seconds, nearest squares first. A page should start with all of it.
+  map.settle(0, 0)
   new Grass(render, map, grass)
   // Soil barely shines. At full strength, a low lamp would draw its highlight across the ground with a hard edge.
   const m = new SurfaceMaterial({ roughness: 0.95, specularIntensity: 0.15, traits: { rim: 0, wrap: 0.3 } })
