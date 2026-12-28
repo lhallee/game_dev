@@ -1,7 +1,16 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { smoothstep } from '../../packages/core/src/index.ts'
-import { anomalyAt, Climate, formatYear, sunTimes } from '../../packages/world/src/geo/index.ts'
+import {
+  anomalyAt,
+  Climate,
+  calendarAt,
+  formatDate,
+  formatYear,
+  type GameDate,
+  sunTimes,
+  toCalendar,
+} from '../../packages/world/src/geo/index.ts'
 import type { LandSource } from '../../packages/world/src/source.ts'
 import { bearingBetween, directionOf, type LandSurvey, type Site, surveyLand, type Way } from '../../packages/world/src/survey/index.ts'
 import { townCustoms } from '../../packages/world/src/towns/index.ts'
@@ -22,7 +31,8 @@ export interface NewLand {
   earth: Awaited<ReturnType<typeof earthFor>>
   /** Folder of the baked land, inside the game's `public/land`. */
   name: string
-  date: { year: number; month: number; day: number }
+  /** The first day, in the calendar people there went by. */
+  date: Omit<GameDate, 'hour'>
   /** When the story begins, a while after sunrise. */
   hour: number
   /** Compass degrees from the village toward the road. */
@@ -73,8 +83,11 @@ export async function chooseLand(o: NewLandOptions, say: (line: string) => void)
     )
   const { village, hill, road, length, climb, known } = found
 
-  const sun = sunTimes(geo(village).lat, geo(village).lon, { year, month, day, hour: 12 })
-  const hour = sun.rise !== null ? Math.min(11, Math.max(5, Math.round((sun.rise + 1) * 2) / 2)) : sun.dayLength === 0 ? 11.5 : 7.5
+  const calendar = calendarAt(setup.era, place.lat, place.lon)
+  const noon: GameDate = { year, month, day, hour: 12, calendar }
+  const sun = sunTimes(geo(village).lat, geo(village).lon, noon)
+  // Two hours after sunrise the light is still low and warm, but hills and houses no longer keep the village dark.
+  const hour = sun.rise !== null ? Math.min(11, Math.max(5, Math.round((sun.rise + 2) * 2) / 2)) : sun.dayLength === 0 ? 11.5 : 7.5
   const climate = await Climate.load()
   // How people build in the next town says more than the weather does.
   const near = known ?? towns.filter((t) => townCustoms.styles.includes(t.style))[0]
@@ -89,7 +102,7 @@ export async function chooseLand(o: NewLandOptions, say: (line: string) => void)
     title,
     earth,
     name: setup.slug,
-    date: { year, month, day },
+    date: { year, month, day, calendar },
     hour,
     facing,
     houses,
@@ -104,6 +117,9 @@ export async function chooseLand(o: NewLandOptions, say: (line: string) => void)
       `Hill      ${hill.about}`,
       `Road      ${Math.round(length / 10) * 10} m, ${directionOf(facing)} from the village, and ${Math.round(climb)} m up`,
       `Light     ${sun.rise === null ? (sun.dayLength === 0 ? 'the sun doesn’t rise that day' : 'the sun doesn’t set that day') : `the sun rises at ${clock(sun.rise)}`}, and the story begins at ${clock(hour)}`,
+      ...(calendar === 'julian'
+        ? [`Calendar  Julian, as people there used it. Their ${formatDate(noon)} is our ${formatDate(toCalendar(noon, 'gregorian'))}`]
+        : []),
       `Houses    ${houses}${o.houses || known ? '' : near ? `, as in ${near.name}. --houses picks another` : ', a guess from the climate. --houses picks another'}`,
       `Map       ${map}`,
     ],
@@ -247,18 +263,18 @@ async function drawStart(land: LandSource, setup: Setup, s: Start, out: string) 
 /** The game's `src/world.ts`. `packs` once the land has been baked. */
 export function worldFile(l: NewLand, packs: boolean): string {
   const [place] = l.setup.places
-  const { year, month, day } = l.date
+  const { year, month, day, calendar } = l.date
   const known = l.setup.era.packs.length > 0
   const source = ['frame', 'era: date.year', 'date', ...(packs ? [`packs: 'land/${l.name}'`] : [])]
   return `import type { WorldDef } from '@gf/kit'
-import { earthSource, placeFrame } from '@gf/world'
+import { earthSource, type GameDate, placeFrame } from '@gf/world'
 ${known ? `// What is known about this place in that year: ${l.setup.era.packs.map((p) => p.id).join(', ')}.\nimport '@gf/world/eras'\n` : ''}
 /**
  * ${l.title}, in ${formatYear(year)}, at true scale.
  * ${known ? 'Its towns, coast, and fields come from an era pack.' : 'Its coast and forests follow general rules. For towns that stood there and\n * shores that have moved, write an era pack: docs/WORLD.md says how.'}
  */
 const frame = placeFrame({ lat: ${round(place.lat, 5)}, lon: ${round(place.lon, 5)} })
-const date = { year: ${year}, month: ${month}, day: ${day}, hour: ${l.hour} }
+${calendar === 'julian' ? '// In the Julian calendar, which people there still went by.\n' : ''}const date: GameDate = { year: ${year}, month: ${month}, day: ${day}, hour: ${l.hour}${calendar === 'julian' ? ", calendar: 'julian'" : ''} }
 
 export const world: WorldDef = {
   land: earthSource({ ${source.join(', ')} }),
@@ -266,8 +282,8 @@ export const world: WorldDef = {
   hour: date.hour,
   facing: ${l.facing},
   weather: 'climate',
-  ${l.guessed ? '// A guess from the climate. Find out what people built here.\n  ' : ''}towns: { style: '${l.houses}' },
-  roads: [{ id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] }],
+  $l.guessed ? '// A guess from the climate. Find out what people built here.\n  ' : ''style: '${l.houses}' ,
+  roads: [id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] ],
 }
 
 /**
