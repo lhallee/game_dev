@@ -51,6 +51,8 @@ Three things to read off it:
 
 With `--browser`, software drawing competes for the same processor, and now and then the game has to wait for it. The report says when it did. Trust the order and the amounts there more than the longest frames.
 
+Without a page, the first blow against a house makes all its pieces on the spot, which can take half a second. A page does that ahead of time, a little per frame. So before fixing a long frame full of `destruction` or `combat contact`, see whether `--browser` shows it too. The same goes for `worstStepMs` in playtest reports.
+
 ## 3. Find it
 
 | Symptom | Usual cause | Fix |

@@ -4,7 +4,9 @@ Everything needed to make high-quality browser games on WebGPU: an engine split 
 
 Pick a place and a year, and that region of the real Earth becomes the map at 1:1 scale, as it was then. Or invent a land. Either way you start with fast, flowing movement, precise melee, magic that changes the world around it, and the menus, quests, people, bosses, and progression a full game needs.
 
-![A few pages from the gallery](docs/images/gallery.webp)
+![Fifteen scenes: mountains, a spell like a small sun, a clockwork boss, the four seasons, a sword fight, a real fjord, a tidal wave, a forest, a stone giant, a collapsing house, a village, a wall run, a beach, a rune circle, and a map](docs/images/gallery.webp)
+
+Every picture is drawn live by the engine: pages of the gallery, and the first boss of the starter game. The ridge in the second row looks out over the real Geirangerfjord in Norway.
 
 ## Start
 
