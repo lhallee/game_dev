@@ -24,8 +24,10 @@ import {
   plantsModule,
   type Roads,
   townsModule,
+  withClearings,
 } from '@gf/world'
 import { castSettings } from './bind/settings.ts'
+import { clearingsOf } from './clearings.ts'
 import { type GameDef, noContent, type Part } from './define.ts'
 import { withHouses } from './houses.ts'
 import { kitStrings } from './strings.ts'
@@ -96,7 +98,7 @@ export async function installModules(
   if (has('destruction')) await game.use(destructionModule(), mechanicsModule())
   if (screen) await game.use(vfxModule())
   if (screen && has('destruction')) await game.use(destructionViewModule())
-  const source = withHouses(def, withWays(def, land))
+  const source = withHouses(def, withWays(def, withClearings(land, clearingsOf(def, land))))
   await game.use(landModule({ source, palette: def.world.season, water: def.world.water }))
   if (source.towns || (source as { roads?: Roads }).roads) await game.use(townsModule())
   if (has('plants') && def.world.plants !== false)

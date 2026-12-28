@@ -36,6 +36,8 @@ export interface SkyOptions {
    * real land. A name holds that weather until the story changes it.
    */
   weather?: 'climate' | WeatherKind
+  /** Meters of snow on the ground, whatever the weather. */
+  snow?: number
   seed?: number
   /** Beats the story can switch between with `color`, and 'calm' when it asks for nothing. */
   colors?: ColorScript
@@ -100,6 +102,8 @@ const UNSAID = new Clock().weather
 export class Sky {
   /** The weather right now. Read-only for games; change it with `story.clock.setWeather` or `set`. */
   readonly now: WeatherState = structuredClone(weathers.fair)
+  /** Meters of snow that lie even on a clear day. A climate or a snowstorm can only add to it. */
+  snow: number
   private readonly game: Game
   private readonly o: SkyOptions
   private readonly climate: Climate | null
@@ -130,6 +134,7 @@ export class Sky {
     this.o = o
     this.climate = climate
     this.hourAlone = o.hour ?? 9
+    this.snow = o.snow ?? 0
     this.held = this.opening()
     const render = game.maybe('render')
     if (render && o.colors) this.colors = render.playColorScript(o.colors)
@@ -143,12 +148,14 @@ export class Sky {
     game.saves.register({
       key: 'kit.sky',
       version: 1,
-      save: () => ({ held: this.held }),
-      load: (d: { held: WeatherKind | null }) => {
+      save: () => ({ held: this.held, snow: this.snow }),
+      load: (d: { held: WeatherKind | null; snow?: number }) => {
         this.held = d.held
+        this.snow = d.snow ?? o.snow ?? 0
       },
       reset: () => {
         this.held = this.opening()
+        this.snow = o.snow ?? 0
         this.word = UNSAID
         this.jump()
       },
@@ -204,9 +211,17 @@ export class Sky {
   }
 
   private goal(): WeatherState {
-    if (this.held) return weathers[this.held]
     const { date } = this
-    return (date && this.forecast()?.at(date)) || weathers.fair
+    const real = date && this.forecast()?.at(date)
+    const sky = this.held ? weathers[this.held] : real || weathers.fair
+    const lying = Math.max(real ? real.snowDepth : 0, this.snow)
+    // A story can clear the sky within the hour, but not the snow off the ground, or the cold out of the air.
+    const air = real ? real.temperature : Math.min(sky.temperature, lying > 0 ? -2 : 99)
+    return {
+      ...sky,
+      temperature: sky.snowfall > 0 ? Math.min(air, sky.temperature) : sky.rain > 0 ? Math.max(air, 1) : air,
+      snowDepth: Math.max(sky.snowDepth, lying),
+    }
   }
 
   /**

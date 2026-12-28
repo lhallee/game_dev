@@ -246,5 +246,12 @@ export function applyWeather(env: Environment, w: WeatherState, northYaw = 0) {
   env.wind.direction.set(-Math.sin(yaw), -Math.cos(yaw))
   env.wind.speed = w.wind.speed
   env.wind.gust = w.wind.gust
-  env.setWeather({ wetness: w.wetness, snow: smoothstep(0.005, 0.09, w.snowDepth) })
+  env.setWeather({ wetness: w.wetness, snow: snowLook(w) })
 }
+
+/**
+ * How snowy it looks, for `Environment.setWeather`. Snow that lies makes the
+ * ground white and leaves trees dark. It takes snowfall to whiten every twig.
+ */
+export const snowLook = (w: Pick<WeatherState, 'snowDepth' | 'snowfall'>): number =>
+  smoothstep(0.005, 0.09, w.snowDepth) * (0.6 + 0.4 * smoothstep(0, 1.5, w.snowfall))

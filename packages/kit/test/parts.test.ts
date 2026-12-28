@@ -8,10 +8,10 @@ import { castAssist } from '@gf/magic'
 import { Motor, movementProfile } from '@gf/movement'
 import { village } from '@gf/rpg/samples/village/index'
 import { collectContent, defeat, defineCampaign, defineEncounter, defineNpc, definePlace, defineQuest, startFight } from '@gf/story'
-import { noiseSource, routeFrame } from '@gf/world'
+import { GROUND_KINDS, noiseSource, routeFrame } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineGame, type GameDef, headless, type Kit } from '../src/index.ts'
+import { defineGame, type GameDef, headless, type Kit, weathers } from '../src/index.ts'
 
 if (!enemies.has('test-brute'))
   defineEnemy({
@@ -161,6 +161,42 @@ describe('checking a game before it starts', () => {
   it('has nothing to say about a game that is fine', async () => {
     kit = await headless(def({ content: story(fight('test-brute', 'boss')) }))
     expect(kit.state).toBe('playing')
+  })
+})
+
+describe('ground that the story uses', () => {
+  /** The same land, under one endless wood. */
+  const hills = noiseSource({ seed: 3 })
+  const wood = {
+    ...hills,
+    features: async () => [],
+    async tile(...where: Parameters<typeof hills.tile>) {
+      const t = await hills.tile(...where)
+      return { ...t, kinds: t.kinds.map(() => GROUND_KINDS.indexOf('forest')), trees: t.trees.map(() => 255) }
+    },
+  }
+  const ring = defineEncounter({
+    id: 'ring',
+    at: ford,
+    trigger: 'manual',
+    waves: [{ spawn: { 'test-brute': 1 } }],
+    arena: { radius: 14, lock: true },
+  })
+
+  it('is open grass, in the middle of a wood too', async () => {
+    kit = await headless(def({ content: story(ring), world: { land: wood, hour: 8 } }))
+    const land = kit.game.service('land')
+    const at = (x: number, z: number) => {
+      const { kind, treeCover } = land.sampleAt(x, z)
+      return [kind, Math.round(treeCover * 10) / 10]
+    }
+    await land.load(65, 40, 80)
+    // The camp, the arena by the ford, and the wood on the other side of both.
+    expect([at(40, 40), at(90, 40), at(90, 110)]).toEqual([
+      ['grass', 0],
+      ['grass', 0],
+      ['forest', 1],
+    ])
   })
 })
 
@@ -485,5 +521,26 @@ describe('people of the story', () => {
     game.events.emit('game:load', { slot: 'one' })
     game.advance(1)
     expect([sky.now.kind, clock.weather]).toEqual(['blizzard', 'blizzard'])
+  })
+
+  it('keeps the snow on the ground when the sky clears', async () => {
+    kit = await headless(def({ world: { land: noiseSource({ seed: 3 }), weather: 'snow', snow: 0.3 } }))
+    const { game, sky } = kit
+    game.advance(1)
+    expect(sky.now.snowDepth).toBe(0.3)
+    game.service('story').clock.setWeather('clear')
+    game.advance(12)
+    expect(sky.now).toMatchObject({ kind: 'clear', snowfall: 0, snowDepth: 0.3 })
+    expect(sky.now.temperature).toBeLessThan(0)
+
+    // Spring comes when the game says so, and a save remembers that it did.
+    sky.snow = 0
+    game.advance(1)
+    expect(sky.now).toMatchObject({ kind: 'clear', snowDepth: 0, temperature: weathers.clear.temperature })
+    game.saves.save('spring')
+    game.saves.reset()
+    expect(sky.snow).toBe(0.3)
+    game.saves.load('spring')
+    expect(sky.snow).toBe(0)
   })
 })

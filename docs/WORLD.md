@@ -85,7 +85,7 @@ const way = await survey.way(village, hill)   // points, length, climb, the stee
 
 It looks for a village, harbor, summit, bluff, lookout, meadow, clearing, waterside, or pass, and each answer says in a sentence what's there.
 
-`withRoads(land, roads)` lays roads that take the easiest walk through a few points, and `withTowns(withRoads(land, roads), { sites })` builds towns whose main street follows them. A game made with the kit writes `roads` and `towns` in its world instead. Where a road meets a stream of up to about 20 m, a bridge carries it over and the banks rise to meet the deck: `bridges: 'stone'` picks another kind, and `false` leaves a ford. `townsModule` builds them, and `roads.bridges(...)` says where they are.
+`withRoads(land, roads)` lays roads that take the easiest walk through a few points, and `withTowns(withRoads(land, roads), { sites })` builds towns whose main street follows them. A game made with the kit writes `roads` and `towns` in its world instead. Where a road meets a stream of up to about 20 m, a bridge carries it over and the banks rise to meet the deck: `bridges: 'stone'` picks another kind, and `false` leaves a ford. `townsModule` builds them, and `roads.bridges(...)` says where they are. `withClearings(land, sites)` goes underneath both and opens up the woods.
 
 ## Write an era
 

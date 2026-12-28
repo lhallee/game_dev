@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Climate, koppenClass } from '../src/geo/climate.ts'
-import { Weather, type WeatherState } from '../src/geo/weather.ts'
+import { snowLook, Weather, type WeatherState } from '../src/geo/weather.ts'
 
 let climate: Climate
 beforeAll(async () => {
@@ -103,6 +103,12 @@ describe('weather', () => {
     }
     expect(deepest).toBeGreaterThan(0.4)
     expect(w.at(start + 215).snowDepth).toBe(0)
+  })
+  it('whitens the ground where snow lies, and the trees only while it falls', () => {
+    expect(snowLook({ snowDepth: 0, snowfall: 0 })).toBe(0)
+    expect(snowLook({ snowDepth: 0.03, snowfall: 0 })).toBeLessThan(0.3)
+    expect(snowLook({ snowDepth: 0.5, snowfall: 0 })).toBeCloseTo(0.6)
+    expect(snowLook({ snowDepth: 0.16, snowfall: 1.6 })).toBe(1)
   })
   it('snows where it should and nowhere else', () => {
     const kinds = (lat: number, lon: number) => new Set(year(new Weather({ climate, lat, lon, seed: 5 }), 7).map((s) => s.kind))

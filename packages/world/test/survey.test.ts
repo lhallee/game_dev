@@ -2,7 +2,16 @@ import { smoothstep } from '@gf/core'
 import { describe, expect, it, vi } from 'vitest'
 import { DRY, GROUND_KINDS, type LandTile } from '../src/source.ts'
 import { heightIn, readLand, sampleAt } from '../src/survey/ground.ts'
-import { type BridgeKind, bearingBetween, directionOf, findWayAcross, type SiteKind, surveyLand, withRoads } from '../src/survey/index.ts'
+import {
+  type BridgeKind,
+  bearingBetween,
+  directionOf,
+  findWayAcross,
+  type SiteKind,
+  surveyLand,
+  withClearings,
+  withRoads,
+} from '../src/survey/index.ts'
 import { withTowns } from '../src/towns/index.ts'
 import { hills, shapeOf } from './terrain-lands.ts'
 
@@ -137,6 +146,65 @@ describe('finding ground', () => {
     expect(directionOf(bearingBetween({ x: 0, z: 0 }, { x: 10, z: 0 }))).toBe('east')
     expect(directionOf(bearingBetween({ x: 0, z: 0 }, { x: -10, z: 10 }))).toBe('southwest')
     expect(directionOf(359)).toBe('north')
+  })
+})
+
+describe('clearings', () => {
+  const [grass, forest] = [GROUND_KINDS.indexOf('grass'), GROUND_KINDS.indexOf('forest')]
+  const flat = shapeOf(() => 10)
+  /** Woods without end. The tile is always the same one, as from a source that remembers. */
+  const kept = new Map<string, LandTile>()
+  const woods = {
+    ...flat,
+    async tile(x: number, z: number, size: number, cells: number) {
+      const key = `${x},${z},${size},${cells}`
+      if (!kept.has(key)) {
+        const t = await flat.tile(x, z, size, cells)
+        kept.set(key, { ...t, kinds: t.kinds.fill(forest), trees: t.trees.fill(230) })
+      }
+      return kept.get(key) as LandTile
+    },
+  }
+  const camp = { x: 64, z: 40, radius: 24 }
+  const land = withClearings(woods, [camp])
+  const at = (t: LandTile, x: number, z: number) => Math.round((z - t.z) / 2) * (t.cells + 1) + Math.round((x - t.x) / 2)
+
+  it('have no trees, and grass instead of a forest floor', async () => {
+    const t = await land.tile(0, 0, 128, 64)
+    for (const [dx, dz] of [
+      [0, 0],
+      [10, 6],
+      [-12, 0],
+      [0, -13],
+    ]) {
+      expect(t.trees[at(t, camp.x + dx, camp.z + dz)]).toBe(0)
+      expect(t.kinds[at(t, camp.x + dx, camp.z + dz)]).toBe(grass)
+    }
+    // Past its edge everything is as it was.
+    for (const [x, z] of [
+      [camp.x + 32, camp.z],
+      [camp.x, camp.z + 32],
+      [4, 100],
+    ]) {
+      expect(t.trees[at(t, x, z)]).toBe(230)
+      expect(t.kinds[at(t, x, z)]).toBe(forest)
+    }
+    // Between the two it thins out.
+    expect(t.trees.some((v) => v > 20 && v < 200)).toBe(true)
+  })
+
+  it('leave what the source remembers alone', async () => {
+    await land.tile(0, 0, 128, 64)
+    const t = await woods.tile(0, 0, 128, 64)
+    expect(t.trees.every((v) => v === 230)).toBe(true)
+  })
+
+  it('agree where two tiles meet', async () => {
+    const [a, b] = await Promise.all([land.tile(0, 0, 64, 32), land.tile(64, 0, 64, 32)])
+    for (let j = 0; j <= 32; j++) {
+      expect(a.trees[j * 33 + 32]).toBe(b.trees[j * 33])
+      expect(a.kinds[j * 33 + 32]).toBe(b.kinds[j * 33])
+    }
   })
 })
 

@@ -75,6 +75,10 @@ export function bindConsole(kit: Kit): void {
       },
       () => ['climate', ...Object.keys(weathers)],
     )
+    ui.command('snow', 'snow <meters>: let that much lie on the ground, whatever the weather', ([depth]) => {
+      if (depth !== undefined) kit.sky.snow = Math.max(0, Number(depth) || 0)
+      return `${kit.sky.now.snowDepth.toFixed(2)} m of snow`
+    })
     ui.command(
       'quest',
       'quest <id> [stage]: start a quest, or skip to one of its stages',

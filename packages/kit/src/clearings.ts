@@ -1,39 +1,51 @@
-import { type Game, hypot, simplex2 } from '@gf/core'
+import { type Game, hypot } from '@gf/core'
+import { idOf, Places } from '@gf/story'
+import { type ClearingSite, edgeOf, type LandSource } from '@gf/world'
+import type { GameDef } from './define.ts'
+import { housedPlaces } from './houses.ts'
 
 /** Plants that need less room than this, in meters around the foot, may stay: grass, flowers, and low bushes. */
 const TREE = 0.9
 const OPEN: ReadonlySet<string> = new Set(['settlement', 'building', 'camp', 'arena'])
 
 /**
- * Keeps trees off the ground people use: villages, camps, and the arenas of
- * fights. A place tagged 'wooded' keeps its trees, and any place tagged
- * 'clear' loses them. Towns with houses decide for themselves what grows
- * between them.
+ * The ground people use: villages, camps, and the arenas of fights. Trees keep
+ * off it. A place tagged 'wooded' keeps its trees, and any place tagged 'clear'
+ * loses them. Towns with houses decide for themselves what grows between them.
  */
-export function keepClear(game: Game, housed: ReadonlySet<string>): void {
-  if (!game.maybe('plants')) return
-  const { content, places } = game.service('story')
-  for (const p of content.all('place')) {
+export function clearingsOf(def: GameDef, land: LandSource): ClearingSite[] {
+  const { content } = def
+  if (!content) return []
+  const { frame } = land
+  const places = new Places(content, frame ? (lat, lon) => frame.toWorld(lat, lon) : undefined)
+  const housed = housedPlaces(def, land)
+  const all = content.all('place')
+  const known = new Set(all.map((p) => p.id))
+  const out: ClearingSite[] = []
+  for (const p of all) {
     if (p.tags?.includes('wooded') || !(OPEN.has(p.kind ?? '') || p.tags?.includes('clear'))) continue
     if (housed.has(p.id) && !p.tags?.includes('clear')) continue
     const { x, z } = places.positionOf(p.id)
-    clearing(game, x, z, p.radius)
+    out.push({ x, z, radius: p.radius })
   }
   for (const e of content.all('encounter')) {
-    if (!e.arena) continue
+    // Mistakes are reported all at once, before the game begins.
+    if (!e.arena || !known.has(idOf(e.at))) continue
     const { x, z } = places.positionOf(e.at)
-    clearing(game, x, z, e.arena.radius + 4)
+    out.push({ x, z, radius: e.arena.radius + 4 })
   }
+  return out.filter((c) => Number.isFinite(c.x) && c.radius > 0)
 }
 
-/** A round clearing. Its edge wanders, because nobody clears land with a compass. */
-export function clearing(game: Game, x: number, z: number, radius: number): void {
-  const reach = radius * 1.2
-  game.maybe('plants')?.keepOut(x - reach, z - reach, x + reach, z + reach, (px, pz, room) => {
-    if (room < TREE) return false
-    const edge = radius * (1 + 0.2 * simplex2(px / radius + x, pz / radius + z))
-    return hypot(px - x, pz - z) < edge + room * 0.5
-  })
+/** Keeps trees off some ground. */
+export function keepClear(game: Game, sites: readonly ClearingSite[]): void {
+  for (const c of sites) {
+    const reach = c.radius * 1.2
+    game.maybe('plants')?.keepOut(c.x - reach, c.z - reach, c.x + reach, c.z + reach, (x, z, room) => {
+      if (room < TREE) return false
+      return hypot(x - c.x, z - c.z) < edgeOf(c, x, z) + room * 0.5
+    })
+  }
 }
 
 /** An open line of sight between two points, for a camera that looks from one to the other. */

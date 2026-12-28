@@ -44,6 +44,12 @@ export interface WorldDef {
   hour?: number
   /** 'climate' is the weather this place really has. A name holds that weather until the story changes it. */
   weather?: 'climate' | WeatherKind
+  /**
+   * Meters of snow that lie on the ground whatever the weather, for winter in
+   * an invented place. A climate brings its own. Change `kit.sky.snow` while
+   * playing to let it melt, or to freeze the world.
+   */
+  snow?: number
   season?: Season
   /**
    * Color and clarity of the sea, and of lakes and rivers: 'sea' (cold, clear,

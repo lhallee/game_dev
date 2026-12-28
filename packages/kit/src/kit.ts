@@ -17,13 +17,13 @@ import { bindTalk, type Curtain } from './bind/talk.ts'
 import { Bodies } from './bodies.ts'
 import { Cast } from './cast.ts'
 import { checkGame } from './check.ts'
-import { keepClear, lane } from './clearings.ts'
+import { clearingsOf, keepClear, lane } from './clearings.ts'
 import { bindConsole } from './console.ts'
 import type { GameDef, StartOptions } from './define.ts'
 import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
 import { bindHero, placeHero } from './hero.ts'
-import { Doorsteps, housedPlaces, openView } from './houses.ts'
+import { Doorsteps, openView } from './houses.ts'
 import { storyAt } from './later.ts'
 import { installModules, installUi, type Screen } from './modules.ts'
 import { Nearby } from './nearby.ts'
@@ -96,6 +96,7 @@ export class Kit {
       date: def.world.date,
       hour: def.world.hour,
       weather: def.world.weather,
+      snow: def.world.snow,
       seed: def.world.seed,
       colors: def.look?.colors,
     })
@@ -128,7 +129,7 @@ export class Kit {
     bindHero(game, def.hero ?? {}, this.bodies)
     bindFoes(game)
     clearFallen(game)
-    keepClear(game, housedPlaces(def, this.land.source))
+    keepClear(game, clearingsOf(def, this.land.source))
     this.soon = new Ahead(game)
     this.nearby = new Nearby(game)
     bindSettings(game, { quality: o.quality })
@@ -287,7 +288,7 @@ export class Kit {
     if (later) story?.load(later.save)
     this.sky.jump()
     if (!(await this.show(mine))) return
-    this.state = 'playing'
+    this.resume()
     if (later) return
     if (story && def.content?.all('campaign').length) story.campaign.begin()
     story?.checkpoints.set()
@@ -316,7 +317,7 @@ export class Kit {
     this.followPlayer(yaw)
     this.sky.jump()
     if (!(await this.show(mine))) return false
-    this.state = 'playing'
+    this.resume()
     return true
   }
   /** Travel from the map. Not out of a fight, and not in the middle of a scene. */
@@ -353,7 +354,7 @@ export class Kit {
     this.followPlayer(game.world.get(e, Motor)?.yaw ?? 0)
     this.sky.jump()
     if (!(await this.show(mine))) return false
-    this.state = 'playing'
+    this.resume()
     return true
   }
 
@@ -468,6 +469,12 @@ export class Kit {
     void screens.open('death')
   }
 
+  /** The game is in the player's hands. */
+  private resume() {
+    this.state = 'playing'
+    this.game.service('ui').hud.shown.value = true
+  }
+
   private async afterDefeat(choice: string) {
     const { game } = this
     const { screens } = game.service('ui')
@@ -487,7 +494,7 @@ export class Kit {
     story.checkpoints.respawn()
     game.maybe('camera')?.snap()
     screens.closeAll()
-    this.state = 'playing'
+    this.resume()
     this.curtain.to(0, 0.8)
   }
 
@@ -496,6 +503,7 @@ export class Kit {
     const story = game.service('story')
     const mine = this.turn
     this.state = 'over'
+    game.service('ui').hud.shown.value = false
     // Let the last scene and the last words finish.
     while (story.busy) {
       await this.pause(0.25)
