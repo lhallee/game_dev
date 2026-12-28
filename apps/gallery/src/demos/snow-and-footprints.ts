@@ -2,7 +2,7 @@ import { physicsModule } from '@gf/physics'
 import { landModule, noiseSource } from '@gf/world'
 import { demo } from '../demo.ts'
 import { placeHiker } from './lib/hiker.ts'
-import { num, params } from './lib/viewpoint.ts'
+import { enough, num, params } from './lib/viewpoint.ts'
 
 /** Extra URL parameters: `hour`, `snow` (0..1), and `season`. */
 export default demo({
@@ -41,14 +41,14 @@ export default demo({
       const [a, b] = [at(i), at(i + 1)]
       for (const o of [-0.28, 0.28]) prints?.line(a.x + o, a.z, b.x + o, b.z, 0.09, 0.07)
     }
-    // Where a campfire burned.
-    render.ground.paint(x - 3.4, z - 1.5, 1.5, { heat: 0.75, char: 0.7 }, 0.35)
-    render.ground.paint(x - 3.4, z - 1.5, 2.6, { wet: 0.7 }, 0.2)
     land.deform(x + 5.5, z - 3.5, 1.7, 0.5)
 
     placeHiker(render, 'traveler', path(0).x, land.heightAt(path(0).x, path(0).z) - 0.03, path(0).z, 0.25)
     const from = { x: x + 0.6, z: z + 6.5 }
     look([from.x, land.heightAt(from.x, from.z) + 1.75, from.z], [x + 0.2, land.heightAt(x, z) + 0.75, z - 6], 58)
-    await land.settled()
+    await land.settled(enough)
+    // Where a campfire burned. The ground's memory has only now moved here, and paint from before that is lost.
+    render.ground.paint(x - 3.4, z - 1.5, 1.5, { heat: 0.75, char: 0.7 }, 0.35)
+    render.ground.paint(x - 3.4, z - 1.5, 2.6, { wet: 0.7 }, 0.2)
   },
 })

@@ -132,7 +132,8 @@ function sendBack(w: Ward, at: Vector3) {
   ;(c.notes.pane as Effect).strike(at, 2.2)
   const out = at.clone().sub(w.position).normalize()
   const fx = c.fx({ at, dir: out, frame: 'flight', scale: 1, seconds: 0.9, pace: 1 })
-  crack(fx, 4.4)
+  // Small enough to see the pane ring behind it.
+  crack(fx, 1.5)
   fx.ring({
     up: [0, 0, -1],
     radius: rush(3.6),
@@ -148,10 +149,10 @@ function sendBack(w: Ward, at: Vector3) {
     .burst(glints, 10, { spread: 2 })
     .light({
       bright: [
-        [0, 3],
+        [0, 1.4],
         [1, 0],
       ],
-      reach: 12,
+      reach: 6,
       life: 0.4,
       priority: 2,
     })
@@ -193,9 +194,9 @@ export const horizonCut = defineSpell({
         style: 'star',
         size: [
           [0, 0],
-          [0.5, 5.5],
+          [0.5, 3],
         ],
-        stretch: 3.4,
+        stretch: 4,
         enter: 0.6,
         exit: 0.06,
       })

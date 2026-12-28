@@ -117,7 +117,7 @@ export class RootBridge implements Grown {
         ground: false,
         enter: 0.5 + i * 0.05,
       })
-      if (i % 4 === 0) fx.light({ at: [0, 1, 0], bright: 0.9, reach: 9, flicker: 0.5, enter: 0.5 })
+      if (i % 4 === 0) fx.light({ at: [0, 1.7, 0], bright: 0.9, reach: 9, flicker: 0.5, enter: 0.5 })
       this.fire.push(fx)
     }
   }

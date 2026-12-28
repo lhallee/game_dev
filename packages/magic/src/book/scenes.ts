@@ -30,24 +30,27 @@ export interface SpellScene {
   ruin?: boolean
   /** Someone standing where it's aimed throws this at the caster, timed to arrive just after the release. */
   incoming?: string
-  /** Seconds before the cast begins. */
+  /** Seconds before the cast begins. Left out, half a second to take in the place. */
   lead?: number
 }
 
+/** Seconds between the scene opening and the cast. */
+export const leadOf = (scene: SpellScene) => scene.lead ?? 0.5
+
 export const spellScenes: Record<string, SpellScene> = {
-  'candle-to-sun': { aim: [1, -14], hold: 2.7, from: [-5.2, 2.4, 16.5], at: [0.8, 4.6, -6], fov: 58, peak: 0.95, linger: 3 },
+  'candle-to-sun': { aim: [1, -14], hold: 2.7, from: [-5.2, 2.4, 16.5], at: [0.8, 4.6, -6], fov: 58, peak: 1.25, linger: 3 },
   'ash-step': { aim: [0, -4], from: [8.5, 2.1, 9.5], at: [-0.6, 1.2, 2.6], fov: 52, peak: 0.16, linger: 1.2 },
   'fallen-ember': { aim: [-6, -35], from: [6, 2.6, 19], at: [-3, 13, -26], fov: 62, peak: 1.5, linger: 6 },
-  stillwater: { aim: [33, -15], caster: [15, -5, -1.05], from: [8.5, 3.2, 1.5], at: [32, 1.6, -16], fov: 58, peak: 1.0, linger: 5 },
+  stillwater: { aim: [30, -14], caster: [11, -4.2, -1.09], from: [8.5, 2.9, 1.5], at: [31, 2.6, -15.4], fov: 56, peak: 1.0, linger: 5 },
   'storm-needle': { aim: [0.5, -14.5], from: [-2.7, 2, 12.6], at: [1.4, 1.5, -8], fov: 55, peak: 0.13, linger: 0.7 },
-  'borrowed-thunder': { aim: [0.5, -14.5], from: [2.6, 1.7, 4.6], at: [-0.1, 1.35, 9], fov: 48, peak: 0.3, linger: 2.5 },
+  'borrowed-thunder': { aim: [0.5, -14.5], from: [2.6, 1.5, 4.6], at: [-0.1, 1.75, 9], fov: 52, peak: 0.08, linger: 2.5 },
   thunderhead: { aim: [1, -17], from: [-9, 2.6, 23], at: [1, 13, -20], fov: 66, peak: 2.4, linger: 9 },
   'wandering-gale': { aim: [1, -15], from: [-8, 2.4, 17], at: [1.5, 8.5, -14], fov: 62, peak: 2.6, linger: 9.5 },
   tidecall: { aim: [0, -40], from: [15, 3, -20], at: [-1.5, 3.6, -3], fov: 58, peak: 0.95, linger: 4.5 },
   'briar-snare': { aim: [0.5, -14.5], from: [-3.4, 1.9, -7], at: [0.7, 1.1, -14.6], fov: 52, peak: 0.5, linger: 3.6 },
-  'root-bridge': { aim: [55, -25], caster: [14, -5, -1.1], from: [9, 5.4, 6], at: [32, 2.6, -15], fov: 58, peak: 1.3, linger: 4 },
+  'root-bridge': { aim: [31, -40], caster: [9.5, -9, -0.6], from: [16, 5.6, 4], at: [19.5, 1.4, -24], fov: 56, peak: 2, linger: 4 },
   'thousand-year-acorn': { aim: [2, -34], from: [-7, 2.3, 21], at: [2.5, 15, -32], fov: 64, peak: 1.5, linger: 5.5 },
-  'lantern-moths': { aim: [0.4, 1.5], from: [-3.4, 1.7, 11.6], at: [0.7, 1.1, 2], fov: 52, hour: 20.2, peak: 2.4, linger: 9 },
+  'lantern-moths': { aim: [0.4, 1.5], from: [-3.4, 1.7, 11.6], at: [0.7, 2.1, 2], fov: 54, hour: 20.2, peak: 2.4, linger: 9 },
   'daybreak-blades': { aim: [0.6, -14.5], from: [-5.4, 2.3, 16], at: [1.2, 3.4, -7], fov: 58, peak: 0.8, linger: 3 },
   mendsong: {
     aim: [-7, -36],
@@ -102,7 +105,7 @@ export function momentsOf(spell: SpellDef, scene: SpellScene): Record<SpellMomen
       : style.kind === 'grow'
         ? Math.max(0, (scene.hold ?? style.seconds) - timing.gather)
         : 0
-  const lead = scene.lead ?? 0
+  const lead = leadOf(scene)
   const go = lead + timing.gather + build + hold
   return {
     gather: lead + (timing.gather + build) * (build ? 0.7 : 0.8),

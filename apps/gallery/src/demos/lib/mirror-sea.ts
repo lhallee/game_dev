@@ -112,7 +112,7 @@ function floorMaterial({ render }: DemoContext) {
   m.metalnessNode = gold
   // Wetter in the low places.
   const wet = step(-0.15, 0.4, wear.negate().add(fine.mul(0.25)))
-  m.roughnessNode = mix(mix(float(0.24), float(0.045), wet), float(0.26), gold).add(joint.mul(0.2))
+  m.roughnessNode = mix(mix(float(0.24), float(0.09), wet), float(0.26), gold).add(joint.mul(0.2))
   m.emissiveNode = vec3(1, 0.62, 0.22).mul(gold).mul(0.05)
   m.normalNode = ripples(env, 1.6, 0.011)
   return m
@@ -214,7 +214,8 @@ export function mirrorSea(ctx: DemoContext, yaw = 0) {
   const mirror = render.addMirror(floorMesh, { resolution: 0.6, always: true, distortion: 0.6 })
   ;(floorMesh.material as SurfaceMaterial).traits.mirror = mirror
 
-  const sea = new SurfaceMaterial({ roughness: 0.03, traits: { rim: 0, mirror } })
+  // Any smoother, and the sun's glint is too bright for the image to hold.
+  const sea = new SurfaceMaterial({ roughness: 0.09, traits: { rim: 0, mirror } })
   sea.colorNode = color('#070b1c')
   sea.normalNode = ripples(env, 2.6, 0.02)
   const water = new THREE.Mesh(new THREE.RingGeometry(FLOOR - 0.2, 2600, 96, 6).rotateX(-Math.PI / 2), sea)

@@ -37,19 +37,25 @@ export const crackle = defineParticles({
 
 /** Dust pushed along the ground. */
 export const dust = defineParticles({
-  id: 'dust', kind: 'soft', sprite: ['dust', 'puff'], life: [0.6, 1.5], size: [0.25, 0.8], shape: { kind: 'disc', radius: 0.25 }, aim: 'out', cone: 24, speed: [0.8, 4], drag: 4, gravity: -0.015, wind: 0.4,
-  sizeOver: [[0, 0.35], [0.3, 1, 'quadOut'], [1, 1.45]], alphaOver: [[0, 0], [0.06, 0.8], [0.4, 0.5], [1, 0]], erodeOver: [[0, 0.08], [0.3, 0.16], [1, 0.5]], glow: 0, lit: 1, cover: 0.8, palette: 'dust', spin: [-0.15, 0.15], soft: 0.5,
+  id: 'dust', kind: 'soft', sprite: ['dust', 'puff'], life: [0.6, 1.5], size: [0.3, 1], shape: { kind: 'cylinder', radius: 0.25, height: 0.08 }, aim: 'out', cone: 24, speed: [0.8, 4], drag: 4, gravity: -0.015, wind: 0.4,
+  sizeOver: [[0, 0.35], [0.3, 1, 'quadOut'], [1, 1.45]], alphaOver: [[0, 0], [0.06, 0.62], [0.4, 0.4], [1, 0]], erodeOver: [[0, 0.04], [1, 0.2]], glow: 0, lit: 1.1, cover: 0.8, crisp: 0.1, palette: 'dust', spin: [-0.15, 0.15], soft: 0.3,
 })
 /** Smoke that rises, spreads, and thins. */
 export const smoke = defineParticles({
   id: 'smoke', kind: 'soft', sprite: ['smoke', 'smoke2'], life: [1.8, 3.8], size: [0.5, 1.4], shape: { kind: 'disc', radius: 0.3 }, aim: 'up', cone: 20, speed: [0.7, 2.2], drag: 0.7, gravity: -0.05, wind: 0.7,
-  turbulence: { amount: 0.35, size: 2.4, speed: 0.4 }, sizeOver: [[0, 0.3], [0.4, 1], [1, 1.9]], alphaOver: [[0, 0], [0.12, 0.72], [0.5, 0.5], [1, 0]], erodeOver: [[0, 0.1], [1, 0.9]], glow: 0, lit: 0.9, cover: 0.85, palette: 'smoke',
+  turbulence: { amount: 0.35, size: 2.4, speed: 0.4 }, sizeOver: [[0, 0.45], [0.4, 1.05], [1, 1.9]], alphaOver: [[0, 0], [0.1, 0.75], [0.5, 0.5], [1, 0]], erodeOver: [[0, 0.04], [1, 0.16]], glow: 0, lit: 1.2, cover: 0.85, crisp: 0.12, palette: 'smoke',
   spin: [-0.08, 0.08], soft: 0.8,
+})
+/** Wood smoke from a chimney: a pale thread that widens, leans with the wind, and is gone. */
+export const hearthSmoke = defineParticles({
+  id: 'hearth-smoke', kind: 'soft', sprite: ['smoke', 'smoke2'], life: [5, 8.5], size: [0.3, 0.55], shape: { kind: 'disc', radius: 0.08 }, aim: 'up', cone: 7, speed: [0.9, 1.4], drag: 0.12, gravity: -0.012, wind: 0.8,
+  turbulence: { amount: 0.22, size: 3.4, speed: 0.25 }, sizeOver: [[0, 0.5], [0.3, 1.5], [1, 5]], alphaOver: [[0, 0], [0.06, 0.34], [0.35, 0.17], [1, 0]], erodeOver: [[0, 0.05], [1, 0.4]], glow: 0, lit: 1, cover: 0.45, crisp: 0, palette: 'vapor',
+  spin: [-0.05, 0.05], soft: 1, priority: 0,
 })
 /** Cold mist that hugs the ground. */
 export const mist = defineParticles({
   id: 'mist', kind: 'soft', sprite: 'smoke', life: [1.6, 3.6], size: [0.8, 2.2], shape: { kind: 'disc', radius: 0.8 }, aim: 'out', speed: [0.2, 1.2], drag: 0.9, wind: 0.25,
-  sizeOver: [[0, 0.6], [1, 1.5]], alphaOver: [[0, 0], [0.25, 0.4], [1, 0]], erodeOver: [[0, 0.2], [1, 0.85]], glow: 0.04, lit: 0.9, cover: 0.55, spin: [-0.04, 0.04], soft: 1, palette: 'snow', priority: 0,
+  sizeOver: [[0, 0.6], [1, 1.5]], alphaOver: [[0, 0], [0.25, 0.45], [1, 0]], erodeOver: [[0, 0.08], [1, 0.25]], glow: 0.04, lit: 0.9, cover: 0.55, spin: [-0.04, 0.04], soft: 1, palette: 'snow', priority: 0,
 })
 /** Flakes of ash, dark against the light. */
 export const ash = defineParticles({
@@ -81,7 +87,7 @@ export const droplets = defineParticles({
 })
 export const spray = defineParticles({
   id: 'spray', kind: 'soft', sprite: ['puff', 'smoke'], life: [0.4, 1], size: [0.3, 0.9], shape: { kind: 'disc', radius: 0.3 }, aim: 'up', cone: 45, speed: [1.5, 5], drag: 3, gravity: 0.25,
-  sizeOver: [[0, 0.4], [1, 1.5]], alphaOver: [[0, 0], [0.1, 0.5], [1, 0]], erodeOver: [[0, 0.25], [1, 0.95]], glow: 0.05, lit: 1, cover: 0.5, palette: 'snow', spin: [-0.2, 0.2],
+  sizeOver: [[0, 0.4], [1, 1.5]], alphaOver: [[0, 0], [0.1, 0.55], [1, 0]], erodeOver: [[0, 0.2], [1, 0.6]], glow: 0.05, lit: 1, cover: 0.5, palette: 'snow', spin: [-0.2, 0.2],
 })
 export const bubbles = defineParticles({
   id: 'bubbles', sprite: 'bubble', life: [0.7, 1.8], size: [0.04, 0.2], shape: { kind: 'disc', radius: 0.5 }, aim: 'up', cone: 30, speed: [0.5, 2], drag: 1.2, gravity: -0.05, turbulence: { amount: 0.2, size: 0.6, speed: 1.2 }, glow: 0.7,

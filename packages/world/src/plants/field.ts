@@ -3,18 +3,20 @@ import { Layer, type StaticHandle } from '@gf/physics'
 import { Flora, type Plant } from '@gf/procgen/flora/flora'
 import { buildPlant, type PlantBody, plantBody } from '@gf/procgen/flora/grow'
 import { type PlantSeason, speciesOf } from '@gf/procgen/flora/species'
+import { floraWork } from '@gf/procgen/flora/work'
 import { InstanceList, type RenderService, Scatter, type ScatterChunk } from '@gf/render'
-import { Quaternion, Vector3 } from 'three'
+import { Box3, Frustum, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import type * as THREE from 'three/webgpu'
 import type { LandService } from '../module.ts'
 import type { LandTile } from '../source.ts'
 import { applyEdits, editBounds, type LandEdit } from '../terrain/edits.ts'
 import type { GroundPalette, Season } from '../terrain/palette.ts'
+import { landPool } from '../terrain/pool.ts'
 import { type Biome, type BiomeLayer, biomeOf } from './biomes.ts'
 import { Falls } from './fall.ts'
 import { Grass, type GrassOptions } from './grass.ts'
 import { type LandGrass, landGrass } from './land-grass.ts'
-import { type Circle, clearOfFeatures, isTall, type PlantSpot, plantArea, plantRequest, seedNumber } from './placement.ts'
+import { type Circle, clearOfFeatures, isTall, type PlantSpot, plantArea, plantRequest, seedNumber, shapesOf } from './placement.ts'
 
 /** A biome, its name, or a rule that picks one for each place. */
 export type BiomeChoice = string | Biome | ((x: number, z: number) => string | Biome)
@@ -82,6 +84,16 @@ interface Kind {
   art: { plant: Plant; id: number } | null
 }
 
+/** A kind that is on its way. Its shape grows in a worker, then it joins the scatter here. */
+interface Sprout {
+  species: string
+  shape: number
+  biome: Biome
+  state: 'waiting' | 'growing' | 'grown'
+  /** The rank of the first square that needs it. Infinite while none does. */
+  rank: number
+}
+
 /** Somewhere plants are wanted, and how many meters around it for tall ones and low ones. */
 interface Eye {
   x: number
@@ -121,10 +133,17 @@ interface Chunk {
   extras: ScatterChunk[]
   /** What will grow here, until every kind of plant in it has been grown. */
   plan: Plan | null
+  /** Meters from where plants are wanted, more or less. */
   priority: number
+  /** What to work on next: the same, but with everything out of sight at the end. */
+  rank: number
 }
 
-type Plan = { biome: Biome; spots: PlantSpot[] }[]
+interface Plan {
+  parts: { biome: Biome; spots: PlantSpot[] }[]
+  /** Keys of the kinds of plants it takes. */
+  kinds: string[]
+}
 
 interface Burn {
   x: number
@@ -177,8 +196,11 @@ function memoryOf(game: Game): Memory {
   return m
 }
 
-const TREES = { size: 128, step: 2, margin: 16 }
-const LOW = { size: 32, step: 0.5, margin: 4 }
+/** Squares of trees, and of everything lower. Within `near` meters they count as seen even behind the camera, which may turn. */
+const TREES = { size: 128, step: 2, margin: 16, near: 120 }
+const LOW = { size: 32, step: 0.5, margin: 4, near: 40 }
+const OUT_OF_SIGHT = 1e4
+const UNWANTED = 1e9
 
 /**
  * Everything that grows, streamed around the camera: trees to the horizon,
@@ -205,8 +227,9 @@ export class PlantField {
   private readonly trees = new Map<string, Chunk>()
   private readonly low = new Map<string, Chunk>()
   private readonly kinds = new Map<string, Kind>()
-  /** Kinds of plant some square is waiting for. */
-  private readonly ungrown = new Map<string, () => void>()
+  private readonly sprouts = new Map<string, Sprout>()
+  /** Biomes whose plants have all been sent for. */
+  private readonly expected = new Set<Biome>()
   private readonly offs: (() => void)[] = []
   private readonly gone: Set<string>
   private readonly burns: Burn[]
@@ -223,6 +246,12 @@ export class PlantField {
   private swept: Eye[] | null = null
   /** Something changed since. */
   private stirred = true
+  /** Squares in sight that aren't planted yet. */
+  private bare = 1
+  private grown = 0
+  /** Called when a square or a kind arrives. */
+  private wake = () => {}
+  private disposed = false
 
   constructor(game: Game, o: PlantFieldOptions) {
     this.game = game
@@ -241,7 +270,11 @@ export class PlantField {
       })
       grass = new Grass(render, this.grassMap, { vivid: 0.8, ...(typeof o.grass === 'object' ? o.grass : {}) })
     }
-    this.view = render && { scatter: new Scatter(render), flora: new Flora(render), grass }
+    this.view = render && {
+      scatter: new Scatter(render),
+      flora: new Flora(render, { work: floraWork((job) => landPool().flora(job)) }),
+      grass,
+    }
     this.learnEdits()
 
     const plant = () => this.update(feel.budget)
@@ -278,11 +311,9 @@ export class PlantField {
     return (this.o.lowReach ?? 105) * Math.sqrt(this.render?.quality.viewDistance ?? 1)
   }
 
-  /** How much of what should grow around here does, 0..1. For loading screens. */
+  /** How much of what the camera should see has grown, 0..1. For loading screens. */
   get progress(): number {
-    const wanted = this.trees.size + this.low.size
-    if (!this.swept) return 0
-    return wanted > 0 ? clamp(1 - this.stats.loading / wanted, 0, 1) : 1
+    return this.grown
   }
 
   // --- what grows where ---
@@ -319,10 +350,67 @@ export class PlantField {
     const key = this.kindKey(species, shape, b)
     const known = this.kinds.get(key)
     if (known) return known
-    const how = { seed: shape * 7 + 3, season: b.season ?? this.o.season ?? 'summer', snow: this.o.snow ?? 0 }
+    const how = this.how(shape, b)
     const kind = this.view ? this.draw(this.view, species, how) : { body: bodyOf(species, how), art: null }
     this.kinds.set(key, kind)
     return kind
+  }
+
+  /** Add a kind to those on their way, unless it is there or here already. */
+  private send(species: string, shape: number, biome: Biome): string {
+    const key = this.kindKey(species, shape, biome)
+    if (!this.kinds.has(key) && !this.sprouts.has(key))
+      this.sprouts.set(key, { species, shape, biome, state: 'waiting', rank: Number.POSITIVE_INFINITY })
+    return key
+  }
+
+  /** Start growing everything a biome has before the first square asks, while the land itself is still loading. */
+  private expect(b: Biome) {
+    if (!this.view || this.expected.has(b)) return
+    this.expected.add(b)
+    for (const { plants } of b.layers) for (const p of plants) for (let k = 0; k < shapesOf(p); k++) this.send(p.species, k, b)
+  }
+
+  /** Keep the workers growing kinds, those needed soonest first. A few at a time, so the ground gets its turn too. */
+  private nurse() {
+    if (!this.view) return
+    let room = landPool().size
+    const waiting: Sprout[] = []
+    for (const s of this.sprouts.values()) {
+      if (s.state === 'growing') room--
+      else if (s.state === 'waiting') waiting.push(s)
+    }
+    waiting.sort((a, b) => a.rank - b.rank)
+    for (const s of waiting.slice(0, Math.max(0, room))) void this.sprout(this.view.flora, s)
+  }
+
+  private async sprout(flora: Flora, s: Sprout) {
+    s.state = 'growing'
+    try {
+      // The flora keeps it, so making it again takes no time.
+      await flora.grow(s.species, this.how(s.shape, s.biome))
+    } catch (e) {
+      console.warn(`Plants: "${s.species}" grows on the main thread, because a worker couldn't: ${(e as Error).message}`)
+    }
+    if (this.disposed) return
+    s.state = 'grown'
+    this.nurse()
+    this.wake()
+  }
+
+  /** Take in the kinds that have grown and that some square needs. The first gets its turn even when there is no time to spare. */
+  private harvest(until: number) {
+    const ready = [...this.sprouts].filter(([, s]) => s.rank < Number.POSITIVE_INFINITY && (s.state === 'grown' || !this.view))
+    ready.sort((a, b) => a[1].rank - b[1].rank)
+    for (const [key, s] of ready) {
+      this.kindOf(s.species, s.shape, s.biome)
+      this.sprouts.delete(key)
+      if (performance.now() > until) break
+    }
+  }
+
+  private how(shape: number, b: Biome) {
+    return { seed: shape * 7 + 3, season: b.season ?? this.o.season ?? 'summer', snow: this.o.snow ?? 0 }
   }
 
   private draw({ scatter, flora }: PlantView, species: string, how: { seed: number; season: PlantSeason; snow: number }): Kind {
@@ -339,24 +427,59 @@ export class PlantField {
   // --- streaming ---
 
   /**
-   * Plant everything around the camera and the players, without waiting for
-   * frames. For loading screens, after `land.settled()`. After a jump across
-   * the world it waits for the new place.
+   * Plant everything the camera sees, and what is close around it and the
+   * players, without waiting for frames. The rest follows during play. For
+   * loading screens, after `land.settled()`. After a jump across the world it
+   * waits for the new place. Pass `true` to wait for everything instead.
    */
-  async settled(): Promise<void> {
+  async settled(everything = false): Promise<void> {
     const start = performance.now()
     for (;;) {
-      this.update(60)
-      if (this.stats.loading === 0) break
-      if (performance.now() - start > 90_000) {
-        console.warn(`Plants: still waiting for ${this.stats.loading} squares. Showing what there is.`)
+      const began = performance.now()
+      this.update(40)
+      const left = everything ? this.stats.loading : this.bare
+      if (left === 0) break
+      const now = performance.now()
+      if (now - start > 90_000) {
+        console.warn(`Plants: still waiting for ${left} squares. Showing what there is.`)
         break
       }
-      await new Promise((r) => setTimeout(r, 2))
+      // Let the loading screen draw. With nothing left to do here, wait for the workers.
+      await new Promise<void>((next) => {
+        const timer = setTimeout(next, now - began > 40 ? 0 : 50)
+        this.wake = () => {
+          clearTimeout(timer)
+          next()
+        }
+      })
     }
-    if (!this.render) return
+    if (!this.render || !this.grassMap) return
     const { x, z } = this.render.view.position
-    this.grassMap?.settle(x, z)
+    const seen = this.sight()
+    this.grassMap.settle(x, z, everything ? undefined : (bx, bz, size) => seen({ x: bx, z: bz, size, tall: false }))
+  }
+
+  /** Tells which squares the camera sees, or could a moment from now. */
+  private sight(): (c: Pick<Chunk, 'x' | 'z' | 'size' | 'tall'>) => boolean {
+    const eyes = this.swept ?? []
+    const { render } = this
+    if (render) {
+      const { position, quaternion, fov } = render.view
+      lens.fov = Math.min(150, fov * 1.2)
+      lens.aspect = render.camera.aspect * 1.1
+      lens.updateProjectionMatrix()
+      lens.position.copy(position)
+      lens.quaternion.copy(quaternion)
+      lens.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(tmpMatrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse))
+    }
+    return ({ x, z, size, tall }) => {
+      if (!render || eyes.some((e) => distanceTo(e, x, z, size) < (tall ? TREES.near : LOW.near))) return true
+      const y = this.land.heightAt(x + size / 2, z + size / 2)
+      tmpBox.min.set(x, y - size * 0.4, z)
+      tmpBox.max.set(x + size, y + size * 0.4 + (tall ? 30 : 2), z + size)
+      return frustum.intersectsBox(tmpBox)
+    }
   }
 
   /** Where plants are wanted: before the camera, and around players and whatever is tracked, who may be elsewhere. */
@@ -385,43 +508,62 @@ export class PlantField {
       this.survey(eyes)
       this.want(this.trees, eyes, true)
       this.want(this.low, eyes, false)
+      for (const e of eyes) this.expect(this.biomeAt(e.x, e.z))
       if (this.land.view) this.land.view.uniforms.canopyFrom.value = this.reach * 0.88
     }
+    const until = performance.now() + budget
+    const seen = this.sight()
+    for (const s of this.sprouts.values()) s.rank = Number.POSITIVE_INFINITY
     let busy = 0
+    let wanted = 0
+    let grown = 0
+    const queue: Chunk[] = []
     const arrived: Chunk[] = []
     for (const set of [this.trees, this.low])
       for (const c of set.values()) {
+        const inSight = c.priority < UNWANTED && seen(c)
+        c.rank = c.priority + (inSight ? 0 : OUT_OF_SIGHT)
+        if (inSight) wanted++
+        if (inSight && c.state === 'planted') grown++
         if (c.state === 'loading') busy++
-        else if (c.state === 'arrived') arrived.push(c)
+        else if (c.state === 'waiting') queue.push(c)
+        else if (c.state === 'arrived') {
+          arrived.push(c)
+          for (const k of c.plan?.kinds ?? []) {
+            const s = this.sprouts.get(k)
+            if (s) s.rank = Math.min(s.rank, c.rank)
+          }
+        }
       }
-    const queue = [...this.trees.values(), ...this.low.values()]
-      .filter((c) => c.state === 'waiting')
-      .sort((a, b) => a.priority - b.priority)
+    queue.sort((a, b) => a.rank - b.rank)
+    this.nurse()
+    const short = [...this.sprouts.values()].some((s) => s.state !== 'grown')
     let waiting = queue.length
     for (const c of queue) {
-      if (busy >= 12) break
+      // While kinds of plants are still missing, squares behind the camera can wait: nothing grows there without them.
+      if (busy >= (short && c.rank >= OUT_OF_SIGHT ? 2 : 12)) break
       busy++
       waiting--
       void this.fetch(c)
     }
-    const until = performance.now() + budget
-    for (const [key, grow] of this.ungrown) {
-      this.ungrown.delete(key)
-      grow()
-      if (performance.now() > until) break
-    }
-    arrived.sort((a, b) => a.priority - b.priority)
+    this.harvest(until)
+    arrived.sort((a, b) => a.rank - b.rank)
     let left = arrived.length
     for (const c of arrived) {
-      if (this.plant(c)) left--
+      if (this.plant(c)) {
+        left--
+        if (c.rank < OUT_OF_SIGHT) grown++
+      }
       if (performance.now() > until) break
     }
     this.stats.loading = waiting + busy + left
+    this.bare = wanted - grown
+    this.grown = wanted > 0 ? grown / wanted : 1
   }
 
   private want(set: Map<string, Chunk>, eyes: Eye[], tall: boolean) {
     const { size } = tall ? TREES : LOW
-    for (const c of set.values()) c.priority = 1e9
+    for (const c of set.values()) c.priority = UNWANTED
     for (const eye of eyes) {
       const reach = tall ? eye.tall : eye.low
       for (let j = Math.floor((eye.z - reach) / size); j <= Math.floor((eye.z + reach) / size); j++)
@@ -447,7 +589,8 @@ export class PlantField {
               trunks: [],
               extras: [],
               plan: null,
-              priority: 1e9,
+              priority: UNWANTED,
+              rank: UNWANTED,
             }
             set.set(key, c)
           }
@@ -456,7 +599,8 @@ export class PlantField {
     }
     // Squares just behind stay a little longer, for when someone turns back.
     for (const c of set.values())
-      if (c.priority === 1e9 && eyes.every((e) => distanceTo(e, c.x, c.z, size) > (tall ? e.tall : e.low) + size * 0.75)) this.drop(set, c)
+      if (c.priority === UNWANTED && eyes.every((e) => distanceTo(e, c.x, c.z, size) > (tall ? e.tall : e.low) + size * 0.75))
+        this.drop(set, c)
   }
 
   /** Ask the source about villages, roads, and rivers wherever plants are wanted. Trees that grew before the answer would have to vanish again. */
@@ -488,6 +632,7 @@ export class PlantField {
       if (c.state !== 'loading') return
       c.tile = tile
       c.state = 'arrived'
+      this.wake()
     } catch {
       // The land source reports its own trouble; try again when it comes round.
       if (c.state === 'loading') setTimeout(() => c.state === 'loading' && (c.state = 'waiting'), 2000)
@@ -499,16 +644,7 @@ export class PlantField {
     if (!c.tile) return true
     c.plan ??= this.planFor(c, c.tile)
     if (!c.plan) return false
-    // Growing a new kind of plant takes a while, so each gets a frame of its own.
-    let ready = true
-    for (const { biome, spots } of c.plan)
-      for (const { species, shape } of spots) {
-        const key = this.kindKey(species, shape, biome)
-        if (this.kinds.has(key)) continue
-        ready = false
-        if (!this.ungrown.has(key)) this.ungrown.set(key, () => this.kindOf(species, shape, biome))
-      }
-    if (!ready) return false
+    if (!c.plan.kinds.every((k) => this.kinds.has(k))) return false
     this.commit(c, c.tile, c.plan)
     c.plan = null
     return true
@@ -545,7 +681,7 @@ export class PlantField {
     // Where nothing is drawn, only what can be bumped into or cut matters. Skipping the rest moves nothing.
     const matters = (l: BiomeLayer) => this.view !== null || c.tall || l.plants.some((p) => speciesOf(p.species).solid)
     const layers = (l: BiomeLayer) => isTall(l) === c.tall && matters(l)
-    return this.biomesIn(c.x, c.z, c.size).map((biome) => ({
+    const parts = this.biomesIn(c.x, c.z, c.size).map((biome) => ({
       biome,
       spots: plantArea(grown, { x: c.x, z: c.z, size: c.size }, biome, {
         seed: this.o.seed,
@@ -555,13 +691,20 @@ export class PlantField {
         layers,
       }),
     }))
+    const kinds = new Set<string>()
+    for (const { biome, spots } of parts)
+      for (const s of spots) {
+        kinds.add(this.send(s.species, s.shape, biome))
+        if (c.tall && this.gone.has(s.id)) kinds.add(this.send('stump', s.shape % 2, biome))
+      }
+    return { parts, kinds: [...kinds] }
   }
 
   private commit(c: Chunk, tile: LandTile, plan: Plan) {
     const list = this.view && new InstanceList(c.tall ? 256 : 300)
     const anchor = { x: c.x + c.size / 2, y: tile.heights[(tile.heights.length - 1) / 2], z: c.z + c.size / 2 }
     this.unplant(c)
-    for (const { biome, spots } of plan)
+    for (const { biome, spots } of plan.parts)
       for (const s of spots) {
         const { body, art } = this.kindOf(s.species, s.shape, biome)
         if (body.collider || c.tall) {
@@ -929,6 +1072,7 @@ export class PlantField {
   }
 
   dispose() {
+    this.disposed = true
     for (const f of this.offs) f()
     for (const h of this.solids.values()) h.remove()
     this.solids.clear()
@@ -945,6 +1089,10 @@ export class PlantField {
 const UP = new Vector3(0, 1, 0)
 const FORWARD = new Vector3(0, 0, 1)
 const turn = new Quaternion()
+const lens = new PerspectiveCamera(60, 1, 0.1, 1e5)
+const frustum = new Frustum()
+const tmpBox = new Box3()
+const tmpMatrix = new Matrix4()
 const CORNERS = [
   [-2, -2],
   [34, -2],

@@ -258,9 +258,9 @@ function stepAway(c: Cast, from: Vector3, to: Vector3) {
     .stream(ash, 80, 0.7, { ...body })
     .ring({ radius: rush(2.2), life: 0.35, erode: gone })
     .light({
-      at: [0, 1, 0],
+      at: [0, 1.4, 1.2],
       bright: [
-        [0, 1.4],
+        [0, 0.9],
         [1, 0],
       ],
       reach: 8,
@@ -312,9 +312,9 @@ function stepAway(c: Cast, from: Vector3, to: Vector3) {
     })
     .burst(embers, 34, { spread: 2 })
     .light({
-      at: [0, 1, 0],
+      at: [0, 1.5, -1.3],
       bright: [
-        [0, 1.8],
+        [0, 1.1],
         [1, 0],
       ],
       reach: 9,

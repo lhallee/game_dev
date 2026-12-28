@@ -58,7 +58,7 @@ export default demo({
     render.add(sword)
     const hub = at(-3.1, 1.5, -2.6)
     let turn = 0
-    let phase = 0
+    let phase = 0.35
     const base = new THREE.Vector3()
     const tip = new THREE.Vector3()
     const pose = () => {
@@ -76,7 +76,7 @@ export default demo({
       high.copy(tip).add(game.origin)
     }
     blaze
-      .trail({ linger: 0.34, style: 'blade', edges })
+      .trail({ linger: 0.42, style: 'blade', edges })
       .stream(embers, 60, undefined, { size: 0.9, speed: 0.5 })
       .light({ bright: 0.8, reach: 6, flicker: 0.3 })
     let speed = 0

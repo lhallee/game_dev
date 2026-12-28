@@ -174,9 +174,9 @@ async function playInBrowser(game: GameInfo, names: string[], own: string[], out
         if (line.startsWith('error')) errors.push(line)
       })
       page.setDefaultTimeout(Number(o.timeout) * 1000)
-      await page.exposeFunction('__gfShot', async (label: string, data: string) => {
-        const path = join(out, `${name}-${label.replace(/[^\w-]+/g, '-')}.png`)
-        writeFileSync(path, Buffer.from(data.split(',')[1], 'base64'))
+      await page.exposeFunction('__gfShot', async (label: string) => {
+        const path = join(out, `${name}-${String(pictures.length + 1).padStart(2, '0')}-${label.replace(/[^\w-]+/g, '-')}.png`)
+        await page.screenshot({ path, timeout: 60_000 })
         pictures.push(path)
       })
       try {
@@ -190,10 +190,8 @@ async function playInBrowser(game: GameInfo, names: string[], own: string[], out
               : kit.standardScenarios.find((s: any) => s.name === name)
             if (!scenario) throw new Error(`No scenario named "${name}"`)
             const onShot = async (label: string) => {
-              gf.game.tick(1 / 60)
-              gf.game.tick(1 / 60)
-              const c = document.querySelector('canvas')
-              if (c) await (window as any).__gfShot(label, c.toDataURL('image/png'))
+              await (window as any).__gfShow(3)
+              await (window as any).__gfShot(label)
             }
             return kit.playScenario(gf.game, scenario, { seed, onShot })
           },

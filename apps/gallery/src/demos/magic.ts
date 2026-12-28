@@ -1,7 +1,7 @@
 import { Combatant } from '@gf/combat'
 import { at, type Element, type Entity, Order, Transform } from '@gf/core'
 import { Caster, type SpellDef, SpellHand } from '@gf/magic'
-import { momentsOf, type SpellScene, sceneLength, spellScenes } from '@gf/magic/book/scenes'
+import { leadOf, momentsOf, type SpellScene, sceneLength, spellScenes } from '@gf/magic/book/scenes'
 import { Motor, touchControls } from '@gf/movement'
 import { Vector3 } from 'three'
 import { type DemoContext, demo } from '../demo.ts'
@@ -187,7 +187,7 @@ class Projector {
     const place = ([x, z]: [number, number]) => new Vector3(x, groundHeight(x, z), z)
     const when = momentsOf(spell, scene)
     const go = when.release - 0.05
-    const lead = scene.lead ?? 0
+    const lead = leadOf(scene)
     if (scene.incoming && !done.thrown) this.incoming(scene, go)
     if (!done.cast && this.t >= lead) done.cast = magic.cast(hero, spell.id, { point: place(scene.aim) })
     this.clock += dt

@@ -113,12 +113,32 @@ export const briarSnare = defineSpell({
           .burst(chips, 18, { speed: 0.9, size: 0.8 })
           .burst(leaves, 26, { spread: 1.8, speed: 1.2 })
           .ring({ palette: 'nature', radius: rush(3), life: 0.4, erode: gone, glow: 0.7 })
+          // Light from below, so that the roots stand dark against it.
+          .rune({
+            palette: 'nature',
+            design: 'bloom',
+            radius: 2.5,
+            ground: true,
+            draw: 1,
+            life: 1.8,
+            fill: [
+              [0, 0.6],
+              [0.5, 0.35],
+              [1, 0],
+            ],
+            erode: [
+              [0, 0],
+              [0.6, 0],
+              [1, 1],
+            ],
+          })
+          // Above the cage. Inside it, roots at arm's length would burn out white.
           .light({
             palette: 'nature',
-            at: [0, 0.8, 0],
+            at: [0, b.height + 1.4, 0],
             bright: [
-              [0, 1],
-              [0.15, 0.25],
+              [0, 0.9],
+              [0.15, 0.3],
               [1, 0],
             ],
             reach: 7,
@@ -217,13 +237,13 @@ export const rootBridge = defineSpell({
         .stream(motes, 60, bridge.takes, { spread: 2.2, size: 1.4 })
         .light({
           palette: 'nature',
-          at: [0, 0.5, 0],
+          at: [0, 2.4, 0],
           bright: [
             [0, 0.6],
             [0.8, 1],
             [1, 0],
           ],
-          reach: 9,
+          reach: 12,
         })
         .tick(() => void tip.move(bridge.path.getPointAt(Math.min(1, tip.age / bridge.takes), p)))
       // Moss and flowers fill in behind it, and a grove rises at the far end.

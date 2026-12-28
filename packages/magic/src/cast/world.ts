@@ -3,6 +3,7 @@ import { type Entity, type Game, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
 import { Layer } from '@gf/physics'
 import { Vector3 } from 'three'
+import type { ElementGrid } from '../elements/grid.ts'
 
 /** A body spells can touch, as a cylinder standing on its feet. */
 export interface BodyShape {
@@ -24,7 +25,9 @@ const v = new Vector3()
  * where, how high the ground is. Works with whatever is installed: real
  * terrain, physics, both, or a flat plane at zero.
  */
-export class Surroundings {
+export abstract class Surroundings {
+  /** What the ground is made of, and what is burning, freezing, or growing on it. */
+  abstract readonly elements: ElementGrid
   /** Everyone who can be hit, refreshed twice per step. */
   readonly bodies: BodyShape[] = []
   readonly game: Game
@@ -134,8 +137,8 @@ export class Surroundings {
     }
     const land = this.game.maybe('land')
     v.copy(from).addScaledVector(dir, length)
-    const floor = land ? (physics ? null : land.heightAt(v.x, v.z)) : physics ? null : 0
-    const water = land?.waterAt(v.x, v.z) ?? null
+    const floor = physics ? null : land ? land.heightAt(v.x, v.z) : this.elements.probe(v.x, v.z).height
+    const water = this.waterAt(v.x, v.z)
     for (const level of [floor, water]) {
       if (level === null || from.y <= level || v.y > level) continue
       const t = (from.y - level) / (from.y - v.y)
@@ -150,11 +153,20 @@ export class Surroundings {
     return best
   }
 
+  /** Height of the open water at a place, or null. Games without the land service say so in `magicModule({ ground })`. */
+  waterAt(x: number, z: number): number | null {
+    const land = this.game.maybe('land')
+    if (land) return land.waterAt(x, z)
+    const g = this.elements.probe(x, z)
+    return g.water ? (g.waterLevel ?? g.height) : null
+  }
+
   /** The top of whatever is at a place: a floor, a roof below `near`, the ground, or water. */
   surfaceAt(x: number, z: number, near: number): number {
     const land = this.game.maybe('land')
     const physics = this.game.maybe('physics')
-    let y = land ? Math.max(land.heightAt(x, z), land.waterAt(x, z) ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY
+    const ground = land ? land.heightAt(x, z) : physics ? Number.NEGATIVE_INFINITY : this.elements.probe(x, z).height
+    let y = Math.max(ground, this.waterAt(x, z) ?? Number.NEGATIVE_INFINITY)
     if (physics) {
       const top = Math.max(near, y) + 1.2
       const h = physics.raycast(v.set(x, top, z), DOWN, 120, { layers: FIRM })

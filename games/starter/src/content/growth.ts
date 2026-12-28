@@ -1,4 +1,6 @@
-import { defineFoe, defineSkillTree } from '@gf/rpg'
+import { ridgeWolf } from '@gf/ai/enemies/samples/beasts'
+import { defineSkillTree, foeFor } from '@gf/rpg'
+import { bellWarden } from './fights.ts'
 import { stats, wardenLoot, wolfLoot } from './items.ts'
 
 /** What the player can become. Two branches, and a last choice that closes the other. */
@@ -35,15 +37,5 @@ export const wayfarer = defineSkillTree({
 })
 
 // Experience and loot. How these two fight is in @gf/ai.
-export const wolf = defineFoe({ id: 'ridge-wolf', name: 'Ridge wolf', level: 1, hp: 60, damage: 9, every: 2, xp: 24, loot: wolfLoot })
-export const warden = defineFoe({
-  id: 'bell-warden',
-  name: 'The Warden',
-  level: 3,
-  hp: 420,
-  damage: 20,
-  every: 2.8,
-  xp: 220,
-  loot: wardenLoot,
-  tags: ['boss'],
-})
+export const wolf = foeFor(ridgeWolf, { level: 1, damage: 9, every: 2, xp: 24, loot: wolfLoot })
+export const warden = foeFor(bellWarden, { level: 3, damage: 20, every: 2.8, xp: 220, loot: wardenLoot, tags: ['boss'] })

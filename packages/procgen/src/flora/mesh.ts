@@ -212,7 +212,7 @@ export class LeafMesh {
       this.normal.push(n.x, n.y, n.z)
       this.uv.push(cu + ((c.flip ? -x : x) * 0.5 + 0.5) / c.grid, cv + (y * 0.5 + 0.5) / c.grid)
       this.flex.push(c.flex.lean, c.flex.sway, c.flex.phase, 0)
-      this.bits.push(axis, shade)
+      this.bits.push(axis, shade, 0)
     }
     this.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
@@ -264,7 +264,7 @@ export class LeafMesh {
         this.uv.push(cu + (e * 0.5 + 0.5) / o.grid, cv + i / (n - 1) / o.grid)
         const f = o.flex(i, e)
         this.flex.push(f.lean, f.sway, f.phase, 0)
-        this.bits.push(packSnorm4(0, 1, 0, 0), packUnorm4(o.light(i, e), o.hue, o.snow, o.open(i)))
+        this.bits.push(packSnorm4(0, 1, 0, 0), packUnorm4(o.light(i, e), o.hue, o.snow, o.open(i)), 0)
       }
     }
     const row = o.fold === 0 ? 2 : 3
@@ -282,7 +282,8 @@ export class LeafMesh {
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
     g.setAttribute('gfFlex', new Float32BufferAttribute(this.flex, 4))
     g.setAttribute('gfCard', new Float32BufferAttribute(this.card, 4))
-    g.setAttribute('gfBits', new Uint32BufferAttribute(this.bits, 2))
+    // The last of the three is the number of the look the leaves wear, filled in once that's known.
+    g.setAttribute('gfBits', new Uint32BufferAttribute(this.bits, 3))
     g.setIndex(
       this.position.length / 3 > 65535 ? new Uint32BufferAttribute(this.index, 1) : new BufferAttribute(new Uint16Array(this.index), 1),
     )

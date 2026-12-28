@@ -11,11 +11,11 @@ const current = defineParticles({
   ...tide,
   id: 'current',
   life: [2.6, 4.2],
-  size: [0.012, 0.055],
+  size: [0.012, 0.045],
   shape: { kind: 'sphere', radius: 0.34 },
   speed: [0, 0.5],
   turbulence: { amount: 0.55, size: 1.1, speed: 0.6 },
-  stretch: 0.055,
+  stretch: 0.11,
   heatOver: [
     [0, 0.6],
     [0.5, 0.38],
@@ -79,7 +79,7 @@ export default demo({
       vfx.spawn({ at: at(0, 0.72, -3), seconds: forever }).solid({ radius: 1.12 })
       vfx
         .spawn({ at: at(0.1, 5.2, -3), seconds: forever })
-        .stream(sand, 1500, undefined, { shape: { kind: 'disc', radius: 0.45 }, speed: 0.3 })
+        .stream(sand, 2200, undefined, { shape: { kind: 'disc', radius: 0.4 }, speed: 0.3, size: 0.6 })
       const gust = vfx.spawn({ at: at(-3, 0.6, -2), dir: at(1, 0, 0), frame: 'flight', seconds: forever })
       gust
         .force({ look: 'swirl', up: [0, 1, 0], strength: 4, reach: 2.4, inward: 0.3, lift: 0.7 })
@@ -89,7 +89,7 @@ export default demo({
     }
 
     // Four streams of sparks wind into a tilted whirlpool, and two orbs wade through it against the flow.
-    render.add(place(traveler('#3c3158', '#e6c98e'), -2.9, 0, 1.2, 1, -0.75))
+    render.add(place(traveler('#3c3158', '#e6c98e'), -1.75, 0, -0.7, 1, -0.6))
     const heart = at(0.9, 2.75, -4.4)
     const axis = at(0.16, 0.74, 0.65).normalize()
     const u = at(0, 0, 1).cross(axis).normalize()

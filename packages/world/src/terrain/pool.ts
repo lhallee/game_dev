@@ -1,3 +1,4 @@
+import { type FloraJob, workFlora } from '@gf/procgen/flora/work'
 import { NoiseField, type NoiseLand } from '../noise-land.ts'
 import type { LandTile } from '../source.ts'
 import { waterPattern } from '../water/pattern.ts'
@@ -14,6 +15,8 @@ export interface LandPool {
   light(job: LightJob): Promise<LightResult>
   /** The texture behind small waves, foam, and light on the bottom. */
   water(): Promise<{ bytes: Uint8Array<ArrayBuffer> }>
+  /** Growing plants and painting leaves and bark. For `floraWork`. */
+  flora(job: FloraJob): Promise<object>
   /** How many jobs run at once. */
   readonly size: number
 }
@@ -23,6 +26,7 @@ export type Request =
   | { op: 'shape'; job: ShapeJob }
   | { op: 'light'; job: LightJob }
   | { op: 'water' }
+  | { op: 'flora'; job: FloraJob }
 
 const fields = new Map<string, NoiseField>()
 
@@ -38,6 +42,7 @@ export function work(r: Request): { result: object; transfer: ArrayBuffer[] } {
     const t = f.tile(r.x, r.z, r.size, r.cells)
     return { result: t, transfer: buffersOf(t) }
   }
+  if (r.op === 'flora') return workFlora(r.job)
   const result = r.op === 'shape' ? shapeTile(r.job) : r.op === 'light' ? lightLand(r.job) : { bytes: waterPattern() }
   return { result, transfer: buffersOf(result) }
 }
@@ -67,6 +72,7 @@ function inlinePool(): LandPool {
     shape: (job, signal) => run({ op: 'shape', job }, signal),
     light: (job) => run({ op: 'light', job }),
     water: () => run({ op: 'water' }),
+    flora: (job) => run({ op: 'flora', job }),
   }
 }
 
@@ -78,26 +84,44 @@ interface Pending {
   signal?: AbortSignal
 }
 
+/** Jobs handed to each worker at once. With a spare or two they keep going while the main thread is busy. */
+const DEPTH = 3
+
+interface Hand {
+  worker: Worker
+  jobs: Pending[]
+}
+
 function workerPool(): LandPool {
   // Leave a core for the game and one for the browser.
   const count = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2))
-  const idle: Worker[] = []
-  const queue: Pending[] = []
-  const running = new Map<Worker, Pending>()
+  const hands: Hand[] = []
+  const land: Pending[] = []
+  const flora: Pending[] = []
   let next = 1
-  let alive = count
 
+  /** Which jobs to take from now, and who gets the next one. */
+  const choose = (): [Pending[], Hand?] | null => {
+    if (hands.length === 0) return land.length > 0 ? [land] : flora.length > 0 ? [flora] : null
+    // Growing a plant takes as long as dozens of tiles. Nothing lines up behind that, and the land always keeps a worker.
+    const open = hands.filter((h) => !h.jobs.some((j) => j.request.op === 'flora'))
+    if (open.length === 0) return null
+    const free = open.reduce((a, b) => (b.jobs.length < a.jobs.length ? b : a))
+    if (land.length > 0 && free.jobs.length < DEPTH) return [land, free]
+    const most = Math.max(1, land.length > 0 ? hands.length >> 1 : hands.length - 1)
+    return flora.length > 0 && hands.length - open.length < most ? [flora, free] : null
+  }
   const pump = () => {
-    while (queue.length > 0 && (idle.length > 0 || alive === 0)) {
-      const job = queue.shift() as Pending
+    for (let turn = choose(); turn; turn = choose()) {
+      const [from, hand] = turn
+      const job = from.shift() as Pending
       if (job.signal?.aborted) {
         job.reject(job.signal.reason)
         continue
       }
-      const w = idle.pop()
-      if (w) {
-        running.set(w, job)
-        w.postMessage({ id: job.id, request: job.request })
+      if (hand) {
+        hand.jobs.push(job)
+        hand.worker.postMessage({ id: job.id, request: job.request })
         continue
       }
       // No worker could start. Do one job per turn here instead, which is slow but still a game.
@@ -110,33 +134,36 @@ function workerPool(): LandPool {
       return
     }
   }
-  const spawn = () => {
-    const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'land' })
-    w.onmessage = (e: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
-      const job = running.get(w)
-      running.delete(w)
-      idle.push(w)
-      if (job) e.data.error ? job.reject(new Error(e.data.error)) : job.resolve(e.data.result)
+  for (let i = 0; i < count; i++) {
+    const hand: Hand = { worker: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'land' }), jobs: [] }
+    hand.worker.onmessage = (e: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
+      const { id, result, error } = e.data
+      const job = hand.jobs.find((j) => j.id === id)
+      hand.jobs = hand.jobs.filter((j) => j !== job)
+      if (error) job?.reject(new Error(error))
+      else if (job?.signal?.aborted) job.reject(job.signal.reason)
+      else job?.resolve(result)
       pump()
     }
-    w.onerror = (e) => {
-      // Only a worker that can't load ends up here. Hand its job to another.
+    hand.worker.onerror = (e) => {
+      // Only a worker that can't load ends up here. Hand its jobs to the others.
       console.warn(`A land worker could not start: ${e.message || 'check that its script is served'}`)
-      const job = running.get(w)
-      running.delete(w)
-      if (idle.includes(w)) idle.splice(idle.indexOf(w), 1)
-      w.terminate()
-      alive--
-      if (job) queue.unshift(job)
+      hand.worker.terminate()
+      if (hands.includes(hand)) hands.splice(hands.indexOf(hand), 1)
+      for (const j of hand.jobs) (j.request.op === 'flora' ? flora : land).unshift(j)
       pump()
     }
-    idle.push(w)
+    hands.push(hand)
   }
-  for (let i = 0; i < count; i++) spawn()
 
   const run = (request: Request, signal?: AbortSignal) =>
     new Promise<any>((resolve, reject) => {
-      queue.push({ id: next++, request, resolve, reject, signal })
+      const job = { id: next++, request, resolve, reject, signal }
+      // Finish tiles that are half done before starting new ones.
+      const fresh = request.op === 'noise' ? -1 : land.findIndex((j) => j.request.op === 'noise')
+      if (request.op === 'flora') flora.push(job)
+      else if (fresh < 0) land.push(job)
+      else land.splice(fresh, 0, job)
       pump()
     })
   return {
@@ -145,5 +172,6 @@ function workerPool(): LandPool {
     shape: (job, signal) => run({ op: 'shape', job }, signal),
     light: (job) => run({ op: 'light', job }),
     water: () => run({ op: 'water' }),
+    flora: (job) => run({ op: 'flora', job }),
   }
 }

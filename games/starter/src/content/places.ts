@@ -8,12 +8,31 @@ export const hollowmere = definePlace({
   kind: 'settlement',
   at: [-3072, 2048],
   radius: 90,
+  // What the houses look like. Leave it out and a settlement stays an open place.
+  look: 'cottage',
+  people: 60,
   safe: true,
   known: true,
-  about: 'Forty people, sixty goats, and a bell nobody has heard since autumn.',
+  about: 'Sixty people, ninety goats, and a bell nobody has heard since autumn.',
 })
-export const inn = definePlace({ id: 'inn', name: 'The Low Lantern', kind: 'building', within: hollowmere, at: [24, -14], radius: 9 })
-export const forge = definePlace({ id: 'forge', name: 'The forge', kind: 'building', within: hollowmere, at: [-26, 12], radius: 8 })
+export const inn = definePlace({
+  id: 'inn',
+  name: 'The Low Lantern',
+  kind: 'building',
+  within: hollowmere,
+  at: [24, -14],
+  radius: 9,
+  look: 'inn',
+})
+export const forge = definePlace({
+  id: 'forge',
+  name: 'The forge',
+  kind: 'building',
+  within: hollowmere,
+  at: [-26, 12],
+  radius: 8,
+  look: 'forge',
+})
 export const eddaHouse = definePlace({
   id: 'edda-house',
   name: 'Edda’s house',

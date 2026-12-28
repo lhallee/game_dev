@@ -177,6 +177,8 @@ export function noiseSource(options: NoiseSourceOptions = {}): LandSource {
 /** Fill in a preset and defaults. */
 export function resolveNoise(o: NoiseSourceOptions = {}): NoiseLand {
   const { preset = 'temperate', seed = 1, ...rest } = o
+  if (!(preset in noisePresets))
+    throw new Error(`There's no land preset called "${preset}". There are: ${Object.keys(noisePresets).join(', ')}.`)
   return { ...base, ...(noisePresets[preset] as Partial<NoiseLand>), ...rest, seed: typeof seed === 'string' ? hashString(seed) : seed }
 }
 
@@ -201,6 +203,10 @@ const SEGMENTS = 10
 const REACH = 0.62
 /** Steepest that rivers run on their way down to the sea, in meters per meter. */
 const FALL = 0.1
+/** Steepest that they come down to a lake or to a lower river. */
+const RAPIDS = 0.15
+/** How much higher one river can stand than another, by the distance between them. */
+const climbOver = (d: number) => d * (RAPIDS + d / 1500)
 
 interface Node {
   x: number
@@ -270,8 +276,9 @@ export class NoiseField {
   private readonly nodes = new Map<number, Node>()
   private readonly seaCut: number
   private readonly rangeCut: number
-  private readonly hit = { distance: 1e9, level: 0, floor: 0, width: 0, lake: 1e9, lakeLevel: 0, lakeRadius: 0 }
-  private readonly at = { h: 0, away: 0, near: 0, rugged: 0 }
+  private readonly hit = { distance: 1e9, level: 0, floor: 0, width: 0, lake: 1e9, lakeLevel: 0 }
+  private readonly at = { h: 0, away: 0, near: 0, rugged: 0, base: 0, highest: 0 }
+  private readonly bent = { x: 0, z: 0 }
   private readonly sea = { coast: 0, shore: 0 }
   private readonly carved = { h: 0, x: 0, z: 0 }
   private readonly patches = new Map<number, Patch>()
@@ -417,15 +424,33 @@ export class NoiseField {
     return best
   }
 
-  /** Water height. Always drops on the way to the sea. */
+  /** Height of the valley floor, as far as the lie of the land decides it. */
+  private valley(x: number, z: number): number {
+    const { coast, shore } = this.measure(x, z)
+    return coast <= 0 ? 0 : clamp(this.lowland(shore, this.range(x, z)), 0, coast * FALL)
+  }
+
+  /** Water height at a bend. Always drops on the way to the sea. */
   private level(n: Node): number {
     if (!Number.isNaN(n.level)) return n.level
     const to = this.downstream(n)
-    const { coast, shore } = this.measure(n.x, n.z)
-    const own = coast <= 0 ? 0 : clamp(this.lowland(shore, this.range(n.x, n.z)), 0, coast * FALL)
-    n.level = to ? Math.max(own, this.level(to) > 0 || own > 0 ? this.level(to) + Math.hypot(to.x - n.x, to.z - n.z) * 0.0008 : 0) : own
-    if (own <= 0 && to && this.level(to) <= 0) n.level = 0
+    let own = this.valley(n.x, n.z)
+    if (to) n.level = own > 0 || this.level(to) > 0 ? Math.max(own, this.level(to) + Math.hypot(to.x - n.x, to.z - n.z) * 0.0008) : 0
+    else {
+      // A lake stands no higher than the lowest point of its rim.
+      const r = this.lakeSize(n) * 1.1
+      for (let k = 0; k < 16 && own > 0; k++) {
+        const at = this.straighten(n.x + Math.cos((k * Math.PI) / 8) * r, n.z + Math.sin((k * Math.PI) / 8) * r)
+        own = Math.min(own, this.valley(at.x, at.z))
+      }
+      n.level = own
+    }
     return n.level
+  }
+
+  /** Meters from the middle of a lake to its shore. */
+  private lakeSize(n: Node): number {
+    return (this.land.rivers?.spacing ?? 0) * (0.13 + 0.19 * hash01(n.i, n.j, 5, this.land.seed))
   }
 
   /** How many streams have joined by this point, following every tributary to its source. */
@@ -469,7 +494,7 @@ export class NoiseField {
           net.reaches.push(reach)
           put(reach.minX - bend, reach.minZ - bend, reach.maxX + bend, reach.maxZ + bend, (b) => b.reaches.push(reach))
         } else if (this.level(a) > 0) {
-          const lake = { x: a.x, z: a.z, level: this.level(a), radius: s * (0.13 + 0.19 * hash01(i, j, 5, this.land.seed)) }
+          const lake = { x: a.x, z: a.z, level: this.level(a), radius: this.lakeSize(a) }
           const far = lake.radius + s * REACH + bend
           net.lakes.push(lake)
           put(lake.x - far, lake.z - far, lake.x + far, lake.z + far, (b) => b.lakes.push(lake))
@@ -522,23 +547,51 @@ export class NoiseField {
     }
   }
 
-  /** Nearest river and lake to a point. */
-  private nearest(net: Network, x: number, z: number) {
-    const { hit, n } = this
+  /** Bend space a little, and every straight reach becomes a winding one. */
+  private bend(x: number, z: number) {
+    const { n, bent } = this
     const s = this.land.rivers?.spacing ?? 1
-    hit.distance = hit.lake = 1e9
-    const bin = net.bins.get(binKey(Math.floor(x / net.cell), Math.floor(z / net.cell)))
-    if (!bin) return hit
-    // Bend space a little, and every straight reach becomes a winding one.
     const m = s * 0.085
     const f = 1 / (s * 0.36)
     const g = 1 / (s * 0.12)
-    const px = x + n.at(x * f, z * f, 31) * m + n.at(x * g, z * g, 32) * m * 0.3
-    const pz = z + n.at(x * f, z * f, 33) * m + n.at(x * g, z * g, 34) * m * 0.3
+    bent.x = x + n.at(x * f, z * f, 31) * m + n.at(x * g, z * g, 32) * m * 0.3
+    bent.z = z + n.at(x * f, z * f, 33) * m + n.at(x * g, z * g, 34) * m * 0.3
+    return bent
+  }
+
+  /** The place that `bend` brings to `x`, `z`. */
+  private straighten(x: number, z: number) {
+    const at = { x, z }
+    for (let k = 0; k < 12; k++) {
+      const b = this.bend(at.x, at.z)
+      at.x += x - b.x
+      at.z += z - b.z
+    }
+    return at
+  }
+
+  /** Highest that a river can stand: on the valley floor, and level with the sea at the shore and where it fills a fjord. */
+  private highest(coast: number, lowland: number): number {
+    const c = Math.max(0, coast)
+    // Only a coast nearby matters, so this soon grows past everything.
+    const top = FALL * c * (1 - Math.exp(-c / 400)) + (Math.max(0, c - 600) / 80) ** 2
+    return Math.min(top, Math.max(this.land.fjords ? 0 : 0.5, lowland))
+  }
+
+  /** Nearest river and lake to a point. `highest` limits how high the river stands there. */
+  private nearest(net: Network, x: number, z: number, highest: number) {
+    const { hit } = this
+    const s = this.land.rivers?.spacing ?? 1
+    hit.distance = hit.lake = 1e9
+    hit.level = hit.floor = 0
+    const bin = net.bins.get(binKey(Math.floor(x / net.cell), Math.floor(z / net.cell)))
+    if (!bin) return hit
+    const { x: px, z: pz } = this.bend(x, z)
     let best = 1e18
     let second = 1e18
     let sum = 0
     let total = 0
+    let low = 1e9
     for (const r of bin.reaches) {
       if (px < r.minX || px > r.maxX || pz < r.minZ || pz > r.maxZ) continue
       const p = r.points
@@ -562,6 +615,7 @@ export class NoiseField {
       const w = Math.max(0, 1 - mine / (s * REACH) ** 2) ** 2 / (mine + 400)
       sum += level * w
       total += w
+      low = Math.min(low, level + climbOver(Math.sqrt(mine)))
       if (mine < best) {
         second = best
         best = mine
@@ -579,9 +633,12 @@ export class NoiseField {
       if (d < hit.lake) {
         hit.lake = d
         hit.lakeLevel = l.level
-        hit.lakeRadius = l.radius
       }
     }
+    // Water runs down to whatever water it meets, whether the sea, a lake, or a lower river.
+    const most = Math.min(highest, hit.lakeLevel + Math.max(0, hit.lake - 50) * RAPIDS)
+    hit.level = Math.min(hit.level, low - climbOver(a), most)
+    hit.floor = Math.min(hit.floor, most)
     return hit
   }
 
@@ -599,7 +656,10 @@ export class NoiseField {
     let river = null as null | typeof this.hit
     const span = rivers ? rivers.spacing * 0.42 : 1
     if (rivers) {
-      river = this.nearest(net, x, z)
+      at.highest = this.highest(coast, this.lowland(shore, range))
+      river = this.nearest(net, x, z, at.highest)
+      // The valley floor starts at the river's own height, wherever it goes from there.
+      river.floor = lerp(river.level, river.floor, smoothstep(river.width, river.width * 3, river.distance))
       const flat = rivers.valley * span * 0.4
       // Reaches further off than this aren't looked up, so everything beyond counts as equally far.
       const most = REACH / 0.42 - rivers.valley * 0.4
@@ -613,6 +673,7 @@ export class NoiseField {
     at.away = away
     at.near = river ? Math.min(river.distance - river.width, river.lake) : 1e6
     at.rugged = 0
+    at.base = -2000
 
     if (coast < 0) {
       // The beach carries on under the sea, then falls away.
@@ -662,15 +723,19 @@ export class NoiseField {
     if (river && rivers && h > -1) {
       // Banks ease down to the water instead of being sliced by it.
       const dry = smoothstep(0, 160, coast)
+      const near = 1 - smoothstep(0, span * 0.7, river.lake)
+      if (near > 0)
+        h = lerp(h, river.lakeLevel + 1 + Math.max(0, h - river.lakeLevel) * 0.2 * smoothstep(0, span * 0.3, river.lake), near * dry)
       if (river.level > 0) {
-        const bank = (1 - smoothstep(river.width * 0.5, river.width * 1.5 + span * (0.1 + rivers.valley * 0.5), river.distance)) * dry
-        h = lerp(h, river.floor + 1.4 + Math.max(0, h - river.floor - 1.4) * 0.1, bank)
+        const bank = smoothstep(river.width * 0.5, river.width * 1.5 + span * (0.1 + rivers.valley * 0.5), river.distance)
+        h = lerp(h, river.floor + 1.4 + Math.max(0, h - river.floor - 1.4) * 0.1 * bank, (1 - bank) * dry)
       }
-      if (river.lake < span) {
-        const near = (1 - smoothstep(0, span * 0.7, river.lake)) * dry
-        h = lerp(h, river.lakeLevel + 1 + Math.max(0, h - river.lakeLevel) * 0.2, near)
-        if (river.lake < 0) h = Math.min(h, river.lakeLevel - Math.min(38, -river.lake * 0.17))
-      }
+      if (river.lake < 0) h = Math.min(h, river.lakeLevel - Math.min(38, -river.lake * 0.17))
+      // Far from any water, nothing holds gullies back.
+      at.base = Math.max(
+        river.floor - 2000 * smoothstep(0.36, 0.58, river.distance / rivers.spacing),
+        river.lakeLevel - 2000 * smoothstep(100, 500, river.lake),
+      )
     }
     // Land meets the sea as a beach before it rises to whatever stands behind.
     const slope = fjords ? 60 : 200 + clamp(h * 1.6, 0, 700) * (cliffs > 0 ? 0.15 : 1)
@@ -845,6 +910,8 @@ export class NoiseField {
     const away = new Float64Array(wide.count)
     const near = new Float64Array(wide.count)
     const rugged = new Float64Array(wide.count)
+    const base = new Float64Array(wide.count)
+    const highest = new Float64Array(wide.count)
     const damp = new Float64Array(wide.count)
     const woods = new Float64Array(wide.count)
     const fine = step > 60 ? 2 : 4
@@ -855,6 +922,8 @@ export class NoiseField {
       away[k] = b.away
       near[k] = b.near
       rugged[k] = b.rugged
+      base[k] = b.base
+      highest[k] = b.highest
       damp[k] =
         climate.moisture * 0.8 +
         noise.fbm(px / 2100, pz / 2100, 95, fine, 0.5) * (0.08 + 0.3 * climate.moisture * (1 - climate.moisture * 0.5))
@@ -872,7 +941,12 @@ export class NoiseField {
       const g = wide.cubic(px, pz)
       steepness[k] = Math.hypot(g.x, g.z)
       mid.v[k] = g.v
-      if (erosion > 0 && g.v > 0.5) mid.v[k] += this.carve(px, pz, octaves, g.v, this.here).h * smoothstep(0.5, 30, g.v)
+      if (erosion > 0 && g.v > 0.5) {
+        const cut = this.carve(px, pz, octaves, g.v, this.here).h * smoothstep(0.5, 30, g.v)
+        // Rain can't cut below the river it drains to, so valley floors stay whole.
+        const above = Math.max(0.01, g.v - wide.linear(base, px, pz) - 1.2)
+        mid.v[k] += cut / (1 + (cut / above) ** 4) ** 0.25
+      }
     }
 
     const heights = new Float32Array(n * n)
@@ -901,7 +975,7 @@ export class NoiseField {
         // Stream beds need full resolution, since a stream can be narrower than the grids above.
         let wet = 0
         if (rivers && wide.linear(near, px, pz) < 200 + wide.step * 1.5) {
-          const r = this.nearest(net, px, pz)
+          const r = this.nearest(net, px, pz, wide.linear(highest, px, pz))
           const half = r.width * 0.5
           wet = Math.max(1 - smoothstep(half, half + 110, r.distance), 1 - smoothstep(0, 140, r.lake))
           if (r.level > 0 && r.distance < half * 2 && r.width > step * 0.8) {
@@ -911,7 +985,7 @@ export class NoiseField {
             else h = Math.min(h, lerp(r.level, h, smoothstep(edge, half * 2, r.distance)))
             if (h < r.level) water[k] = r.level
           }
-          if (r.lake < r.lakeRadius * 0.6 && h < r.lakeLevel) water[k] = r.lakeLevel
+          if (r.lake < wide.step * 1.5 && h < r.lakeLevel) water[k] = r.lakeLevel
         }
         if (h < 0) water[k] = Math.max(water[k], 0)
         heights[k] = h

@@ -211,11 +211,12 @@ export function plantArea(tile: LandTile, area: { x: number; z: number; size: nu
   biome.layers.forEach((layer) => {
     if (rules.layers && !rules.layers(layer)) return
     const tall = isTall(layer)
+    const layerSeed = seed ^ hashString(layer.name)
     for (const s of plantLayer(land, tile, area, biome, layer, seed, tall, trunks, rules)) {
       const sp = speciesOf(s.plant.species)
       if (tall && sp.solid) trunks.add({ x: s.x, z: s.z, radius: sp.girth * sp.height[1] * s.scale * 2.2 + 0.25 })
       if (s.x < area.x || s.z < area.z || s.x >= area.x + area.size || s.z >= area.z + area.size) continue
-      const r = (n: number) => hash01(s.i, s.j, n, seed ^ hashString(layer.name))
+      const r = (n: number) => hash01(s.i, s.j, n, layerSeed)
       const [gx, gz] = land.gradient(s.x, s.z)
       // Low plants follow the slope. Trees grow straight up, more or less.
       const follow = sp.form.kind === 'log' ? 1 : sp.height[1] > 3 ? 0.06 : 0.65
@@ -390,7 +391,8 @@ export function clearOfFeatures(
   features: readonly (Pick<LandFeature, 'kind' | 'points' | 'size'> & Partial<LandFeature>)[],
 ): (x: number, z: number, radius: number) => boolean {
   const list = features
-    .filter((f) => f.kind !== 'landmark' && f.kind !== 'field')
+    // In a town that's been laid out, plants grow between the houses. Its streets and buildings are listed on their own.
+    .filter((f) => f.kind !== 'landmark' && f.kind !== 'field' && !(f.kind === 'settlement' && f.data?.planned))
     .map((f) => {
       const half = f.kind === 'settlement' ? f.size * 0.85 : f.size / 2 + 0.6
       const xs = f.points.map((p) => p.x)

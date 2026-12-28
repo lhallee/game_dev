@@ -26,6 +26,9 @@ export class LandNode {
   touched = 0
   /** Smaller loads sooner. */
   priority = 0
+  /** Meters from the camera, and whether it's in the picture or a reflection. As of the last `select`. */
+  away = 0
+  seen = false
   /** Goes up when the shape changes after loading. */
   version = 0
   failures = 0
@@ -39,8 +42,8 @@ export class LandNode {
   waterSlot = -1
   /** Seconds since it was first drawn. */
   shown = 0
-  /** Frame in which it was last inside the picture. */
-  seen = -1
+  /** Is it in the picture itself, not just in a reflection? */
+  front = false
 
   constructor(level: number, ix: number, iz: number, size: number, parent: LandNode | null) {
     this.level = level
@@ -71,6 +74,20 @@ export class LandNode {
   }
 }
 
+/**
+ * How soon a view needs a tile:
+ *   NOW    for a complete picture, with full detail close by and nothing more than one level short
+ *   SOON   to sharpen what's in the picture
+ *   LATER  in case the camera turns
+ */
+export const NOW = 0
+export const SOON = 1
+export const LATER = 2
+export type Need = typeof NOW | typeof SOON | typeof LATER
+
+/** Ground this near is needed at full detail in every direction. In meters. */
+const CLOSE = 60
+
 export interface TreeView {
   x: number
   y: number
@@ -82,10 +99,12 @@ export interface TreeView {
   detail: number
   /** Meters to draw. */
   far: number
+  /** Is this tile in the picture? Without this, everything is. */
+  sees?(n: LandNode): boolean
   /** Can this tile be drawn right now? */
   ready(n: LandNode): boolean
-  /** Called for every tile the view needs or will need. */
-  want(n: LandNode, distance: number): void
+  /** Called for every tile of the finished picture, and those above them, with `priority` set. */
+  want(n: LandNode, need: Need): void
 }
 
 /** Squares inside squares, covering the whole plane. */
@@ -154,20 +173,32 @@ export class LandTree {
     for (let iz = Math.floor((view.z - r) / s); iz <= Math.floor((view.z + r) / s); iz++)
       for (let ix = Math.floor((view.x - r) / s); ix <= Math.floor((view.x + r) / s); ix++) {
         const root = this.root(ix, iz)
-        if (root.distance(view.x, view.y, view.z) < r) this.visit(root, view, view.ready(root), out)
+        look(root, view)
+        // Even behind the camera, or whoever turns around at once would see a hole.
+        if (root.away < r) this.visit(root, NOW, view, view.ready(root), out)
       }
     return out
   }
 
-  private visit(n: LandNode, view: TreeView, draw: boolean, out: LandNode[]) {
-    const d = n.distance(view.x, view.y, view.z)
-    view.want(n, d)
-    if (n.level > 0 && d < view.detail * n.size * 0.5) {
-      const kids = this.split(n)
-      const ready = draw && view.ready(kids[0]) && view.ready(kids[1]) && view.ready(kids[2]) && view.ready(kids[3])
-      for (const k of kids) this.visit(k, view, ready, out)
-      if (draw && !ready) out.push(n)
-    } else if (draw) out.push(n)
+  private visit(n: LandNode, need: Need, view: TreeView, draw: boolean, out: LandNode[]) {
+    // The coarsest first, for a whole view early on. Then by need, and by size on the screen.
+    n.priority = (n.parent ? need + 1 : 0) * 100 + n.away / n.size
+    view.want(n, need)
+    if (!splits(n, view)) {
+      if (draw) out.push(n)
+      return
+    }
+    const kids = this.split(n)
+    // Quarters replace their parent together, so what one of them needs, all four need.
+    let theirs: Need = n.seen ? SOON : LATER
+    for (const k of kids) {
+      look(k, view)
+      // One that gives way to its own quarters would leave them two levels short.
+      if (k.away < CLOSE || (k.seen && splits(k, view))) theirs = NOW
+    }
+    const ready = draw && view.ready(kids[0]) && view.ready(kids[1]) && view.ready(kids[2]) && view.ready(kids[3])
+    for (const k of kids) this.visit(k, theirs, view, ready, out)
+    if (draw && !ready) out.push(n)
   }
 
   *all(): Generator<LandNode> {
@@ -178,5 +209,13 @@ export class LandTree {
     }
   }
 }
+
+function look(n: LandNode, view: TreeView) {
+  n.away = n.distance(view.x, view.y, view.z)
+  n.seen = view.sees?.(n) ?? true
+}
+
+/** Is a tile too coarse for how near it is? */
+const splits = (n: LandNode, view: TreeView) => n.level > 0 && n.away < view.detail * n.size * 0.5
 
 const quarter = (n: LandNode, x: number, z: number) => (x >= n.x + n.size / 2 ? 1 : 0) + (z >= n.z + n.size / 2 ? 2 : 0)

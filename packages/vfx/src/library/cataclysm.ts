@@ -1,5 +1,6 @@
 import { defineEffect } from '../effect.ts'
 import { paceFor } from '../playback.ts'
+import type { Track } from '../track.ts'
 import { cooling, spring } from './impacts.ts'
 import {
   ash,
@@ -13,6 +14,7 @@ import {
   gusts,
   gyre,
   gyreLeaves,
+  hearthSmoke,
   infall,
   infallRock,
   inflow,
@@ -792,6 +794,14 @@ export const elementals = [
       for (let i = 0; i < 7; i++)
         fx.at(i * 0.06, (f) => {
           const at = [f.rng.range(-0.3, 0.3), 0, -1.2 - i * 1.25] as const
+          // Every other one, since only a few lights can burn at a time.
+          if (i % 2) {
+            const bright: Track = [
+              [0, 1.5],
+              [1, 0],
+            ]
+            f.light({ at: [at[0], 1.3, at[2]], palette: 'earth', bright, reach: 6, life: 0.7 })
+          }
           f.crystals({
             at,
             stay: true,
@@ -820,7 +830,12 @@ export const elementals = [
               at,
               stay: true,
               radius: rush(1.4, 0.5),
-              heat: 0,
+              heat: [
+                [0, 1],
+                [0.08, 0.5],
+                [0.2, 0],
+                [1, 0],
+              ],
               life: 7,
               alpha: [
                 [0, 1],
@@ -904,13 +919,21 @@ export const elementals = [
         .distort({ look: 'haze', at: [0, 1.4, 0], size: 1.8, power: 0.7 }),
   }),
   defineEffect({
+    id: 'chimney-smoke',
+    about: 'Somebody is at home: a thin, pale thread of wood smoke.',
+    palette: 'vapor',
+    reach: 3,
+    seconds: FOREVER,
+    build: (fx) => void fx.stream(hearthSmoke, 5),
+  }),
+  defineEffect({
     id: 'smoke-column',
     about: 'Tall, leaning smoke from something burning far away.',
     palette: 'smoke',
     reach: 5,
     seconds: FOREVER,
     build: (fx) =>
-      void fx.stream(smoke, 9, undefined, { size: 2.4, life: 2.6, speed: 1.6, spread: 2 }).stream(ash, 7, undefined, { spread: 2 }),
+      void fx.stream(smoke, 24, undefined, { size: 2.8, life: 2.6, speed: 1.6, spread: 1.6 }).stream(ash, 7, undefined, { spread: 2 }),
   }),
   defineEffect({
     id: 'geyser',

@@ -1,5 +1,6 @@
 import { hash01, Order } from '@gf/core'
 import type { Magic } from '@gf/magic'
+import { biomeOf, defineBiome, plantsModule } from '@gf/world'
 import { Raycaster, Vector2, Vector3 } from 'three'
 import { type DemoContext, demo } from '../demo.ts'
 import { groundHeight, PLACES, type Theater, theater, WATER } from './lib/theater.ts'
@@ -87,6 +88,13 @@ const SCRIPT: [time: number, act: (m: Magic) => void][] = [
 ]
 const AGAIN = 34
 
+/** Tall dry grass and wildflowers, with no trees in the way of the view. */
+const meadow = defineBiome({
+  ...biomeOf('prairie'),
+  name: 'lakeside meadow',
+  layers: biomeOf('prairie').layers.filter((l) => l.name === 'herbs'),
+})
+
 export default demo({
   title: 'Element interplay',
   about:
@@ -98,16 +106,23 @@ export default demo({
     const env = ctx.render.environment
     env.wind.direction.set(1, -0.12)
     env.wind.speed = 7
+    const land = params.get('land') !== '0'
     const stage = await theater(ctx, {
-      hour: 18.6,
-      bias: -0.15,
+      hour: 17.7,
+      bias: -0.1,
       caster: [0.6, 8.4, -0.72],
       targets: [],
       tower: false,
       wood: false,
-      land: params.get('land') !== '0',
+      land,
     })
     ctx.look([-3.4, 8.4, 18.5], [14.5, 0, -9.5], 56)
+    if (land) {
+      // Something for the elements to act on: grass burns off, bends in the wind, and comes back green.
+      await ctx.game.use(plantsModule({ biome: meadow, season: 'autumn', seed: 7, lowReach: 40 }))
+      stage.magic.trees = ctx.game.service('plants')
+      await ctx.game.service('plants').settled()
+    }
     const show = new Show(stage)
     ctx.game.system('fixed', Order.fixed.intent, 'elements:script', (dt) => show.step(dt))
     if (!params.has('shot')) pouring(ctx, stage, show)

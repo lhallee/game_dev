@@ -1,7 +1,25 @@
 import { angleDelta, clamp, hashString, lerp, Rng, simplex2, smoothstep, yawOf } from '@gf/core'
 import type { GroundKind } from '../types.ts'
 import { type PublicBuilding, type RoleStyle, type TownCustoms, townCustoms } from './customs.ts'
-import { along, Bins, corners, crossing, fromSegment, Line, nearestIn, outside, type Rect, rect, rectOf, segmentToRect, touching, turned } from './shapes.ts'
+import {
+  along,
+  Bins,
+  corners,
+  crossing,
+  fromSegment,
+  heightOfSquare,
+  joined,
+  Line,
+  nearestIn,
+  outside,
+  type Rect,
+  type Road,
+  rect,
+  rectOf,
+  segmentToRect,
+  touching,
+  turned,
+} from './shapes.ts'
 import { type Sketch, sketch } from './sketch.ts'
 import type { FixedLot, HouseModel, Lot, Spot, Square, Street, TownGround, TownKind, TownSite, TownWall, WallKind } from './types.ts'
 
@@ -37,6 +55,14 @@ const manners: Record<TownKind, Manner> = {
 
 /** More homes than this and the town shrinks to its core. The rest of a great city is open ground. */
 export const MOST_HOMES = 1200
+/** How many live in a place that doesn't say. */
+export const peopleOf = ({ people, radius, kind }: Pick<TownSite, 'people' | 'radius' | 'kind'>) =>
+  people ?? Math.round(((Math.PI * radius ** 2) / 10_000) * (kind === 'city' || kind === 'town' || kind === 'port' ? 150 : 45))
+/** The furthest out that houses can get, before the plan is known. No building in a town holds more than 20 people on average. */
+export const builtRadius = (s: Pick<TownSite, 'people' | 'radius' | 'kind'>) =>
+  s.radius * Math.min(1, Math.sqrt((MOST_HOMES * 20) / Math.max(1, peopleOf(s))))
+/** The furthest a town reaches with its fields. */
+export const fieldsOf = (s: TownSite, radius: number) => Math.min(s.fields ?? Infinity, radius * 2.4 + 60)
 /** Meters a street advances before it may turn. */
 const STEP = 8
 const TURNS = [0, -0.1, 0.1, -0.22, 0.22, -0.36, 0.36, -0.52, 0.52]
@@ -55,6 +81,8 @@ export interface Way {
   to: Way | null
   /** Where it ends at a house rather than at a street. */
   door: Lot | null
+  /** Leads somewhere outside of town, so it stays even if nobody lives on it. */
+  kept: boolean
   y: number[]
 }
 
@@ -71,6 +99,8 @@ interface Front {
   /** 1 for the right of travel, as seen from above with -Z up, -1 for the left. */
   side: number
   half: number
+  /** Paths end at least this far from its ends, because the paving is rounded off there. */
+  round: number
   from: number
   to: number
   rank: number
@@ -113,31 +143,46 @@ export class Layout {
   private readonly rng: Rng
   private readonly fixed: { spec: FixedLot; role: string; model: HouseModel; form: Sketch; reach: number; rect: Rect | null }[] = []
   private readonly homes: Choice[]
+  /** Roads the land already has, and the one that became the main street. */
+  private readonly roads: readonly Road[]
+  private through: Road | null = null
+  /** People there are homes for, fewer than live here if the town is too big to build whole. */
+  private readonly dwellers: number
   private count = 0
   /** Houses stand around an open middle instead of along streets. */
   private readonly ringed: boolean
+  /** Multiplies how many meters of lane there are for each home. */
+  private readonly roomy: number
+  /** Share of the people who got a home, 0..1. */
+  housed = 0
 
-  constructor(site: TownSite, ground: TownGround) {
+  constructor(site: TownSite, ground: TownGround, roomy = 1) {
     this.site = site
     this.ground = ground
+    this.roomy = roomy
     this.kind = site.kind ?? 'village'
     this.manner = manners[this.kind]
     const styles = typeof site.style === 'string' ? [site.style] : site.style
     if (!styles.length) throw new Error(`The town "${site.id}" has no building style. Give \`style\` one of \`buildings.styles\`.`)
-    if (!(site.radius > 0)) throw new Error(`The town "${site.id}" has a radius of ${site.radius}. Give it one in meters, such as 90 for a village.`)
+    if (!(site.radius > 0))
+      throw new Error(`The town "${site.id}" has a radius of ${site.radius}. Give it one in meters, such as 90 for a village.`)
     this.customs = townCustoms.of(styles[0])
+    this.roads = joined(site.roads ?? [])
     this.ringed = this.kind === 'castle' || this.kind === 'camp' || this.customs.layout === 'ring'
     this.seed = site.seed ?? hashString(site.id)
     this.rng = new Rng(`town:${this.seed}`)
-    const crowded = this.kind === 'city' || this.kind === 'town' || this.kind === 'port'
-    this.people = site.people ?? Math.round(((Math.PI * site.radius ** 2) / 10_000) * (crowded ? 150 : 45))
+    this.people = peopleOf(site)
     const guess = this.people / householdOf(styles[0])
     this.homes = this.chooseHomes(styles, guess)
     // Rows of townhouses hold several families, so a mix needs fewer buildings.
-    const [weight, held] = this.homes.reduce(([w, p], h) => [w + h.weight * Math.min(1, h.within), p + h.weight * Math.min(1, h.within) * householdOf(h.model.style)], [0, 0])
+    const [weight, held] = this.homes.reduce(
+      ([w, p], h) => [w + h.weight * Math.min(1, h.within), p + h.weight * Math.min(1, h.within) * householdOf(h.model.style)],
+      [0, 0],
+    )
     const all = Math.max(1, Math.round(this.people / (held / weight)))
     this.want = Math.min(MOST_HOMES, all)
     this.radius = all > MOST_HOMES ? site.radius * Math.sqrt(MOST_HOMES / all) : site.radius
+    this.dwellers = this.people * Math.min(1, MOST_HOMES / all)
     for (const spec of site.fixed ?? []) this.addFixed(spec)
     this.middle = this.findMiddle()
     if (this.kind === 'castle') this.addKeep()
@@ -147,15 +192,18 @@ export class Layout {
     if (this.ringed) this.layRing()
     else {
       const main = this.layMain()
+      this.laySideRoads()
       this.setSquare(main)
       this.layLanes()
       this.layLanding()
     }
+    this.keepRoads()
     this.placeFixed()
     this.placePublic()
     this.placeHomes()
     this.placeBarns()
     this.placeStalls()
+    this.trimLanes()
     this.placeWalls()
     this.level()
   }
@@ -196,7 +244,8 @@ export class Layout {
   private mean(r: Rect): number {
     let sum = 0
     for (const i of [-1, -0.4, 0.4, 1])
-      for (const j of [-1, -0.4, 0.4, 1]) sum += this.height(r.x + i * r.hw * r.cos + j * r.hd * r.sin, r.z - i * r.hw * r.sin + j * r.hd * r.cos)
+      for (const j of [-1, -0.4, 0.4, 1])
+        sum += this.height(r.x + i * r.hw * r.cos + j * r.hd * r.sin, r.z - i * r.hw * r.sin + j * r.hd * r.cos)
     return sum / 16
   }
   away(x: number, z: number) {
@@ -234,7 +283,13 @@ export class Layout {
     const s = typeof style === 'string' ? { style } : style
     const ruined = this.kind === 'ruin'
     // Doors and wear follow from the seed, so that towns share models with each other.
-    return { style: s.style, seed, size: 'size' in s ? s.size : undefined, doors: ruined ? 'none' : open || seed % 4 === 1 ? 'open' : 'closed', wear: ruined ? 0.95 : [0.3, 0.42, 0.55][seed % 3] }
+    return {
+      style: s.style,
+      seed,
+      size: 'size' in s ? s.size : undefined,
+      doors: ruined ? 'none' : open || seed % 4 === 1 ? 'open' : 'closed',
+      wear: ruined ? 0.95 : [0.3, 0.42, 0.55][seed % 3],
+    }
   }
 
   private chooseHomes(styles: readonly string[], want: number): Choice[] {
@@ -244,8 +299,9 @@ export class Layout {
       const seeds = rng.shuffle(Array.from({ length: SEEDS }, (_, i) => i + 1)).slice(0, count)
       for (const seed of seeds) out.push({ model: this.modelOf(style, seed), weight: share / count, within, beyond })
     }
-    styles.forEach((s, i) => add(s, i ? 3 : clamp(3 + Math.floor(want / 7), 3, styles.length > 1 ? 5 : 8), 1 / (1 + i * 1.6)))
-    for (const h of this.customs.homes ?? []) if (!h.kinds || h.kinds.includes(this.kind)) add(h.style, clamp(1 + Math.floor(want / 14), 1, 4), h.share, h.within, h.beyond)
+    for (const [i, s] of styles.entries()) add(s, i ? 3 : clamp(3 + Math.floor(want / 7), 3, styles.length > 1 ? 5 : 8), 1 / (1 + i * 1.6))
+    for (const h of this.customs.homes ?? [])
+      if (!h.kinds || h.kinds.includes(this.kind)) add(h.style, clamp(1 + Math.floor(want / 14), 1, 4), h.share, h.within, h.beyond)
     return out
   }
   private pickHome(rng: Rng, rim: number, last: HouseModel | null): HouseModel {
@@ -266,12 +322,25 @@ export class Layout {
     const role = this.roleOf(spec)
     const model = this.modelOf(spec.style ?? this.styleOf(role), 1 + (hashString(spec.id) % SEEDS), true)
     const form = sketch(model)
-    this.fixed.push({ spec, role, model, form, reach: Math.max(...[0, 2].flatMap((i) => [1, 3].map((j) => Math.hypot(form.box[i], form.box[j])))), rect: null })
+    this.fixed.push({
+      spec,
+      role,
+      model,
+      form,
+      reach: Math.max(...[0, 2].flatMap((i) => [1, 3].map((j) => Math.hypot(form.box[i], form.box[j])))),
+      rect: null,
+    })
   }
   /** Castles are built around one, on the best ground. */
   private addKeep() {
     if (this.fixed.some((f) => f.role === 'keep')) return
-    this.addFixed({ id: `${this.site.id}/keep`, role: 'keep', style: typeof this.customs.roles?.keep === 'string' ? undefined : 'keep', x: this.middle.x, z: this.middle.z })
+    this.addFixed({
+      id: `${this.site.id}/keep`,
+      role: 'keep',
+      style: typeof this.customs.roles?.keep === 'string' ? undefined : 'keep',
+      x: this.middle.x,
+      z: this.middle.z,
+    })
   }
 
   // --- streets ---
@@ -282,8 +351,22 @@ export class Layout {
     return { ground, paved: ground === 'cobble' }
   }
 
-  private addWay(points: readonly Spot[], rank: number, o: { from?: Way | null; to?: Way | null; closed?: boolean; width?: number } = {}): Way {
-    const way: Way = { line: quiet(points, o.closed), width: o.width ?? this.manner.widths[Math.min(2, rank)], rank, ...this.paving(rank), from: o.from ?? null, to: o.to ?? null, door: null, y: [] }
+  private addWay(
+    points: readonly Spot[],
+    rank: number,
+    o: { from?: Way | null; to?: Way | null; closed?: boolean; width?: number; kept?: boolean } = {},
+  ): Way {
+    const way: Way = {
+      line: quiet(points, o.closed),
+      width: o.width ?? this.manner.widths[Math.min(2, rank)],
+      rank,
+      ...this.paving(rank),
+      from: o.from ?? null,
+      to: o.to ?? null,
+      door: null,
+      kept: o.kept ?? rank === 0,
+      y: [],
+    }
     this.ways.push(way)
     this.addLine(way.line, way.width / 2)
     return way
@@ -291,7 +374,13 @@ export class Layout {
   private addLine(line: Line, half: number, path = false) {
     for (let i = 0; i < line.segments; i++) {
       const [a, b] = [line.end(i), line.end(i + 1)]
-      this.lines.add({ a, b, half, path }, Math.min(a.x, b.x) - half, Math.min(a.z, b.z) - half, Math.max(a.x, b.x) + half, Math.max(a.z, b.z) + half)
+      this.lines.add(
+        { a, b, half, path },
+        Math.min(a.x, b.x) - half,
+        Math.min(a.z, b.z) - half,
+        Math.max(a.x, b.x) + half,
+        Math.max(a.z, b.z) + half,
+      )
     }
   }
 
@@ -299,7 +388,11 @@ export class Layout {
    * Lay a street one step at a time. It prefers even ground, keeps clear of
    * water and of houses already promised, and ends where it meets another street.
    */
-  private grow(from: Spot, heading: number, o: { length: number; rank: number; parent?: Way; straight?: number; goal?: Spot }): { points: Spot[]; to: Way | null; done: boolean } {
+  private grow(
+    from: Spot,
+    heading: number,
+    o: { length: number; rank: number; parent?: Way; straight?: number; goal?: Spot },
+  ): { points: Spot[]; to: Way | null; done: boolean } {
     const points: Spot[] = [from]
     const half = this.manner.widths[o.rank] / 2
     const [grade, tilt] = o.rank === 0 ? [46, 12] : [20, 8]
@@ -330,7 +423,11 @@ export class Layout {
         const long = (this.height(far.x, far.z) - h0) / 24
         const across = (this.height(next.x - dz * 5, next.z + dx * 5) - this.height(next.x + dz * 5, next.z - dx * 5)) / 10
         const wanted = o.goal ? Math.atan2(o.goal.z - at.z, o.goal.x - at.x) : heading
-        let cost = grade * (slope * slope + long * long) + tilt * across * across + ((turn - bend) / 0.3) ** 2 * 0.5 + (angleDelta(wanted, a) / (o.goal ? 0.5 : 0.95)) ** 2 * 0.7
+        let cost =
+          grade * (slope * slope + long * long) +
+          tilt * across * across +
+          ((turn - bend) / 0.3) ** 2 * 0.5 +
+          (angleDelta(wanted, a) / (o.goal ? 0.5 : 0.95)) ** 2 * 0.7
         if (this.blocked(far, dx, dz, half)) cost += 2.5
         cost += this.crowding(next, a, o.parent ?? null, gone)
         if (cost < least) {
@@ -355,7 +452,12 @@ export class Layout {
   private blocked(p: Spot, dx: number, dz: number, half: number): boolean {
     const w = half + 1.6
     const { ground } = this
-    if (ground.waterAt(p.x, p.z) !== null || ground.waterAt(p.x - dz * w, p.z + dx * w) !== null || ground.waterAt(p.x + dz * w, p.z - dx * w) !== null) return true
+    if (
+      ground.waterAt(p.x, p.z) !== null ||
+      ground.waterAt(p.x - dz * w, p.z + dx * w) !== null ||
+      ground.waterAt(p.x + dz * w, p.z - dx * w) !== null
+    )
+      return true
     return this.taken(p.x, p.z, half + 0.8) || (this.square !== null && outside(this.squareRect(this.square), p.x, p.z) < half)
   }
   /** Streets that run side by side need room for two houses between them. */
@@ -423,7 +525,13 @@ export class Layout {
         // Far enough to miss it, near enough to serve it.
         cost += Math.min(6, Math.abs(off - f.reach - 5) * 0.22)
       }
-      for (const [side, r] of [[1, 0.4], [1, 0.8], [-1, 0.4], [-1, 0.8]]) if (this.wet(start.x + dx * radius * r * side, start.z + dz * radius * r * side)) cost += 6
+      for (const [side, r] of [
+        [1, 0.4],
+        [1, 0.8],
+        [-1, 0.4],
+        [-1, 0.8],
+      ])
+        if (this.wet(start.x + dx * radius * r * side, start.z + dz * radius * r * side)) cost += 6
       if (cost < least) {
         least = cost
         heading = a
@@ -441,19 +549,18 @@ export class Layout {
 
   private throughRoad(): Way | null {
     const { middle, radius } = this
-    let best: { line: Line; at: number; width: number } | null = null
+    let best: { road: Road; line: Line; at: number } | null = null
     let least = Math.max(24, radius * 0.6)
-    for (const r of this.site.roads ?? []) {
-      if (r.points.length < 2) continue
-      const line = quiet(r.points)
+    for (const road of this.roads) {
+      const line = quiet(road.points)
       const near = line.nearest(middle.x, middle.z)
       if (near.d < least) {
         least = near.d
-        best = { line, at: near.s, width: r.width }
+        best = { road, line, at: near.s }
       }
     }
     if (!best) return null
-    const { line, at } = best
+    const { road, line, at } = best
     const reach = radius * 1.06
     const walk = (sign: number) => {
       const out: Spot[] = []
@@ -467,7 +574,11 @@ export class Layout {
     let points: Spot[] = [...walk(-1).reverse(), ...walk(1).slice(1)]
     // Survey lines have kinks, and may run straight through a story's inn.
     for (let pass = 0; pass < 6; pass++) {
-      points = points.map((p, i) => (i === 0 || i === points.length - 1 ? p : { x: (points[i - 1].x + p.x * 2 + points[i + 1].x) / 4, z: (points[i - 1].z + p.z * 2 + points[i + 1].z) / 4 }))
+      points = points.map((p, i) =>
+        i === 0 || i === points.length - 1
+          ? p
+          : { x: (points[i - 1].x + p.x * 2 + points[i + 1].x) / 4, z: (points[i - 1].z + p.z * 2 + points[i + 1].z) / 4 },
+      )
       for (const p of points)
         for (const f of this.fixed) {
           const [dx, dz] = [p.x - f.spec.x, p.z - f.spec.z]
@@ -482,7 +593,48 @@ export class Layout {
     // Where a road crosses water it's a bridge or a ford, and nothing gets built there.
     const dry = longestRun(points, (p) => !this.wet(p.x, p.z, 2))
     if (dry.length < 3) return null
-    return this.addWay(dry, 0, { width: Math.max(best.width, this.manner.widths[0]) })
+    this.through = road
+    return this.addWay(dry, 0, { width: Math.max(road.width, this.manner.widths[0]) })
+  }
+  /** Other roads that come through town become streets too, as far as the first street they meet. */
+  private laySideRoads() {
+    const width = this.manner.widths[1]
+    const upTo = (run: readonly Spot[]) => {
+      const points = [run[0]]
+      for (let i = 1; i < run.length; i++) {
+        const met = this.meets(run[i - 1], run[i], null, 4)
+        points.push(met?.at ?? run[i])
+        if (met) return { points, to: met.way }
+      }
+      return { points, to: null }
+    }
+    for (const road of this.roads) {
+      if (road === this.through) continue
+      const half = Math.max(road.width, width) / 2
+      const run = longestRun(
+        quiet(road.points).dense(STEP),
+        (p) => this.away(p.x, p.z) < this.radius && !this.wet(p.x, p.z, 2) && !this.taken(p.x, p.z, half + 0.8),
+      )
+      // Some maps draw the same road twice.
+      const beside = run.filter((p) => (this.nearestStreet(p.x, p.z)?.d ?? Infinity) < 10).length
+      if (run.length < 6 || beside > run.length * 0.4) continue
+      for (const way of [run, [...run].reverse()]) {
+        const { points, to } = upTo(way)
+        if (quiet(points).length > 20) this.addWay(points, 1, { to, width: half * 2, kept: true })
+        if (!to) break
+      }
+    }
+  }
+  /** Outside the town, nothing gets built on a road or plowed over it. */
+  private keepRoads() {
+    for (const { points, width } of this.roads) {
+      const line = quiet(quiet(points).dense(12))
+      for (let i = 0; i < line.segments; i++) {
+        const [a, b] = [line.end(i), line.end(i + 1)]
+        const near = this.nearestStreet((a.x + b.x) / 2, (a.z + b.z) / 2)
+        if (!near || near.d > (near.way.width + width) / 2 + 2) this.addLine(quiet([a, b]), width / 2 + 0.6)
+      }
+    }
   }
 
   /** The nearest place to `p` where a street could stand. */
@@ -534,10 +686,21 @@ export class Layout {
           const r = rect(x, z, yawOf(-nx, -nz), w, d)
           const rise = this.relief(r, 3)
           if (rise === Infinity || this.fixed.some((f) => outside(r, f.spec.x, f.spec.z) < f.reach + 0.5)) continue
+          if (this.ways.some((w) => w !== main && w.line.under(r) < w.width / 2)) continue
           const cost = rise + Math.abs(off) * 0.02 + (1 - k) * 2
           if (cost >= least) continue
           least = cost
-          best = { x, z, y: 0, yaw: yawOf(-nx, -nz), width: w, depth: d, round: Math.min(4, d * 0.2), ground: this.paving(0).ground === 'cobble' ? 'cobble' : 'dirt' }
+          best = {
+            x,
+            z,
+            y: 0,
+            tilt: { x: 0, z: 0 },
+            yaw: yawOf(-nx, -nz),
+            width: w,
+            depth: d,
+            round: Math.min(4, d * 0.2),
+            ground: this.paving(0).ground === 'cobble' ? 'cobble' : 'dirt',
+          }
         }
     this.square = best
   }
@@ -548,7 +711,7 @@ export class Layout {
     const rng = this.rng.fork('lanes')
     const frontage = 9 + (manner.gap[0] + manner.gap[1]) / 2
     // Junctions, water, and the square take their share.
-    const need = (this.want * frontage) / 2 / 0.62
+    const need = ((this.want * frontage) / 2 / 0.62) * this.roomy
     let have = this.ways.reduce((s, w) => s + w.line.length, 0)
     type Bud = { way: Way; s: number; side: number; cost: number }
     const buds: Bud[] = []
@@ -567,10 +730,27 @@ export class Layout {
       const p = b.way.line.pose(b.s, 10)
       if (this.away(p.x, p.z) > radius * 0.92) continue
       // Another corner this close would leave no room for a house between.
-      if (this.ways.some((w) => (w.from === b.way || w.to === b.way) && [w.line.end(0), w.line.end(w.line.segments)].some((q) => Math.hypot(q.x - p.x, q.z - p.z) < manner.block[0] * 0.55 && Math.hypot(q.x - p.x, q.z - p.z) > 3))) continue
+      if (
+        this.ways.some(
+          (w) =>
+            (w.from === b.way || w.to === b.way) &&
+            [w.line.end(0), w.line.end(w.line.segments)].some(
+              (q) => Math.hypot(q.x - p.x, q.z - p.z) < manner.block[0] * 0.55 && Math.hypot(q.x - p.x, q.z - p.z) > 3,
+            ),
+        )
+      )
+        continue
       const rank = Math.min(2, b.way.rank + 1)
       const heading = Math.atan2(p.tx * b.side, -p.tz * b.side) + rng.range(-0.14, 0.14)
-      const reach = Math.min(radius * 1.5, rng.range(...((this.kind === 'city' ? [90, 260] : this.kind === 'village' || this.kind === 'farm' ? [48, 100] : [70, 190]) as [number, number])))
+      const reach = Math.min(
+        radius * 1.5,
+        rng.range(
+          ...((this.kind === 'city' ? [90, 260] : this.kind === 'village' || this.kind === 'farm' ? [48, 100] : [70, 190]) as [
+            number,
+            number,
+          ]),
+        ),
+      )
       const { points, to } = this.grow({ x: p.x, z: p.z }, heading, { length: reach, rank, parent: b.way, straight: b.way.width })
       const inside = points.filter((q) => this.away(q.x, q.z) < radius * 1.02)
       const kept = to ? points : inside
@@ -597,8 +777,13 @@ export class Layout {
     const goal = { x: at.x - dx * 8, z: at.z - dz * 8 }
     const near = this.nearestStreet(goal.x, goal.z)
     if (!near || near.d < 9) return
-    const { points, to, done } = this.grow(near.at, Math.atan2(goal.z - near.at.z, goal.x - near.at.x), { length: near.d * 1.7 + 20, rank: 2, parent: near.way, goal })
-    if (done && points.length > 2) this.addWay(points, 2, { from: near.way, to })
+    const { points, to, done } = this.grow(near.at, Math.atan2(goal.z - near.at.z, goal.x - near.at.x), {
+      length: near.d * 1.7 + 20,
+      rank: 2,
+      parent: near.way,
+      goal,
+    })
+    if (done && points.length > 2) this.addWay(points, 2, { from: near.way, to, kept: true })
   }
 
   /** Loops around an open middle, with paths leading out. */
@@ -627,7 +812,8 @@ export class Layout {
     }
     if (!keep) {
       const inner = loops[0].line.points.reduce((m, p) => Math.min(m, this.away(p.x, p.z)), Infinity) - width / 2 - 0.2
-      if (inner > 4) this.square = { ...middle, y: 0, yaw: 0, width: inner * 2, depth: inner * 2, round: inner, ground: 'dirt' }
+      if (inner > 4)
+        this.square = { ...middle, y: 0, tilt: { x: 0, z: 0 }, yaw: 0, width: inner * 2, depth: inner * 2, round: inner, ground: 'dirt' }
     }
     // One path to the water, or along the slope, and another the other way.
     const shore = this.shoreward(middle, this.radius * 2)
@@ -641,9 +827,14 @@ export class Layout {
       // Straight through the outer loops, each piece from one to the next.
       let dir = a
       for (const next of [...loops.slice(1), null]) {
-        const { points, to } = this.grow(start, dir, { length: next ? 60 : this.radius * 1.15 - this.away(start.x, start.z) + 16, rank: i ? 1 : 0, parent: from, straight: next ? 60 : deep + 8 })
+        const { points, to } = this.grow(start, dir, {
+          length: next ? 60 : this.radius * 1.15 - this.away(start.x, start.z) + 16,
+          rank: i ? 1 : 0,
+          parent: from,
+          straight: next ? 60 : deep + 8,
+        })
         if (points.length < 2) break
-        this.addWay(points, i ? 1 : 0, { from, to, width: manner.widths[i ? 1 : 0] })
+        this.addWay(points, i ? 1 : 0, { from, to, width: manner.widths[i ? 1 : 0], kept: true })
         if (!to) break
         const [p, q] = points.slice(-2)
         dir = Math.atan2(q.z - p.z, q.x - p.x)
@@ -675,7 +866,21 @@ export class Layout {
     const { box, anchors } = sketch(model)
     const front = anchors.find((a) => a.kind === 'door' && (a.dir?.[2] ?? -1) < -0.5)
     const door = turned(at.x, at.z, yaw, clamp(front?.at[0] ?? 0, box[0] + 0.6, box[2] - 0.6), box[1] - 0.7)
-    const lot: Lot = { id, role, fixed, model, x: at.x, z: at.z, y: 0, yaw, width: box[2] - box[0], depth: box[3] - box[1], box, door, way: way ?? door }
+    const lot: Lot = {
+      id,
+      role,
+      fixed,
+      model,
+      x: at.x,
+      z: at.z,
+      y: 0,
+      yaw,
+      width: box[2] - box[0],
+      depth: box[3] - box[1],
+      box,
+      door,
+      way: way ?? door,
+    }
     this.lots.push(lot)
     const r = rectOf(at.x, at.z, yaw, box)
     this.solids.addRect(r, r)
@@ -684,7 +889,13 @@ export class Layout {
   }
 
   /** Stand a model beside a line, facing it. `s` is where the near corner goes. */
-  private beside(f: Front, s: number, model: HouseModel, setback: number, jitter: number): { x: number; z: number; yaw: number; way: Spot } {
+  private beside(
+    f: Front,
+    s: number,
+    model: HouseModel,
+    setback: number,
+    jitter: number,
+  ): { x: number; z: number; yaw: number; way: Spot } {
     const { box } = sketch(model)
     const wide = box[2] - box[0]
     const p = f.line.pose(s + wide / 2, wide * 0.8)
@@ -695,7 +906,7 @@ export class Layout {
     const { anchors } = sketch(model)
     const front = anchors.find((a) => a.kind === 'door' && (a.dir?.[2] ?? -1) < -0.5)
     const door = turned(at.x, at.z, yaw, clamp(front?.at[0] ?? 0, box[0] + 0.6, box[2] - 0.6), box[1] - 0.7)
-    const near = f.line.point(f.line.nearest(door.x, door.z).s)
+    const near = f.line.point(clamp(f.line.nearest(door.x, door.z).s, f.round, f.line.length - f.round))
     const d = Math.hypot(near.x - door.x, near.z - door.z)
     // The path stops where the street begins.
     const t = d > f.half ? (d - f.half * 0.8) / d : 0
@@ -709,7 +920,8 @@ export class Layout {
     for (const w of this.ways) {
       if (loops ? !w.line.closed : w.rank > rank || w.door) continue
       // Inside a loop is the open middle.
-      for (const side of w.line.closed ? [-1] : [1, -1]) out.push({ line: w.line, side, half: w.width / 2, from: 0, to: w.line.length, rank: w.rank })
+      for (const side of w.line.closed ? [-1] : [1, -1])
+        out.push({ line: w.line, side, half: w.width / 2, round: 0, from: 0, to: w.line.length, rank: w.rank })
     }
     return out
   }
@@ -728,7 +940,7 @@ export class Layout {
       const p = line.pose(line.length / 2)
       const out = turned(p.x, p.z, 0, -p.tz, p.tx)
       const side = outside(this.squareRect(s), out.x, out.z) > 0 ? 1 : -1
-      return { line, side, half: 0, from: 0, to: line.length, rank: 0 }
+      return { line, side, half: 0, round: s.round, from: 0, to: line.length, rank: 0 }
     })
   }
 
@@ -768,7 +980,12 @@ export class Layout {
     }
   }
   private crossesHouse(a: Spot, b: Spot): boolean {
-    return this.solids.some((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + 1, (r) => segmentToRect(a, b, r) < 0.35)
+    return this.solids.some(
+      (a.x + b.x) / 2,
+      (a.z + b.z) / 2,
+      Math.hypot(b.x - a.x, b.z - a.z) / 2 + 1,
+      (r) => segmentToRect(a, b, r) < 0.35,
+    )
   }
 
   nearestStreet(x: number, z: number): { way: Way; at: Spot; d: number } | null {
@@ -795,12 +1012,19 @@ export class Layout {
     if (this.square) {
       const r = this.squareRect(this.square)
       const d = outside(r, door.x, door.z)
-      if (d < reach) goals.push({ at: nearestIn(r, door), d })
+      // A path to a corner has to reach the paving, which is rounded off there.
+      const inset = this.square.round * 0.3
+      if (d < reach) goals.push({ at: nearestIn({ ...r, hw: r.hw - inset, hd: r.hd - inset }, door), d })
     }
     goals.sort((a, b) => a.d - b.d)
     for (const { at, d } of goals) {
       if (d > reach + 6) break
-      const blocked = this.solids.some((door.x + at.x) / 2, (door.z + at.z) / 2, Math.hypot(at.x - door.x, at.z - door.z) / 2 + 1, (r) => r !== ignore && segmentToRect(door, at, r) < 0.35)
+      const blocked = this.solids.some(
+        (door.x + at.x) / 2,
+        (door.z + at.z) / 2,
+        Math.hypot(at.x - door.x, at.z - door.z) / 2 + 1,
+        (r) => r !== ignore && segmentToRect(door, at, r) < 0.35,
+      )
       if (!blocked && !this.wetLine(door, at)) return at
     }
     return null
@@ -814,7 +1038,8 @@ export class Layout {
   private howMany(p: PublicBuilding): number {
     if (p.kinds && !p.kinds.includes(this.kind)) return 0
     if (this.people < p.from) return 0
-    return 1 + Math.floor((this.people - p.from) / (p.per ?? 1e9))
+    // A town too big to build whole has as many as the part that stands would.
+    return 1 + Math.floor(Math.max(0, this.dwellers - p.from) / (p.per ?? 1e9))
   }
 
   private placePublic() {
@@ -824,7 +1049,7 @@ export class Layout {
       // One that a story brings along counts.
       const n = Math.min(40, this.howMany(p)) - this.lots.filter((l) => l.role === p.role).length
       for (let i = 0; i < n; i++) {
-        const model = this.modelOf(this.styleOf(p.role), 1 + (rng.int(0, 2) + i) % SEEDS, true)
+        const model = this.modelOf(this.styleOf(p.role), 1 + ((rng.int(0, 2) + i) % SEEDS), true)
         if (!this.placeAt(p.where, model, p.role, rng) && !this.placeAt('edge', model, p.role, rng)) break
       }
     }
@@ -840,7 +1065,10 @@ export class Layout {
         const p = f.line.point(s + wide / 2)
         const d = this.away(p.x, p.z)
         let cost = rng.range(0, 6)
-        if (where === 'square') cost += f.half ? 14 + (this.square ? Math.max(0, outside(this.squareRect(this.square), p.x, p.z)) : d) : Math.abs(s + wide / 2 - f.line.length / 2) + (k ? 5 : 0)
+        if (where === 'square')
+          cost += f.half
+            ? 14 + (this.square ? Math.max(0, outside(this.squareRect(this.square), p.x, p.z)) : d)
+            : Math.abs(s + wide / 2 - f.line.length / 2) + (k ? 5 : 0)
         else if (where === 'street') cost += Math.abs(d - radius * 0.25) * 0.5
         else if (where === 'edge') cost += Math.abs(d - radius * 0.86) * 0.5
         else cost -= (this.height(p.x, p.z) - this.height(middle.x, middle.z)) * 3 - d * 0.05
@@ -872,15 +1100,13 @@ export class Layout {
       }
     }
     stretches.sort((a, b) => a.cost - b.cost)
-    const all = Math.min(this.people, (this.people * this.radius ** 2) / this.site.radius ** 2)
+    const all = this.dwellers
     let left = this.lots.reduce((n, l) => n - (l.role === 'home' ? householdOf(l.model.style) : 0), all)
     for (const slack of [1, 1.7]) {
-      for (const f of stretches) {
-        if (left <= 0) return
-        left -= this.march(f, left, slack, rng)
-      }
-      if (left < all * 0.3) return
+      for (const f of stretches) if (left > 0) left -= this.march(f, left, slack, rng)
+      if (left < all * 0.3) break
     }
+    this.housed = clamp(1 - left / all, 0, 1)
   }
 
   /** Stand homes side by side along a front until `people` have one. Returns how many people do. */
@@ -926,10 +1152,12 @@ export class Layout {
     for (const p of this.customs.publics ?? []) {
       if (p.where !== 'yard') continue
       let left = this.howMany(p) - this.lots.filter((l) => l.role === p.role).length
-      const homes = this.lots.filter((l) => l.role === 'home')
-      // The outer houses are the farms.
-      homes.sort((a, b) => this.away(b.x, b.z) - this.away(a.x, a.z) || a.id.localeCompare(b.id))
-      for (const h of homes) {
+      // The outer houses are the farms, mostly those off the main street.
+      const homes = this.lots
+        .filter((l) => l.role === 'home')
+        .map((h) => ({ h, cost: (this.nearestStreet(h.way.x, h.way.z)?.way.rank === 0 ? this.radius * 0.5 : 0) - this.away(h.x, h.z) }))
+      homes.sort((a, b) => a.cost - b.cost || a.h.id.localeCompare(b.h.id))
+      for (const { h } of homes) {
         if (left <= 0) break
         if (rng.chance(0.25)) continue
         const model = this.modelOf(this.styleOf(p.role), 1 + rng.int(0, 2))
@@ -970,7 +1198,11 @@ export class Layout {
       let left = this.howMany(p)
       const spots: { lx: number; lz: number; turn: number }[] = []
       for (let lx = 3.4 - s.width / 2; lx <= s.width / 2 - 3.4; lx += 4.5)
-        for (const [lz, turn] of [[s.depth / 2 - 3.2, 0], [3.2 - s.depth / 2, Math.PI]]) spots.push({ lx, lz, turn })
+        for (const [lz, turn] of [
+          [s.depth / 2 - 3.2, 0],
+          [3.2 - s.depth / 2, Math.PI],
+        ])
+          spots.push({ lx, lz, turn })
       for (const o of rng.shuffle(spots)) {
         if (left <= 0) break
         const at = turned(s.x, s.z, s.yaw, o.lx + rng.range(-0.4, 0.4), o.lz)
@@ -986,10 +1218,37 @@ export class Layout {
     }
   }
 
+  /** Nobody keeps up a lane past its last house. */
+  private trimLanes() {
+    const { ways } = this
+    /** Meters from its start that each street gets used. */
+    const used = new Map<Way, number>()
+    const use = (way: Way | null, p: Spot) => way && used.set(way, Math.max(used.get(way) ?? 0, way.line.nearest(p.x, p.z).s))
+    for (const l of this.lots) use(this.nearestStreet(l.way.x, l.way.z)?.way ?? null, l.way)
+    // Lanes only ever join older ones, so what hangs on the end of each is known by its turn.
+    for (let i = ways.length - 1; i >= 0; i--) {
+      const w = ways[i]
+      const { line } = w
+      if (!w.kept && !w.door && !line.closed) {
+        const s = used.get(w)
+        const p = line.point(line.length / 2)
+        if (s === undefined && (!w.to || this.away(p.x, p.z) > this.radius * 0.6)) {
+          ways.splice(i, 1)
+          continue
+        }
+        if (!w.to && s !== undefined && s + 14 < line.length)
+          w.line = quiet([...line.points.filter((_, k) => line.at[k] < s + 7), line.point(s + 8)])
+      }
+      use(w.from, line.end(0))
+      use(w.to, line.end(line.segments))
+    }
+  }
+
   /** A wall around everything, with a gate wherever a street goes through. */
   private placeWalls() {
     const { site, customs, middle } = this
-    const custom = customs.wall && this.people >= customs.wall.from && this.kind !== 'farm' && this.kind !== 'ruin' ? customs.wall.kind : null
+    const custom =
+      customs.wall && this.people >= customs.wall.from && this.kind !== 'farm' && this.kind !== 'ruin' ? customs.wall.kind : null
     const kind: WallKind | null = site.wall === null ? null : (site.wall?.kind ?? (this.kind === 'castle' ? 'stone' : custom))
     if (!kind) return
     const thick = kind === 'stone' || kind === 'brick' ? 2.4 : 0.6
@@ -1008,7 +1267,8 @@ export class Layout {
         return points.reduce((m, p) => Math.max(m, (p.x - middle.x) * Math.cos(a) + (p.z - middle.z) * Math.sin(a)), 14)
       })
       let r = need.map((v) => v + 5 + thick)
-      for (let pass = 0; pass < 5; pass++) r = r.map((v, i) => Math.max(need[i] + 3.5 + thick, (r[(i + N - 1) % N] + v * 2 + r[(i + 1) % N]) / 4))
+      for (let pass = 0; pass < 5; pass++)
+        r = r.map((v, i) => Math.max(need[i] + 3.5 + thick, (r[(i + N - 1) % N] + v * 2 + r[(i + 1) % N]) / 4))
       ring = r.map((v, i) => ({ x: middle.x + Math.cos((i / N) * Math.PI * 2) * v, z: middle.z + Math.sin((i / N) * Math.PI * 2) * v }))
     }
     const line = quiet(ring, true)
@@ -1043,7 +1303,8 @@ export class Layout {
       this.addLot(at, yaw, model, 'tower', this.nextId(), null)
     }
     for (const g of gates.slice(0, strong ? 8 : 1))
-      for (const side of strong ? [1, -1] : [1]) add(turned(g.x, g.z, g.yaw, side * (g.width / 2 + 3.6), strong ? 0.6 : 4.4), g.yaw + Math.PI, 1)
+      for (const side of strong ? [1, -1] : [1])
+        add(turned(g.x, g.z, g.yaw, side * (g.width / 2 + 3.6), strong ? 0.6 : 4.4), g.yaw + Math.PI, 1)
     if (!strong) return
     const n = Math.round(line.length / 46)
     for (let i = 0; i < n; i++) {
@@ -1058,13 +1319,14 @@ export class Layout {
   /** Even out the streets, then set every house level with the street it faces. */
   private level() {
     const [main, ...rest] = this.ways
-    this.profile(main)
+    // The square's height comes from the main street, and then everything else meets the square.
+    this.profile(main, null)
     if (this.square) this.levelSquare(this.square, main)
-    for (const w of rest) this.profile(w)
+    for (const w of rest) this.profile(w, this.square)
     for (const l of this.lots) {
       const r = rectOf(l.x, l.z, l.yaw, l.box)
       if (l.role === 'stall' && this.square) {
-        l.y = this.square.y
+        l.y = heightOfSquare(this.square, l.x, l.z)
         continue
       }
       let y = this.mean(r)
@@ -1073,8 +1335,8 @@ export class Layout {
       if (!lane && near) {
         const walk = Math.hypot(l.door.x - l.way.x, l.door.z - l.way.z)
         const onSquare = this.square && outside(this.squareRect(this.square), l.way.x, l.way.z) < near.d - near.way.width / 2
-        const street = onSquare && this.square ? this.square.y : this.heightOn(near.way, l.way.x, l.way.z)
-        const rise = 0.14 + walk * 0.2
+        const street = onSquare && this.square ? heightOfSquare(this.square, l.way.x, l.way.z) : this.heightOn(near.way, l.way.x, l.way.z)
+        const rise = 0.14 + walk * 0.28
         y = clamp(y, street - rise, street + rise)
       }
       l.y = Math.max(y, this.waterNear(r) + 0.6)
@@ -1092,7 +1354,7 @@ export class Layout {
   }
 
   /** The height of a street's surface at each of its points: the ground, with the bumps averaged out. */
-  private profile(w: Way) {
+  private profile(w: Way, square: Square | null) {
     const line = quiet(w.line.dense(6), w.line.closed)
     w.line = line
     const n = line.points.length
@@ -1105,7 +1367,9 @@ export class Layout {
       let [sum, total] = [0, 0]
       for (let j = w.line.closed ? i - n : 0; j < (w.line.closed ? i + n : n); j++) {
         const k = ((j % n) + n) % n
-        const d = w.line.closed ? Math.min(Math.abs(line.at[k] - line.at[i]), line.length - Math.abs(line.at[k] - line.at[i])) : Math.abs(line.at[k] - line.at[i])
+        const d = w.line.closed
+          ? Math.min(Math.abs(line.at[k] - line.at[i]), line.length - Math.abs(line.at[k] - line.at[i]))
+          : Math.abs(line.at[k] - line.at[i])
         if (d >= reach) continue
         const a = 1 - d / reach
         sum += raw[k] * a
@@ -1113,7 +1377,7 @@ export class Layout {
       }
       return sum / total
     })
-    if (this.square) this.settle(w, this.square)
+    if (square) this.settle(w, square)
     if (w.line.closed) return
     // An end that leads out into the land meets it, and one that joins a street meets that.
     const last = n - 1
@@ -1136,17 +1400,30 @@ export class Layout {
     return lerp(w.y[i], w.y[(i + 1) % w.y.length], t)
   }
 
-  /** The square is flat, and streets beside it level out to match. */
+  /** The square is even, and leans with the land a little. Streets beside it level out to match. */
   private levelSquare(s: Square, main: Way) {
     const r = this.squareRect(s)
-    const beside = main.y.filter((_, i) => outside(r, main.line.points[i].x, main.line.points[i].z) < main.width / 2 + 2)
-    const own = this.mean(r)
-    s.y = beside.length ? lerp(own, beside.reduce((a, y) => a + y, 0) / beside.length, 0.6) : own
+    s.y = this.mean(r)
+    const e = (this.height(r.x + r.hw * r.cos, r.z - r.hw * r.sin) - this.height(r.x - r.hw * r.cos, r.z + r.hw * r.sin)) / (2 * r.hw)
+    const n = (this.height(r.x + r.hd * r.sin, r.z + r.hd * r.cos) - this.height(r.x - r.hd * r.sin, r.z - r.hd * r.cos)) / (2 * r.hd)
+    // Any steeper and a market couldn't stand on it.
+    const k = Math.min(1, 0.06 / Math.max(1e-6, Math.hypot(e, n)))
+    s.tilt = turned(0, 0, s.yaw, e * k, n * k)
+    let [sum, count] = [0, 0]
+    for (const [i, p] of main.line.points.entries())
+      if (outside(r, p.x, p.z) < main.width / 2 + 2) {
+        sum += main.y[i] - heightOfSquare(s, p.x, p.z)
+        count++
+      }
+    if (count) s.y += (sum / count) * 0.6
     this.settle(main, s)
   }
   private settle(w: Way, s: Square) {
     const r = this.squareRect(s)
-    w.y = w.y.map((y, i) => lerp(s.y, y, smoothstep(w.width / 2 + 1, w.width / 2 + 20, outside(r, w.line.points[i].x, w.line.points[i].z, s.round))))
+    w.y = w.y.map((y, i) => {
+      const p = w.line.points[i]
+      return lerp(heightOfSquare(s, p.x, p.z), y, smoothstep(w.width / 2 + 1, w.width / 2 + 20, outside(r, p.x, p.z, s.round)))
+    })
   }
 
   streets(): Street[] {

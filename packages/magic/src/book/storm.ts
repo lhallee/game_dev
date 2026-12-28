@@ -203,12 +203,12 @@ export const borrowedThunder = defineSpell({
         })
         .ring({ radius: rush(2.6), life: 0.35, erode: gone })
       down.flash(0.12, 0.1).sound('thunder/near', { volume: 0.35, pitch: 1.5 })
-      crack(c.fx({ at, seconds: 0.4 }), 2.4).burst(crackle, 24)
+      crack(c.fx({ at, seconds: 0.4 }), 1.3).burst(crackle, 24)
       const glow = c.fx({ at, seconds: 14 * c.mods.seconds })
       const { magic } = c
       glow
         .flare({ size: 1.1, glow: 0.7 })
-        .light({ bright: 0.6, reach: 6, flicker: 0.6 })
+        .light({ at: [0, 0.9, 0], bright: 0.4, reach: 6, flicker: 0.6 })
         .stream(crackle, 16, FOREVER, { size: 0.8, speed: 0.5 })
         .every(
           0.16,

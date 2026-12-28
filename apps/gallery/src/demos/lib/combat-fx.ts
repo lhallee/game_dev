@@ -8,7 +8,6 @@ import { glints, sparks, streaks } from '@gf/vfx/library/particles'
 import { crack, debris, gone, kick, rush, scar, shock } from '@gf/vfx/library/phrases'
 import * as THREE from 'three/webgpu'
 import type { DemoContext } from '../../demo.ts'
-import type { Duelist } from './duelist.ts'
 
 /** The blade's path through the air. `params` are measured from the move, so it covers exactly what can be hit, exactly when. */
 const swing = defineEffect({
@@ -231,7 +230,7 @@ export interface CombatFxOptions {
   /** Color of a fighter's trails. */
   palette?: (e: Entity) => string
   /** Bodies to leave afterimages of and to dissolve. */
-  bodies: () => Duelist[]
+  bodies: () => { entity: Entity; person: { rig: { object: THREE.Object3D } } }[]
   /** Seconds a fallen enemy lies there before fading. 0 leaves them. */
   fade?: number
 }

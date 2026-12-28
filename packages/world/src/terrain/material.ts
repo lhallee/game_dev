@@ -322,8 +322,17 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
       // Taller parts of a texture win where two kinds meet: pebbles poke through grass, not fade into it.
       const w = weight.mul(exp(s.height.mul(5))).toVar()
       const base = mix(u.ground.element(kind).rgb, tint.rgb, melt)
-      color.addAssign(s.color.mul(base).mul(w))
-      bump.addAssign(vec3(s.shape.x, 0, s.shape.y).mul(w))
+      // Wind ripples sand only in places, and waves smooth it.
+      const rippled = smoothstep(0.38, 0.66, n16.x)
+        .mul(smoothstep(0.3, 1.6, above))
+        .mul(0.85)
+        .add(0.15)
+      const depth = kind
+        .equal(int(id('sand')))
+        .select(rippled, float(1))
+        .toVar()
+      color.addAssign(mix(vec3(1), s.color, depth).mul(base).mul(w))
+      bump.addAssign(vec3(s.shape.x, 0, s.shape.y).mul(depth.mul(w)))
       orm.addAssign(vec3(s.shape.wz, s.height).mul(w))
       traits.addAssign(u.traits.element(kind).mul(w))
       total.addAssign(w)
@@ -506,7 +515,7 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
     color.assign(mix(color, vec3(0.018, 0.016, 0.015).mul(relief.mul(1.4).add(0.5)), burnt))
     rough.assign(mix(rough, 0.96, burnt))
     const flicker = noiseAt(wide.div(4).add(env.u.time.mul(vec2(0.02, 0.013)))).x
-    const ember = pow(saturate(state.heat.mul(1.5).sub(relief.mul(0.75)).add(flicker.sub(0.5).mul(0.9))), 2)
+    const ember = pow(saturate(state.heat.mul(flicker.mul(0.9).add(1.05)).sub(relief.mul(0.75))), 2)
     glow.addAssign(
       mix(vec3(1, 0.09, 0.008), vec3(1, 0.5, 0.12), ember)
         .mul(ember)

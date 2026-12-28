@@ -35,6 +35,7 @@ export const kitStrings: StringTable = {
   'cast.imbue': 'Press to enchant your weapon',
   'load.engine': 'Starting up',
   'load.land': 'Drawing the land',
+  'load.towns': 'Raising the roofs',
   'load.plants': 'Growing the woods',
   'load.people': 'Waking everyone',
   'load.shaders': 'Lighting the lamps',

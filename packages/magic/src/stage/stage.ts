@@ -69,7 +69,8 @@ export class Stage {
       fx.add(rune, {
         design: school.rune,
         radius: size,
-        at: [0, 0.06, 0],
+        // Its light falls on whatever is inside a box this tall. Sunk, so that it paints the ground and not the caster's robe.
+        at: [0, 0.35 - Math.max(0.6, size * 0.38), 0],
         ground: true,
         enter: Math.max(0.2, spell.timing.gather),
         exit: 0.35,

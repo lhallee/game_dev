@@ -106,6 +106,104 @@ export const framings: Map<string, Framing> = new Map<string, Framing>([
   ['overhead', (s) => ({ from: up(s.subject, 11).add(new Vector3(0.6, 0, 3.4)), look: up(s.subject, 0.6), fov: 40 })],
 ])
 
+const SOLID = { layers: Layer.terrain | Layer.static }
+/** Rays through a picture: across and up in half pictures, and how much each counts. The middle has to be free all the way. */
+const RAYS = [
+  [0, 0, 5],
+  [-0.5, 0.1, 1],
+  [0.5, 0.1, 1],
+  [0, 0.5, 1],
+  [-0.8, -0.3, 0.5],
+  [0.8, -0.3, 0.5],
+] as const
+const axisUp = new Vector3(0, 1, 0)
+
+/**
+ * How much of a picture is hidden behind trees, houses, and hills: 0 is a
+ * clear view, 1 is a face full of leaves. What stands beside the subject, or
+ * behind it, belongs in the picture.
+ */
+export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number): number {
+  const ahead = look.clone().sub(from)
+  const far = ahead.length()
+  if (far < 0.2) return 0
+  ahead.divideScalar(far)
+  const across = ahead.clone().cross(axisUp).normalize()
+  const above = across.clone().cross(ahead)
+  const half = Math.tan((fov * DEG) / 2)
+  const physics = game.maybe('physics')
+  // Only trunks are solid, so crowns are asked for separately. They're close enough to eggs.
+  const crowns = (game.maybe('plants')?.near((from.x + look.x) / 2, (from.z + look.z) / 2, far / 2 + 14) ?? []).map((p) => {
+    const bare = p.plant.collider && p.plant.collider.height < p.plant.height ? p.plant.collider.height * p.scale : 0
+    return {
+      at: up(p.position, (bare + p.height) / 2).sub(from),
+      wide: p.plant.radius * p.scale,
+      tall: Math.max(0.3, (p.height - bare) / 2),
+    }
+  })
+  let hidden = 0
+  let all = 0
+  const ray = new Vector3()
+  for (const [x, y, weight] of RAYS) {
+    all += weight
+    const reach = x === 0 && y === 0 ? far * 0.92 : far * 0.55
+    ray
+      .copy(ahead)
+      .addScaledVector(across, x * half * 1.78)
+      .addScaledVector(above, y * half)
+      .normalize()
+    if (crowns.some((c) => meets(ray, c.at, c.wide, c.tall, reach)) || physics?.raycast(from, ray, reach, SOLID)) hidden += weight
+  }
+  return hidden / all
+}
+/** Whether a ray from the origin gets into an egg-shaped crown before `reach`. */
+function meets(ray: Vector3, at: Vector3, wide: number, tall: number, reach: number): boolean {
+  // Squash the world until the crown is a ball.
+  const k = wide / tall
+  const [rx, ry, rz, cx, cy, cz] = [ray.x, ray.y * k, ray.z, at.x, at.y * k, at.z]
+  const rr = rx * rx + ry * ry + rz * rz
+  const t = Math.min(reach, Math.max(0, (rx * cx + ry * cy + rz * cz) / rr))
+  return (rx * t - cx) ** 2 + (ry * t - cy) ** 2 + (rz * t - cz) ** 2 < wide * wide
+}
+
+/**
+ * The same shot from a little further around, higher up, or closer, if
+ * something would be in the way. Scenes are written without knowing where the
+ * trees stand, and the subject matters more than the angle.
+ */
+export function openShot(game: Game, s: Setup): Setup {
+  const placed = (at: Vector3, turn: number, size: number, lift: number) => {
+    const p = at.clone().sub(s.look).applyAxisAngle(axisUp, turn).multiplyScalar(size).add(s.look)
+    p.y += lift
+    p.y = Math.max(p.y, groundAt(game, p.x, p.z, p.y - 1) + 0.25)
+    return p
+  }
+  const far = s.from.distanceTo(s.look)
+  let best = s
+  let least = Number.POSITIVE_INFINITY
+  for (const [size, lift, price] of [
+    [1, 0, 0],
+    [1, far * 0.2, 0.12],
+    [0.65, 0, 0.16],
+    [1.1, far * 0.45, 0.24],
+  ])
+    for (let i = 0; i < 21; i++) {
+      // Out to either side in turns, to just short of the opposite direction.
+      const turn = Math.ceil(i / 2) * (i % 2 ? 0.3 : -0.3)
+      const extra = price + Math.abs(turn) * 0.09
+      if (extra >= least) break
+      const from = placed(s.from, turn, size, lift)
+      const to = s.to && placed(s.to, turn, size, lift)
+      const cost =
+        extra + coverOf(game, from, s.look, s.fov) * (to ? 0.6 : 1) + (to ? coverOf(game, to, s.lookTo ?? s.look, s.fov) * 0.4 : 0)
+      if (cost < least) {
+        least = cost
+        best = { ...s, from, to }
+      }
+    }
+  return best
+}
+
 /** Pull a camera in if something solid stands between it and what it should show, and keep it out of the ground. */
 export function clearView(game: Game, from: Vector3, look: Vector3): Vector3 {
   const physics = game.maybe('physics')
@@ -113,7 +211,7 @@ export function clearView(game: Game, from: Vector3, look: Vector3): Vector3 {
   const far = dir.length()
   if (physics && far > 0.2) {
     dir.divideScalar(far)
-    const hit = physics.raycast(look, dir, far + 0.2, { layers: Layer.terrain | Layer.static })
+    const hit = physics.raycast(look, dir, far + 0.2, SOLID)
     if (hit) from.copy(look).addScaledVector(dir, Math.max(0.45, hit.distance - 0.2))
   }
   from.y = Math.max(from.y, groundAt(game, from.x, from.z, from.y - 1) + 0.25)

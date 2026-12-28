@@ -66,13 +66,31 @@ Reward lists write themselves for the player ("80 Coins", "Reed-woven coat"). Fo
 ## Places
 
 ```ts
-export const reedwater = definePlace({ id: 'reedwater', name: 'Reedwater', kind: 'settlement', at: [0, 0], radius: 140, safe: true, known: true })
-export const inn = definePlace({ id: 'heron-inn', name: 'The Heron', kind: 'building', within: reedwater, at: [22, -8], radius: 9 })
+export const reedwater = definePlace({ id: 'reedwater', name: 'Reedwater', kind: 'settlement', at: [0, 0], radius: 140, look: 'cottage', people: 90, safe: true, known: true })
+export const inn = definePlace({ id: 'heron-inn', name: 'The Heron', kind: 'building', within: reedwater, at: [22, -8], radius: 9, look: 'inn' })
 ```
 
 - `at` is meters east and south of the world's origin, or of the place in `within`. On real land, write `at: { lat: 62.1, lon: 7.09 }`.
 - Kinds: `settlement`, `building`, `landmark`, `wild`, `camp`, `dungeon`, `road`, `arena`. Trees are kept off settlements, buildings, camps, arenas, and the ground where fights happen. Tag a place `wooded` to keep its trees, or `clear` to lose them.
 - `safe` places stop chance encounters. `known` ones are on the map from the start; others appear when found.
+
+**A settlement with a `look` becomes a town**, with streets, homes, yards, wells, and fields, laid out to fit the ground. `look` is the style of its homes, and `people` decides how many there are. A tag such as `farm`, `port`, `castle`, `temple`, or `ruin` changes the kind of town it is. Without a `look`, it stays an open place, unless the game sets a style for all of them:
+
+```ts
+defineGame({ world: { land, towns: { style: ['cottage', 'log-cabin'] } } })   // or `towns: false` for a world without houses
+```
+
+**Buildings of the story stand exactly where you put them**, and the town grows around them.
+
+| `look` | Gives |
+|---|---|
+| `inn` `forge` `hall` `chapel` `temple` `barn` `mill` `keep` `watch` `stable` `stall` `shed` | Whatever serves that purpose in the style of the town |
+| `cottage` `log-cabin` `plank-house` `longhall` `turf-house` `townhouses` `paper-house` `adobe-house` `stilt-house` `villa` `bark-longhouse` `round-tower` `watchtower` ... | That style of building. See them all in the gallery under modular facades. |
+
+- `facing: 90` turns the front east. Left out, it faces the nearest street.
+- A landmark with a `look` stands alone in the country: a mill by a stream, a tower on a hill.
+- People wait at the door, and go in to sleep. `story.places.standAt(inn)` is where someone stands to knock.
+- Give towns flat ground. The console says so when most people wouldn't find room for a house.
 
 ## People
 
@@ -206,7 +224,7 @@ export const arrival = defineScene({
 
 Also: `face`, `play` (an animation), `effect`, `sound`, `music`, `color`, `do`, `together: [...]`, `if`/`then`/`else`, and `choose`. `from` and `to` are meters from whatever the camera looks at: right, up, and toward the south. The player can skip any scene, and everything in it still ends up where it belongs. Set `skippable: false` only for a moment they must see.
 
-Look at every shot: `pnpm playtest my-game story --browser` photographs each scene, conversation, and fight.
+If a tree or a house would hide the subject, the camera turns around it until the view is free, so shots don’t have to know what grows there. Still, look at every one: `pnpm playtest my-game story --browser` photographs each scene, conversation, and fight.
 
 ## Fights
 

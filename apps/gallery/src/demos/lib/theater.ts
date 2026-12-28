@@ -162,7 +162,7 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
   env.exposureBias = o.bias ?? -0.35
   env.rebuildSky()
 
-  if (!full) lake(render)
+  if (!full) lake(render, game.service('vfx'))
   if (o.wood !== false) wood(render)
 
   let home = o.caster ?? [0, 9, 0]
@@ -274,10 +274,14 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
 
 /** The same hills as one mesh. It shows what spells leave on the ground, but can't be dug into. */
 function plainGround(game: DemoContext['game'], render: RenderService) {
-  const n = 170
+  const n = 260
   const g = new THREE.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2)
   const p = g.attributes.position
-  const far = (u: number) => Math.sign(u) * Math.abs(u) ** 2.4 * 5200
+  // Half of it is even cells of about a meter, or marks on the ground would sink into it. The rest stretches to the mountains.
+  const far = (u: number) => {
+    const a = Math.abs(u)
+    return Math.sign(u) * (a < 0.5 ? a * 150 : 75 + ((a - 0.5) * 2) ** 2.4 * 5125)
+  }
   for (let i = 0; i < p.count; i++) {
     const [x, z] = [far(p.getX(i)), far(p.getZ(i))]
     p.setXYZ(i, x, groundHeight(x, z), z)
@@ -307,7 +311,9 @@ function plainGround(game: DemoContext['game'], render: RenderService) {
     s.heat
       .clamp(0, 1)
       .mul(smoothNode(0.45, 0.8, noiseAt(here.div(0.8)).z.add(s.heat.mul(0.2))))
-      .mul(3.2),
+      // As bright on screen at dusk as at noon, and darker than the flames above it.
+      .mul(1.5)
+      .mul(game.service('vfx').gpu?.shade.display ?? 1),
   )
   const mesh = new THREE.Mesh(g, m)
   mesh.receiveShadow = mesh.castShadow = true
@@ -351,7 +357,7 @@ function doll(seed: number): THREE.Group {
 }
 
 /** The lake: dark and rippling, and ice wherever frost has settled on it. */
-function lake(render: RenderService) {
+function lake(render: RenderService, vfx: VfxService) {
   const m = new SurfaceMaterial({ roughness: 0.05, traits: { rim: 0 } })
   const s = render.ground.sample()
   const at = positionWorld.xz
@@ -368,7 +374,11 @@ function lake(render: RenderService) {
   const wave = ripples(render.environment, 1.1, 0.05)
   const still = ripples(render.environment, 5, 0.03)
   m.normalNode = mix(wave, still, ice.mul(0.92)).normalize()
-  m.emissiveNode = vec3(0.02, 0.09, 0.13).mul(ice).mul(cracks.mul(0.6).add(0.15))
+  // A little light held in the ice, the same at any hour.
+  m.emissiveNode = vec3(0.05, 0.2, 0.28)
+    .mul(ice)
+    .mul(cracks.mul(0.7).add(0.12))
+    .mul(vfx.gpu?.shade.display ?? 1)
   const mesh = new THREE.Mesh(new THREE.CircleGeometry(48, 64).rotateX(-Math.PI / 2), m)
   mesh.position.set(PLACES.lake.x, WATER, PLACES.lake.z)
   mesh.receiveShadow = true

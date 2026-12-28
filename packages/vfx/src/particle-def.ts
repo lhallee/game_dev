@@ -47,7 +47,7 @@ export interface ParticleDef {
    * hero effects. `orbit`, `gather`, and `trail` don't apply.
    */
   kind?: 'glow' | 'soft' | 'streamer' | 'rock' | 'shard' | 'swarm'
-  /** One sprite, or several to pick from at random. */
+  /** One sprite, or up to four to pick from at random. */
   sprite?: SpriteName | readonly SpriteName[]
   /** `motion` points along the path and stretches with speed. `tumble` turns freely in space. `flat` lies on the ground. */
   facing?: 'camera' | 'motion' | 'tumble' | 'flat'

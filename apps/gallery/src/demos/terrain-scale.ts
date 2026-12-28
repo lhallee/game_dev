@@ -1,7 +1,7 @@
 import { landModule, type noisePresets, noiseSource } from '@gf/world'
 import { demo } from '../demo.ts'
 import { placeHiker } from './lib/hiker.ts'
-import { lookFrom, num, params } from './lib/viewpoint.ts'
+import { enough, lookFrom, num, params } from './lib/viewpoint.ts'
 
 /** Extra URL parameters: `preset`, `seed`, `hour`, `person=0`, and those of `lib/viewpoint.ts`. */
 export default demo({
@@ -26,6 +26,6 @@ export default demo({
       ]
       placeHiker(render, 'traveler', x, land.heightAt(x, z), z, -eye.yaw - 0.25)
     }
-    await land.settled()
+    await land.settled(enough)
   },
 })

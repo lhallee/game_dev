@@ -1,4 +1,7 @@
 export * from './customs.ts'
+export { TownBuilding, type TownField } from './field.ts'
+export { type TownSiteOptions, type Towns, type TownsOptions, withTowns } from './land.ts'
 export { MOST_HOMES } from './layout.ts'
+export * from './module.ts'
 export * from './plan.ts'
-export * from './types.ts'
+export type * from './types.ts'

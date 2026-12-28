@@ -1,8 +1,11 @@
 import type { BufferGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
+import { defineFoliage, foliageCell } from '../src/flora/atlas.ts'
+import { BARKS } from '../src/flora/bark.ts'
 import { LOD_BUDGET } from '../src/flora/build.ts'
 import { buildPlant, type GrowOptions, speciesOf } from '../src/flora/grow.ts'
 import { defineSpecies, type PlantSeason, speciesNames } from '../src/flora/species.ts'
+import { floraWork, workFlora } from '../src/flora/work.ts'
 
 const SEASONS: PlantSeason[] = ['spring', 'summer', 'autumn', 'winter']
 const parts = (b: ReturnType<typeof buildPlant>, level: number): BufferGeometry[] => {
@@ -125,5 +128,58 @@ describe('species', () => {
     const b = grow('silver birch')
     expect(b.height).toBeLessThan(9)
     expect(speciesNames()).toContain('silver birch')
+  })
+})
+
+describe('flora work', () => {
+  // What a worker receives and sends back, without starting one.
+  const elsewhere = floraWork(async (job) => {
+    const { result, transfer } = workFlora(structuredClone(job))
+    return structuredClone(result, { transfer })
+  })
+
+  it('grows exactly the same plants in a worker', async () => {
+    for (const [name, how] of [
+      ['oak', { seed: 3, season: 'autumn', ivy: 0.6 }],
+      ['spruce', { seed: 4, snow: 0.7 }],
+      ['fern', { seed: 5 }],
+      ['stump', {}],
+    ] as [string, GrowOptions][]) {
+      const here = grow(name, how)
+      const there = await elsewhere.plant(speciesOf(name), how)
+      expect(fingerprint(there as typeof here)).toEqual(fingerprint(here))
+      const rest = ({ height, girth, clear, radius, center, lods }: typeof there) => ({
+        size: [height, girth, clear, radius, ...center],
+        levels: lods.map((l) => [l.triangles, l.leaves.map((p) => [p.page, p.look])]),
+      })
+      expect(rest(there)).toEqual(rest(here))
+    }
+  })
+
+  it('grows species that only the game knows, with paintings that only the game has', async () => {
+    defineFoliage('test leaf', () => {})
+    const { form, ...rest } = speciesOf('fern')
+    const sp = defineSpecies({ ...rest, name: 'test fern', form, leaf: { ...rest.leaf, foliage: 'test leaf' } })
+    const there = await elsewhere.plant(sp, { seed: 2 })
+    expect(there.lods[0].leaves[0].page).toBe(foliageCell('test leaf').page)
+  })
+
+  it('paints bark that repeats without a seam', async () => {
+    const bytes = await elsewhere.bark()
+    const size = Math.sqrt(bytes.length / 4 / BARKS.length)
+    // Tone jumps no more across the border than it does anywhere else.
+    const jump = (layer: number, x: number, y: number, dx: number, dy: number) => {
+      const at = (i: number, j: number) => bytes[(layer * size * size + (j % size) * size + (i % size)) * 4]
+      return Math.abs(at(x, y) - at(x + dx, y + dy))
+    }
+    BARKS.forEach((name, layer) => {
+      let border = 0
+      let inside = 0
+      for (let i = 0; i < size; i++) {
+        border += jump(layer, size - 1, i, 1, 0) + jump(layer, i, size - 1, 0, 1)
+        for (let k = 1; k < 8; k++) inside += jump(layer, k * 30, i, 1, 0) + jump(layer, i, k * 30, 0, 1)
+      }
+      expect(border, name).toBeLessThan((inside / 7) * 2.5 + size * 2)
+    })
   })
 })

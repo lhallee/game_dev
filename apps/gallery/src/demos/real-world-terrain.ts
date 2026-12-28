@@ -1,6 +1,6 @@
 import { applySky, type EarthSource, earthSource, landModule, noiseSource, placeFrame } from '@gf/world'
 import { demo } from '../demo.ts'
-import { lookFrom, num, params, type Viewpoint } from './lib/viewpoint.ts'
+import { enough, lookFrom, num, params, type Viewpoint } from './lib/viewpoint.ts'
 
 /** Meters east and south of the middle of the frame. */
 const VIEWS: Record<string, Viewpoint> = {
@@ -40,7 +40,7 @@ export default demo({
       ctx,
       elsewhere ? { at: [0, 0], up: 60, yaw: 0, pitch: -0.1 } : earth ? view : { at: [6281, -5000], up: 3, yaw: 270, pitch: 0.05 },
     )
-    await game.service('land').settled()
+    await game.service('land').settled(enough)
   },
 })
 

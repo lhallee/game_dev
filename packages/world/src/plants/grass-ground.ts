@@ -120,10 +120,10 @@ export class GrassMap implements GrassGround {
     this.fill(x, z, 1.6)
   }
 
-  /** Fill everything around a point now, however long it takes. For loading screens. */
-  settle(x: number, z: number) {
+  /** Fill everything around a point now, however long it takes, or only the squares that `wanted` picks. For loading screens. */
+  settle(x: number, z: number, wanted?: (x: number, z: number, size: number) => boolean) {
     this.uOrigin.value = this.render.game.origin.y
-    this.fill(x, z, Infinity)
+    this.fill(x, z, Infinity, wanted)
   }
 
   /** The ground or its cover changed here: look again. */
@@ -143,7 +143,7 @@ export class GrassMap implements GrassGround {
     for (const t of this.textures) t.dispose()
   }
 
-  private fill(x: number, z: number, ms: number) {
+  private fill(x: number, z: number, ms: number, wanted?: (x: number, z: number, size: number) => boolean) {
     const m = (this.size / this.cells) * BLOCK
     const n = this.cells / BLOCK
     const cx = Math.round(x / m)
@@ -173,7 +173,7 @@ export class GrassMap implements GrassGround {
         for (let i = -r; i < r; i++) {
           if (Math.max(Math.abs(i + 0.5), Math.abs(j + 0.5)) < r - 1) continue
           const b = ((cz + j) & (n - 1)) * n + ((cx + i) & (n - 1))
-          if (!this.stale[b]) continue
+          if (!this.stale[b] || wanted?.((cx + i) * m, (cz + j) * m, m) === false) continue
           if (changed && performance.now() > until) return this.upload()
           this.stale[b] = 0
           this.left--

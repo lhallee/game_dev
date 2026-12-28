@@ -111,6 +111,9 @@ export default demo({
     env.wind.speed = 6.5
     env.clouds.cover = 0.35
     env.exposureBias = num('bias', -0.35)
+    // Clear air and little bloom, or the sun behind the tree washes out the upper half.
+    Object.assign(env.fog, { density: 0.00006, dust: 0.0003 })
+    render.pipeline.grade.bloomStrength.value = 0.14
     env.rebuildSky()
     look([...eye], [eye[0] - 40, eye[1] + num('aim', 1.6), eye[2] - num('side', 14)], num('fov', 48))
     map.settle(0, 0)

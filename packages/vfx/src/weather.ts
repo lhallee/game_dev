@@ -32,10 +32,10 @@ import {
 } from '@gf/render/tsl'
 import { Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
-import { flat, fxMaterial, type Shade } from './nodes.ts'
+import { flat, fxMaterial, pickSprite, type Shade } from './nodes.ts'
 import type { PaletteTable } from './palette.ts'
 import type { VfxService } from './service.ts'
-import { type SpriteName, spriteIndex } from './sprites.ts'
+import { packSprites, type SpriteName } from './sprites.ts'
 
 /** What's in the air, each from 0 (none) to 1 (as thick as it gets). */
 export interface Weather {
@@ -94,7 +94,7 @@ export interface WeatherSpec {
   aspect?: number
 }
 
-/** Light through falling water and ice scatters toward the eye, so `lit` goes above 1 for those. A little `glow` keeps rain visible at night. */
+/** Light through falling water and ice scatters toward the eye, so `lit` goes above 1 for those. A little `glow` keeps rain and snow visible at night. */
 const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   rain: [
     {
@@ -191,7 +191,7 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       count: 15000,
       box: 24,
       tall: 13,
-      size: [0.012, 0.042],
+      size: [0.015, 0.05],
       fall: 1.3,
       windy: 0.75,
       sway: 0.24,
@@ -199,13 +199,14 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       sprite: ['ember', 'ember', 'flake'],
       palette: 'snow',
       heat: 0.03,
+      glow: 0.09,
       lit: 1.8,
       cover: 0.95,
       alpha: 1,
       crisp: 0.4,
       near: 0.7,
       facing: 'motion',
-      stretch: 0.007,
+      stretch: 0.011,
     },
     {
       count: 9000,
@@ -219,18 +220,19 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       sprite: 'ember',
       palette: 'snow',
       heat: 0.05,
+      glow: 0.07,
       lit: 1.7,
       cover: 0.9,
       alpha: 0.85,
       near: 9,
       facing: 'motion',
-      stretch: 0.009,
+      stretch: 0.014,
     },
     {
       count: 130,
       box: 6,
       tall: 3.6,
-      size: [0.03, 0.055],
+      size: [0.012, 0.026],
       fall: 1,
       windy: 0.6,
       sway: 0.2,
@@ -266,7 +268,7 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   ],
   mist: [
     {
-      count: 90,
+      count: 130,
       box: 130,
       tall: 1,
       size: [16, 36],
@@ -274,12 +276,12 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       windy: 0.22,
       sway: 1,
       flutter: 0.08,
-      sprite: 'bank',
+      sprite: ['glow', 'glow', 'bank'],
       palette: 'snow',
       heat: 0.16,
       lit: 1.15,
       cover: 0.9,
-      alpha: 0.42,
+      alpha: 0.5,
       place: { low: [-0.4, 1.6] },
       near: 14,
       aspect: 0.24,
@@ -293,12 +295,12 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       windy: 0.3,
       sway: 1,
       flutter: 0.1,
-      sprite: 'bank',
+      sprite: 'glow',
       palette: 'snow',
       heat: 0.12,
       lit: 1.15,
       cover: 0.9,
-      alpha: 0.24,
+      alpha: 0.4,
       place: { low: [-0.2, 0.7] },
       near: 7,
       aspect: 0.2,
@@ -306,7 +308,7 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   ],
   leaves: [
     {
-      count: 1500,
+      count: 2800,
       box: 38,
       tall: 13,
       size: [0.09, 0.2],
@@ -348,10 +350,10 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   ],
   petals: [
     {
-      count: 2000,
-      box: 34,
+      count: 3600,
+      box: 32,
       tall: 12,
-      size: [0.05, 0.11],
+      size: [0.06, 0.14],
       fall: 0.55,
       windy: 0.8,
       sway: 0.8,
@@ -360,15 +362,15 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       facing: 'tumble',
       spin: 0.6,
       palette: 'petal',
-      heat: 0.24,
+      heat: 0.42,
       glow: 0.12,
-      lit: 1.3,
+      lit: 1.1,
       cover: 1,
       crisp: 1,
       near: 0.6,
     },
     {
-      count: 90,
+      count: 130,
       box: 8,
       tall: 4.5,
       size: [0.035, 0.07],
@@ -380,9 +382,9 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
       facing: 'tumble',
       spin: 0.7,
       palette: 'petal',
-      heat: 0.2,
+      heat: 0.4,
       glow: 0.12,
-      lit: 1.3,
+      lit: 1.1,
       cover: 1,
       crisp: 1,
       near: 0.6,
@@ -427,10 +429,10 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   ],
   embers: [
     {
-      count: 1500,
+      count: 3000,
       box: 34,
       tall: 15,
-      size: [0.014, 0.055],
+      size: [0.016, 0.065],
       fall: -1,
       windy: 0.9,
       sway: 0.7,
@@ -468,21 +470,21 @@ const spec: Record<Exclude<WeatherPart, 'storm'>, WeatherSpec[]> = {
   ],
   fireflies: [
     {
-      count: 240,
+      count: 800,
       box: 40,
       tall: 1,
-      size: [0.06, 0.13],
+      size: [0.1, 0.22],
       fall: 0,
       windy: 0.02,
       sway: 1.5,
       flutter: 0.35,
       sprite: 'glow',
       palette: 'nature',
-      heat: 0.1,
+      heat: 0.26,
       glow: 2.4,
       twinkle: 0.32,
       place: { low: [0.3, 2.6] },
-      near: 0.8,
+      near: 3,
     },
   ],
 }
@@ -651,23 +653,31 @@ export class WeatherShow {
     const near = 1 - far / 2600
     const fx = this.vfx.spawn({ at, palette: 'lightning', seconds: 0.6, scale: 1, pace: 1 })
     const top = rng.range(500, 800)
+    // One slow glow instead of a flicker for players who asked for fewer flashes.
+    const gentle = this.vfx.screen?.flashes === false
     fx.bolt({
       at: [rng.range(-160, 160), top, rng.range(-160, 160)],
       to: [0, 0, 0],
       width: 4.5,
       branches: 10,
       life: 0.5,
-      strikes: 4,
+      strikes: gentle ? 1 : 4,
       jag: 0.1,
     }).mood({
       tint: '#c9d4ff',
       stops: 1,
-      amount: [
-        [0, 0.5 + near * 0.5],
-        [0.12, 0.1],
-        [0.2, 0.4 + near * 0.4],
-        [1, 0, 'quadOut'],
-      ],
+      amount: gentle
+        ? [
+            [0, 0],
+            [0.4, 0.15],
+            [1, 0],
+          ]
+        : [
+            [0, 0.5 + near * 0.5],
+            [0.12, 0.1],
+            [0.2, 0.4 + near * 0.4],
+            [1, 0, 'quadOut'],
+          ],
       life: 0.55,
     })
     this.late.push({
@@ -768,7 +778,7 @@ class WeatherView {
       put(4, s.sway ?? 0, s.flutter ?? 1, s.stretch ?? 0, s.spin ?? 0)
       put(
         5,
-        spriteIndex(list[0]),
+        packSprites(list),
         list.length,
         { camera: 0, motion: 1, tumble: 2, flat: 3 }[s.facing ?? 'camera'],
         s.place === 'splash' ? 2 : low ? 1 : 0,
@@ -873,7 +883,7 @@ class WeatherView {
     const strength = edge.mul(close).mul(thin).mul(wink).mul(fade).mul(cam.w).mul(e.x)
     const position = open.select(center.add(offset.div(thin.max(0.35))), vec3(0, -1e7, 0))
 
-    const sheet = c.x.add(floor(vary.mul(c.y).min(c.y.sub(1))))
+    const sheet = pickSprite(c.x, c.y, vary)
     const m0 = flat(vec4(d.x, d.y, d.z, d.w))
     const m1 = flat(vec4(strength, e.y, f.x, sheet))
     const soft = flat(isLow.select(size.mul(0.16), size.greaterThan(2).select(size.mul(0.3), 0.02)))

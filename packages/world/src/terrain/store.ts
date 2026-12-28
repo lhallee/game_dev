@@ -20,6 +20,9 @@ export interface StoreOptions {
 
 /** Tiles at or below this level keep their source data, so edits show at once. */
 const KEEP_RAW = 1
+/** Share of the capacity that is left after forgetting tiles, and that tiles nobody needs yet may fill. */
+const TRIMMED = 0.92
+const SPARE = 0.9
 
 /**
  * Loads land as tiles, remembers it, and answers questions about it. Knows
@@ -43,7 +46,8 @@ export class LandStore {
 
   private palette: Float32Array
   private readonly queue: LandNode[] = []
-  private readonly limit = landPool().size * 2 + 4
+  /** Tiles in the works at once. Each needs two jobs in turn and may wait for its parent, so have plenty. */
+  private readonly limit = landPool().size * 8
   private last: LandNode | null = null
 
   constructor(source: LandSource, o: StoreOptions) {
@@ -126,10 +130,9 @@ export class LandStore {
 
   // --- loading ---
 
-  /** Ask for a tile. Call every frame it's needed. */
-  want(n: LandNode, priority: number) {
-    n.touched = this.frame
-    n.priority = priority
+  /** Ask for a tile. Call every frame it's needed. With `keep` off it only gets, and keeps, room that nothing else needs. */
+  want(n: LandNode, keep = true) {
+    if (keep) n.touched = this.frame
     if (n.state === 'idle') this.queue.push(n)
   }
 
@@ -141,11 +144,12 @@ export class LandStore {
       const now = performance.now()
       for (const n of queue) {
         if (this.busy >= this.limit) break
-        if (n.state === 'idle' && n.retryAt <= now) void this.start(n)
+        if (n.state !== 'idle' || n.retryAt > now) continue
+        if (n.touched === this.frame || this.loaded + this.busy < this.capacity * SPARE) void this.start(n)
       }
       queue.length = 0
     }
-    if (this.loaded > this.capacity) this.trim()
+    if (this.loaded + this.busy > this.capacity) this.trim()
     this.frame++
   }
 
@@ -222,6 +226,7 @@ export class LandStore {
     if (p?.data && p.data !== above) blendToward(n, p.data)
     n.minY = data.minHeight
     n.maxY = data.water ? Math.max(data.maxHeight, data.minHeight + data.maxDepth) : data.maxHeight
+    nest(n)
     n.state = 'ready'
     n.failures = 0
     if (n.level > KEEP_RAW) n.raw = null
@@ -269,7 +274,7 @@ export class LandStore {
     // Finest first, so a tile is never forgotten before its quarters.
     old.sort((a, b) => a.touched - b.touched || a.level - b.level)
     for (const n of old) {
-      if (this.loaded <= this.capacity * 0.92) break
+      if (this.loaded + this.busy <= this.capacity * TRIMMED) break
       if (n.kids?.some((k) => k.data || k.state !== 'idle')) continue
       this.onDrop(n)
       n.data = n.raw = null
@@ -349,6 +354,29 @@ export class LandStore {
 const matters = (e: LandEdit, step: number) => (e.kind === 'road' ? e.width : e.radius) > step * 1.2
 
 const scratch = new Vector3()
+
+/** Now that a tile's height range is known, make those above it contain it, and those below it guess from it. */
+function nest(n: LandNode) {
+  for (const k of n.kids ?? []) {
+    if (!k.data) continue
+    n.minY = Math.min(n.minY, k.minY)
+    n.maxY = Math.max(n.maxY, k.maxY)
+  }
+  for (let a = n.parent; a; a = a.parent) {
+    a.minY = Math.min(a.minY, n.minY)
+    a.maxY = Math.max(a.maxY, n.maxY)
+  }
+  guess(n)
+}
+
+function guess(n: LandNode) {
+  for (const k of n.kids ?? []) {
+    if (k.data) continue
+    k.minY = n.minY
+    k.maxY = n.maxY
+    guess(k)
+  }
+}
 
 function blendToward(n: LandNode, parent: ShapedTile) {
   const up = parentHeights(parent.heights, n.qx, n.qz)

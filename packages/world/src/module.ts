@@ -34,10 +34,15 @@ export interface LandService extends Land {
   readonly water: Water
   /** Null when running without a screen. */
   readonly view: LandView | null
-  /** How much of what the camera wants to see has loaded, 0..1. For loading screens. */
+  /** How much of what `settled()` waits for is there, 0..1. For loading screens. */
   readonly progress: number
-  /** Resolves when everything in view is loaded and drawn. */
-  settled(): Promise<void>
+  /**
+   * Resolves when there is a complete view: full detail within 60 m of the
+   * camera, no holes in any direction, and nothing in the picture more than one
+   * level coarser than it should be. The rest fades in by itself while playing.
+   * For a still picture, ask for `everything`. Place the camera first.
+   */
+  settled(o?: { everything?: boolean }): Promise<void>
   /** Keep the ground solid around something other than the player: a group of villagers, a rolling boulder. Returns a function that stops. */
   track(target: Vector3 | Entity, radius?: number): () => void
   /** Dig a crater, or raise a mound with a negative depth. Seen and felt within a frame or two. */
@@ -190,8 +195,8 @@ class LandImpl implements LandService {
     this.ice?.update(0, [{ x, z }], Math.min(radius, 40), true)
   }
 
-  settled(): Promise<void> {
-    return this.view?.settled() ?? Promise.resolve()
+  settled(o: { everything?: boolean } = {}): Promise<void> {
+    return this.view?.settled(o.everything) ?? Promise.resolve()
   }
 
   track(target: Vector3 | Entity, radius = this.solid): () => void {

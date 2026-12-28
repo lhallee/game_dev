@@ -1,6 +1,6 @@
 import type { Game } from '@gf/core'
 import { noiseAtCpu, type RenderService, type SurfaceMapStack } from '@gf/render'
-import * as THREE from 'three/webgpu'
+import type * as THREE from 'three/webgpu'
 import { GROUND_KINDS } from '../source.ts'
 import { WaterView, type WaterViewOptions } from '../water/view.ts'
 import type { Water } from '../water/water.ts'
@@ -12,7 +12,8 @@ import { type LandUniforms, landMaterial, landShadowMaterial, landUniforms, setL
 import { type GroundPalette, palettes, type Season } from './palette.ts'
 import { landPool } from './pool.ts'
 import { Prints } from './prints.ts'
-import type { LandNode } from './quadtree.ts'
+import { LATER, type LandNode, NOW, SOON } from './quadtree.ts'
+import { Sight } from './sight.ts'
 import type { LandStore } from './store.ts'
 import { FADE, TileMesh } from './tile-mesh.ts'
 
@@ -28,8 +29,11 @@ export interface LandViewOptions {
   water?: WaterViewOptions
 }
 
-/** Tiles copied to the GPU per frame while playing, and while a loading screen is up. */
-const UPLOADS = 6
+/** Milliseconds per frame for handing tiles to the GPU while playing, and while a loading screen waits for them. */
+const UPLOAD = 2
+const UPLOAD_LOADING = 8
+/** Seconds without a single new tile after which a loading screen stops waiting. */
+const PATIENCE = 30
 /** Meters of water that hide everything below. */
 const MURK = 70
 
@@ -59,15 +63,18 @@ export class LandView {
   private readonly caster: TileMesh
   private readonly chosen: LandNode[] = []
   private readonly pending = new Set<LandNode>()
-  private readonly frustum = new THREE.Frustum()
-  private readonly matrix = new THREE.Matrix4()
-  private readonly box = new THREE.Box3()
+  private readonly sight = new Sight()
   private readonly sharpness: number
-  private uploads = UPLOADS
+  /** Loading screens that are waiting. */
+  private waiting = 0
+  /** Tiles a loading screen waits for, how many of them aren't on the GPU yet, and how many more would sharpen the picture. */
+  private needed = 0
   private missing = 0
+  private blurred = 0
+  /** When a tile last arrived, in milliseconds. */
+  private news = 0
   /** How many of the ground's tiles the main camera sees. The rest are only for mirrors. */
   private front = 0
-  private wanted = 0
 
   constructor(game: Game, store: LandStore, water: Water, stack: GroundStack, pattern: Uint8Array<ArrayBuffer>, o: LandViewOptions) {
     this.game = game
@@ -76,12 +83,16 @@ export class LandView {
     this.render = game.service('render')
     this.far = o.viewDistance ?? 90_000
     this.sharpness = o.detail ?? 1
-    const slots = this.render.quality.name === 'low' || this.render.quality.name === 'medium' ? 500 : 720
-    this.atlas = new TileAtlas(this.render.renderer, slots)
+    // What's in view takes about 400. The more there is beyond that, the less a turn of the camera has to load.
+    const { name } = this.render.quality
+    this.atlas = new TileAtlas(this.render.renderer, name === 'low' ? 500 : name === 'medium' ? 600 : 720)
     store.capacity = this.atlas.slots - 40
     this.uniforms = landUniforms()
     this.setPalette(o.palette ?? 'summer')
-    store.onReady = (n) => this.pending.add(n)
+    store.onReady = (n) => {
+      this.pending.add(n)
+      this.news = performance.now()
+    }
     store.onChange = (n) => this.pending.add(n)
     store.onDrop = (n) => {
       this.pending.delete(n)
@@ -94,10 +105,10 @@ export class LandView {
     this.ground = new TileMesh(
       grid,
       landMaterial(this.render, this.atlas, this.uniforms, { stack, light: this.light, prints: this.prints }),
-      420,
+      this.atlas.slots,
     )
     this.ground.mesh.receiveShadow = true
-    this.caster = new TileMesh(grid, landShadowMaterial(this.render, this.atlas, this.uniforms), 120)
+    this.caster = new TileMesh(grid, landShadowMaterial(this.render, this.atlas, this.uniforms), 300)
     this.caster.mesh.castShadow = true
     // Shadow cameras are the orthographic ones. Everyone else skips the call.
     this.caster.mesh.onBeforeRender = (_r, _s, camera) => {
@@ -136,25 +147,33 @@ export class LandView {
     this.light.update(dt, this.chosen, this.store.loaded)
   }
 
-  /** Load and upload everything the camera can see, without waiting for frames. */
-  async settled(): Promise<void> {
+  /**
+   * Resolves when the view is complete: full detail close to the camera, and
+   * nothing in the picture more than one level short. The rest fades in soon
+   * after. With `everything`, waits for that as well.
+   */
+  async settled(everything = false): Promise<void> {
     const { store } = this
     // The camera may have been placed since the last frame.
     this.render._prepare(0)
-    this.uploads = 64
-    const start = performance.now()
-    for (;;) {
+    this.news = performance.now()
+    this.waiting++
+    for (let round = 0; ; round++) {
       this.choose()
       this.upload()
       store.update()
-      if (this.missing === 0) break
-      if (performance.now() - start > 60_000) {
-        console.warn(`Land: still waiting for ${this.missing} of ${this.wanted} tiles after a minute. Showing what there is.`)
+      const left = this.missing + (everything ? this.blurred : 0)
+      // The first round finds the water, and the second knows what it reflects.
+      if (left === 0 && round > 0) break
+      if (performance.now() - this.news > PATIENCE * 1000) {
+        console.warn(
+          `Land: no new tiles for ${PATIENCE} seconds, and ${left} are still missing. Check the network, or give the source a map pack. Showing what there is.`,
+        )
         break
       }
       await new Promise((r) => setTimeout(r, 4))
     }
-    this.uploads = UPLOADS
+    this.waiting--
     for (const n of this.chosen) n.shown = FADE
     await this.light.settled(this.chosen, store.loaded)
   }
@@ -162,7 +181,6 @@ export class LandView {
   private choose() {
     const { view, camera, quality } = this.render
     const p = view.position
-    const o = this.game.origin
     // Aim for triangles of about eight pixels, whatever the window size and zoom.
     const pixels = Math.min(1440, this.render.canvas.clientHeight || 1080) * quality.renderScale
     const zoom = 1 / Math.tan((view.fov * Math.PI) / 360)
@@ -171,14 +189,11 @@ export class LandView {
     this.uniforms.detail.value = detail
     this.uniforms.crisp.value = (pixels * zoom) / 58
 
-    this.frustum.setFromProjectionMatrix(
-      this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      camera.coordinateSystem,
-      camera.reversedDepth,
-    )
-    this.missing = 0
-    this.wanted = 0
-    const { store } = this
+    this.needed = this.missing = this.blurred = 0
+    const { store, sight, water } = this
+    sight.aim(camera, p, this.game.origin)
+    // Reflections show peaks that are above the top of the screen.
+    const mirror = water.mirrors ? water.mirrorLevel : null
     store.tree.select(
       {
         x: p.x,
@@ -186,71 +201,54 @@ export class LandView {
         z: p.z,
         detail,
         far: this.far,
+        sees: (n) => {
+          n.front = sight.sees(n)
+          return n.front || (mirror !== null && n.maxY > mirror && sight.sees(n, mirror))
+        },
         ready: (n) => n.slot >= 0,
-        want: (n, d) => {
-          if (this.sees(n, o)) n.seen = store.frame
-          // A tile gives way to its quarters all at once, so the ones just out of sight matter too.
-          const matters = !n.parent || n.parent.seen === store.frame || d < 60
-          if (matters) {
-            this.wanted++
-            if (n.slot < 0) this.missing++
+        want: (n, need) => {
+          if (need === NOW) this.needed++
+          if (n.slot < 0) {
+            if (need === NOW) this.missing++
+            else if (need === SOON) this.blurred++
           }
-          // What covers most of the screen comes first, and what's behind the camera comes last.
-          store.want(n, (d / n.size) * (matters ? 1 : 5))
+          store.want(n, need < LATER)
         },
       },
       this.chosen,
     )
-    this.progress = this.wanted > 0 ? 1 - this.missing / this.wanted : 0
-  }
-
-  /** Is a tile in the picture? With `mirror`, asks about its reflection in water of that height. */
-  private sees(n: LandNode, o: THREE.Vector3, mirror?: number): boolean {
-    const p = this.render.view.position
-    // The planet curves away, so far tiles sit lower than their data says.
-    const dx = Math.max(Math.abs(n.x + n.size / 2 - p.x) - n.size / 2, 0)
-    const dz = Math.max(Math.abs(n.z + n.size / 2 - p.z) - n.size / 2, 0)
-    const near = Math.hypot(dx, dz)
-    const distant = near + n.size * 1.42
-    const R2 = 2 * 6_371_000 * 1.17
-    // Below the horizon of an observer at this height, looking over the sea.
-    const horizon = Math.sqrt(R2 * Math.max(2, p.y))
-    if (near > horizon && n.maxY + 20 < (near - horizon) ** 2 / R2) return false
-    this.box.min.set(n.x - o.x, n.minY - distant ** 2 / R2 - o.y - 2, n.z - o.z)
-    this.box.max.set(n.x + n.size - o.x, n.maxY - near ** 2 / R2 - o.y + 25, n.z + n.size - o.z)
-    if (mirror !== undefined) {
-      const [low, high] = [this.box.min.y, this.box.max.y]
-      this.box.min.y = 2 * (mirror - o.y) - high
-      this.box.max.y = 2 * (mirror - o.y) - low
-    }
-    return this.frustum.intersectsBox(this.box)
+    water.aim(this.chosen)
+    this.progress = this.needed > 0 ? 1 - this.missing / this.needed : 0
   }
 
   private upload() {
     if (this.pending.size === 0) return
-    let left = this.uploads
+    const until = performance.now() + (this.waiting > 0 ? UPLOAD_LOADING : UPLOAD)
     const list = [...this.pending].sort((a, b) => a.priority - b.priority)
     for (const n of list) {
-      if (left-- <= 0) break
-      if (this.atlas.store(n)) this.pending.delete(n)
+      if (!this.atlas.ready) break
+      // No room means that something else has to be forgotten first.
+      if (!this.atlas.store(n)) continue
+      this.pending.delete(n)
+      this.news = performance.now()
+      if (this.news > until) break
     }
+    this.atlas.flush()
   }
 
   private draw(dt: number) {
     const { drawn, chosen, ground, caster } = this
     const o = this.game.origin
-    const p = this.render.view.position
     const shade = this.render.quality.shadows.distance * 1.15
     drawn.length = 0
     caster.begin()
     for (const n of chosen) {
       n.shown = Math.min(FADE, n.shown + dt)
-      if (n.distance(p.x, p.y, p.z) < shade) caster.add(n, o)
-      if (n.seen === this.store.frame) drawn.push(n)
+      if (n.away < shade) caster.add(n, o)
+      if (n.front) drawn.push(n)
     }
     // Near to far, so hidden ground is skipped before it's shaded.
-    for (const n of drawn) n.priority = n.distance(p.x, p.y, p.z)
-    drawn.sort((a, b) => a.priority - b.priority)
+    drawn.sort((a, b) => a.away - b.away)
     ground.begin()
     for (const n of drawn) {
       const d = n.data
@@ -259,10 +257,7 @@ export class LandView {
       ground.add(n, o)
     }
     this.front = ground.count
-    const level = this.water.mirrorLevel
-    if (level !== null && this.water.mirrors) {
-      for (const n of chosen) if (n.seen !== this.store.frame && n.maxY > level && this.sees(n, o, level)) ground.add(n, o)
-    }
+    for (const n of chosen) if (n.seen && !n.front) ground.add(n, o)
     ground.end()
     caster.end()
   }

@@ -7,13 +7,15 @@ const OPEN: ReadonlySet<string> = new Set(['settlement', 'building', 'camp', 'ar
 /**
  * Keeps trees off the ground people use: villages, camps, and the arenas of
  * fights. A place tagged 'wooded' keeps its trees, and any place tagged
- * 'clear' loses them.
+ * 'clear' loses them. Towns with houses decide for themselves what grows
+ * between them.
  */
-export function keepClear(game: Game): void {
+export function keepClear(game: Game, housed: ReadonlySet<string>): void {
   if (!game.maybe('plants')) return
   const { content, places } = game.service('story')
   for (const p of content.all('place')) {
     if (p.tags?.includes('wooded') || !(OPEN.has(p.kind ?? '') || p.tags?.includes('clear'))) continue
+    if (housed.has(p.id) && !p.tags?.includes('clear')) continue
     const { x, z } = places.positionOf(p.id)
     clearing(game, x, z, p.radius)
   }

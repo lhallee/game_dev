@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { type Browser, chromium, type Page } from 'playwright-core'
+import { showFrame } from './capture.ts'
 
 /**
  * Start Chromium with WebGPU. Uses a real GPU when one is available and asked
@@ -32,6 +33,7 @@ export async function launchBrowser(): Promise<Browser> {
   )
 }
 
+/** Open a page and pass on what it says in the console. Its `__gfShow(frames)` draws a frame for a screenshot. */
 export async function openPage(
   browser: Browser,
   url: string,
@@ -51,5 +53,6 @@ export async function openPage(
   })
   page.on('pageerror', (e) => once(`error: ${e.stack ?? e.message}`))
   await page.goto(url, { waitUntil: 'load', timeout: 60_000 })
+  await page.evaluate(`window.__gfShow = ${showFrame}`)
   return page
 }

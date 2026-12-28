@@ -91,7 +91,8 @@ export function bindSettings(game: Game, o: { quality?: QualityName } = {}): () 
         reaction: 1 / Math.sqrt(aggression),
         accuracy: Math.min(1.15, aggression ** 0.35),
         skill: Math.sqrt(aggression),
-        attackers: aggression > 1.35 ? 3 : aggression < 0.75 ? 1 : 2,
+        // Compared to the usual number who attack at once, which combat.crowd sets.
+        attackers: aggression > 1.35 ? 1.5 : aggression < 0.75 ? 0.5 : 1,
       })
     }
     offs.push(game.events.on('rpg:difficulty', press))

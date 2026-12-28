@@ -214,6 +214,15 @@ function boxes(species: string, how: GrowOptions & { season: PlantSeason }) {
   }
 }
 
+/** Replaces a flora's own ways of growing. `asked` lists what was sent off to grow. */
+const asked: string[] = []
+const quick = {
+  make: boxes,
+  grow: async (species: string, how: GrowOptions) => {
+    asked.push(`${species}:${how.seed}`)
+  },
+}
+
 /** Everything the field asks of a renderer, without one. Culling runs on the CPU. */
 function stage(game: Game): RenderService {
   const root = new THREE.Group()
@@ -241,8 +250,8 @@ it('draws the same plants, their fires and their stumps, through saves and a cha
   const grow = async (o: Partial<PlantFieldOptions> = {}) => {
     const plants = new PlantField(game, { ...options, ...o })
     if (!plants.view) throw new Error('nothing to draw with')
-    Object.assign(plants.view.flora, { make: boxes })
-    await plants.settled()
+    Object.assign(plants.view.flora, quick)
+    await plants.settled(true)
     return Object.assign(plants, { view: plants.view })
   }
 
@@ -296,8 +305,46 @@ it('draws the same plants, their fires and their stumps, through saves and a cha
   expect(scorched()).toBe(burnt)
 
   plants.dispose()
+  asked.length = 0
   plants = await grow({ season: 'winter', snow: 0.8 })
   expect(near(plants, 20, -30, 30)).not.toContain(tree.id)
   expect(scorched()).toBe(burnt)
+  plants.dispose()
+}, 60_000)
+
+it('plants what the camera sees first, and the rest while the game runs', async () => {
+  const game = new Game({ id: 'plants-test', storage: new MemoryStorage() })
+  await game.use(landModule({ source }))
+  await game.service('land').load(0, 0, 40)
+  const render = stage(game)
+  game.provide('render', render)
+  const plants = new PlantField(game, { ...options, reach: 700 })
+  if (!plants.view) throw new Error('nothing to draw with')
+  asked.length = 0
+  Object.assign(plants.view.flora, quick)
+  await plants.settled()
+  expect(plants.progress).toBe(1)
+  expect(plants.stats.loading).toBeGreaterThan(20)
+  expect(new Set(asked).size).toBe(asked.length)
+  const wooded = (x: number, z: number) => plants.near(x, z, 20).length > 3
+  // The camera looks north. Trees also stand close behind it, in case it turns.
+  for (const [x, z] of [
+    [0, -640],
+    [-300, -500],
+    [300, -500],
+    [0, -100],
+    [0, 60],
+  ])
+    expect(wooded(x, z), `${x}, ${z}`).toBe(true)
+  const behind = () => [wooded(0, 640), wooded(-500, 400), wooded(500, 400)].filter(Boolean).length
+  expect(behind()).toBeLessThan(3)
+
+  // Turning around, the wait is for the other side.
+  render.view.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI)
+  await plants.settled()
+  expect(behind()).toBe(3)
+  await plants.settled(true)
+  expect(plants.stats.loading).toBe(0)
+  expect(wooded(-640, 0) && wooded(640, 0)).toBe(true)
   plants.dispose()
 }, 60_000)

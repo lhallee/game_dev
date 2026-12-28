@@ -1,4 +1,7 @@
-import type { Spot } from './types.ts'
+import type { Spot, Square } from './types.ts'
+
+/** `Math.hypot` also guards against overflow, and costs several times as much for it. */
+export const gap = (dx: number, dz: number) => Math.sqrt(dx * dx + dz * dz)
 
 /** A rectangle that may be turned: its middle, half its sides, and the sine and cosine of its yaw. */
 export interface Rect extends Spot {
@@ -12,9 +15,23 @@ export interface Rect extends Spot {
 export function rectOf(x: number, z: number, yaw: number, box: readonly [number, number, number, number], margin = 0): Rect {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
   const [cx, cz] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
-  return { x: x + cx * cos + cz * sin, z: z - cx * sin + cz * cos, hw: (box[2] - box[0]) / 2 + margin, hd: (box[3] - box[1]) / 2 + margin, sin, cos }
+  return {
+    x: x + cx * cos + cz * sin,
+    z: z - cx * sin + cz * cos,
+    hw: (box[2] - box[0]) / 2 + margin,
+    hd: (box[3] - box[1]) / 2 + margin,
+    sin,
+    cos,
+  }
 }
-export const rect = (x: number, z: number, yaw: number, width: number, depth: number): Rect => ({ x, z, hw: width / 2, hd: depth / 2, sin: Math.sin(yaw), cos: Math.cos(yaw) })
+export const rect = (x: number, z: number, yaw: number, width: number, depth: number): Rect => ({
+  x,
+  z,
+  hw: width / 2,
+  hd: depth / 2,
+  sin: Math.sin(yaw),
+  cos: Math.cos(yaw),
+})
 
 /** From a point's own axes to the world's. */
 export const turned = (x: number, z: number, yaw: number, lx: number, lz: number): Spot => {
@@ -22,12 +39,15 @@ export const turned = (x: number, z: number, yaw: number, lx: number, lz: number
   return { x: x + lx * cos + lz * sin, z: z - lx * sin + lz * cos }
 }
 
+/** The height of a square's paving. */
+export const heightOfSquare = (s: Square, x: number, z: number) => s.y + s.tilt.x * (x - s.x) + s.tilt.z * (z - s.z)
+
 /** Meters from a rectangle's edge, negative inside. `round` rounds its corners. */
 export function outside(r: Rect, x: number, z: number, round = 0): number {
   const [dx, dz] = [x - r.x, z - r.z]
   const qx = Math.abs(dx * r.cos - dz * r.sin) - r.hw + round
   const qz = Math.abs(dx * r.sin + dz * r.cos) - r.hd + round
-  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - round
+  return gap(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - round
 }
 
 /** The nearest point of a rectangle to `p`. */
@@ -69,7 +89,7 @@ export function along(ax: number, az: number, bx: number, bz: number, x: number,
 }
 export function fromSegment(a: Spot, b: Spot, x: number, z: number): number {
   const t = along(a.x, a.z, b.x, b.z, x, z)
-  return Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z)
+  return gap(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z)
 }
 
 /** Meters between a segment and a rectangle, 0 where they cross. */
@@ -162,13 +182,19 @@ export class Line<T extends Spot = Spot> {
     for (let i = 0; i < this.segments; i++) {
       const [a, b] = [this.end(i), this.end(i + 1)]
       const t = along(a.x, a.z, b.x, b.z, x, z)
-      const d = Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z)
+      const d = gap(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z)
       if (d < best.d) {
         best.d = d
         best.s = this.at[i] + t * (this.at[i + 1] - this.at[i])
       }
     }
     return best
+  }
+  /** How close it comes to a rectangle. Zero if it crosses. */
+  under(r: Rect): number {
+    let d = Infinity
+    for (let i = 0; i < this.segments; i++) d = Math.min(d, segmentToRect(this.end(i), this.end(i + 1), r))
+    return d
   }
   /** Points no more than `step` meters apart. */
   dense(step: number): Spot[] {
@@ -181,6 +207,48 @@ export class Line<T extends Spot = Spot> {
     if (!this.closed) out.push({ x: this.end(this.segments).x, z: this.end(this.segments).z })
     return out
   }
+}
+
+export interface Road {
+  points: readonly Spot[]
+  width: number
+}
+
+/** Maps cut roads into pieces, often in the middle of a town. Put those together that carry on into each other. */
+export function joined(roads: readonly Road[], snap = 15): Road[] {
+  const left = roads.filter((r) => r.points.length > 1)
+  const out: Road[] = []
+  for (let road = left.shift(); road; road = left.shift()) {
+    for (const forward of [true, false]) {
+      // Always add to the end, and turn it around for the other one.
+      let points: Spot[] = forward ? [...road.points].reverse() : [...road.points]
+      let width: number = road.width
+      for (;;) {
+        const tip = points[points.length - 1]
+        const from = points.findLast((p) => gap(p.x - tip.x, p.z - tip.z) > 4) ?? points[0]
+        let next: { piece: Road; points: readonly Spot[] } | null = null
+        // Up to a right angle still counts as the same road, but the straightest wins.
+        let straight = 0.1
+        for (const piece of left)
+          for (const run of [piece.points, [...piece.points].reverse()]) {
+            if (gap(run[0].x - tip.x, run[0].z - tip.z) > snap) continue
+            const to = run.find((p) => gap(p.x - run[0].x, p.z - run[0].z) > 4) ?? run[run.length - 1]
+            const [ax, az, bx, bz] = [tip.x - from.x, tip.z - from.z, to.x - run[0].x, to.z - run[0].z]
+            const c = (ax * bx + az * bz) / (gap(ax, az) * gap(bx, bz) || 1)
+            if (c <= straight) continue
+            straight = c
+            next = { piece, points: run }
+          }
+        if (!next) break
+        left.splice(left.indexOf(next.piece), 1)
+        points = [...points, ...next.points.slice(1)]
+        width = Math.max(width, next.piece.width)
+      }
+      road = { points, width }
+    }
+    out.push(road)
+  }
+  return out
 }
 
 /** Finds things near a place without looking at everything. */

@@ -27,8 +27,9 @@ export default demo({
       look([x, y, z], [x + Math.sin(yaw) * 60, y + pitch * 60, z - Math.cos(yaw) * 60], fov)
       await land.settled()
     }
-    const [x, z] = (q.get('at') ?? '1200,800').split(',').map(Number)
-    await stand(x, z, num('yaw', 0), num('up', 12), num('pitch', -0.12), num('fov', 55))
+    // A meadow above a wooded valley, with mountains behind it.
+    const [x, z] = (q.get('at') ?? '3312,1344').split(',').map(Number)
+    await stand(x, z, num('yaw', 247.5), num('up', 9), num('pitch', -0.05), num('fov', 60))
     await game.use(plantsModule({ biome: q.get('biome') ?? 'temperate deciduous', season, seed: 7 }))
     const plants = game.service('plants')
     await plants.settled()

@@ -7,7 +7,6 @@ import {
   cross,
   dot,
   float,
-  floor,
   fract,
   instanceIndex,
   length,
@@ -32,10 +31,10 @@ import {
 import { type Quaternion, Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
 import { hitTime, motionAt, motionNode, RECORD, RECORD_VEC4S } from './motion.ts'
-import { flat, fxMaterial, type Shade, solidMaterial } from './nodes.ts'
+import { flat, fxMaterial, pickSprite, type Shade, solidMaterial } from './nodes.ts'
 import type { PaletteTable } from './palette.ts'
 import type { ParticleDef, Range } from './particle-def.ts'
-import { type SpriteName, spriteIndex } from './sprites.ts'
+import { packSprites, type SpriteName } from './sprites.ts'
 import { Swarm } from './swarm.ts'
 import { at as evalTrack } from './track.ts'
 
@@ -82,13 +81,13 @@ export class DefTable {
     if (row >= MAX_DEFS) throw new Error(`Too many kinds of particle (limit ${MAX_DEFS})`)
     this.defs[row] = def
     this.rows.set(def, row)
-    const sprites = typeof def.sprite === 'string' || !def.sprite ? [def.sprite ?? 'glow'] : [...def.sprite]
+    const sprites = typeof def.sprite === 'object' ? def.sprite : [def.sprite ?? 'glow']
     const facing = { camera: 0, motion: 1, tumble: 2, flat: 3 }[def.facing ?? 'camera']
     const bounce = def.ground === 'bounce' ? 0.42 : 0
     const d = this.attr.array as Float32Array
     d.set(
       [
-        spriteIndex(sprites[0]),
+        packSprites(sprites),
         sprites.length,
         facing,
         bounce,
@@ -609,7 +608,7 @@ function sprite(kind: PoolKind, r: (k: number) => N, look: Look, state?: SwarmSt
   const position = alive.select(center.add(offset), HIDDEN)
 
   const vLook = flat(vec4(r5.y, a.z, a.w, a.y.mul(r5.z)))
-  const layer = d0.x.add(floor(fract(s.mul(7.77)).mul(d0.y)))
+  const layer = pickSprite(d0.x, d0.y, fract(s.mul(7.77)))
   const vMix = flat(vec4(d1.x.mul(b.x), d1.y, d1.z, d1.w))
   const vTurn = flat(vec4(facing.lessThan(0.5).select(cs, 1), facing.lessThan(0.5).select(sn, 0), layer, r7.w))
   // Large puffs fade as they reach the camera instead of filling the view.
@@ -633,10 +632,10 @@ function sprite(kind: PoolKind, r: (k: number) => N, look: Look, state?: SwarmSt
   if (kind === 'soft' || kind === 'swarm') {
     const n = tex.zw.mul(2).sub(1)
     // Light passes through dust, so only crisp things get their full relief. Otherwise a puff shows as a bright sliver.
-    const nr = vec2(n.x.mul(vTurn.x).sub(n.y.mul(vTurn.y)), n.x.mul(vTurn.y).add(n.y.mul(vTurn.x))).mul(crisp.mul(0.6).add(0.4))
+    const nr = vec2(n.x.mul(vTurn.x).sub(n.y.mul(vTurn.y)), n.x.mul(vTurn.y).add(n.y.mul(vTurn.x))).mul(crisp.mul(0.7).add(0.3))
     const nz = max(dot(nr, nr).oneMinus(), 0.02).sqrt()
     const normal = right.mul(nr.x).add(up.mul(nr.y)).add(cameraWorldMatrix.element(2).xyz.mul(nz))
-    color = color.add(shade.lit(shade.tint(vLook.x, heat), normal, 0.6, center).mul(vMix.z))
+    color = color.add(shade.lit(shade.tint(vLook.x, heat), normal, 0.6, center, crisp).mul(vMix.z))
   }
   const geometry = new THREE.PlaneGeometry(1, 1)
   const material = fxMaterial(shade, { name: `particles:${kind}`, position, color: color.mul(strength), alpha: strength.mul(vMix.y) })

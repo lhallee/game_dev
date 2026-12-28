@@ -55,6 +55,9 @@ export class Bot {
   onShot: ((name: string) => Promise<void>) | null = null
   private readonly watch: Watchdog
   private sinceBreath = 0
+  /** Pictures to take soon, by name, and the names already taken. */
+  private readonly due = new Map<string, number>()
+  private readonly taken = new Set<string>()
 
   constructor(game: Game, scenario: string, seed = 1) {
     this.game = game
@@ -97,6 +100,11 @@ export class Bot {
       this.game.tick(1 / 60, { draw: false })
       this.report.seconds += 1 / 60
       this.watch.step()
+      for (const [name, at] of this.due)
+        if (this.report.seconds >= at) {
+          this.due.delete(name)
+          await this.shot(name)
+        }
       // Let loading, workers, and the browser have a turn now and then.
       if (++this.sinceBreath >= 30) {
         this.sinceBreath = 0
@@ -317,8 +325,15 @@ export class Bot {
   }
   /** Take a picture of this moment. */
   async shot(name: string) {
+    if (!this.onShot) return
     this.note(`[picture: ${name}]`)
-    await this.onShot?.(name)
+    await this.onShot(name)
+  }
+  /** Take a picture a little later, whatever the bot is doing by then. Each name once. A fight says more after three seconds than on its first frame. */
+  shotIn(seconds: number, name: string) {
+    if (!this.onShot || this.taken.has(name)) return
+    this.taken.add(name)
+    this.due.set(name, this.report.seconds + seconds)
   }
   /** Fail the scenario unless this is true, and keep playing. */
   expect(ok: unknown, what: string) {

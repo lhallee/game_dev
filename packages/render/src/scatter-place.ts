@@ -48,8 +48,11 @@ export const instanceTint: N = /* @__PURE__ */ varyingProperty('vec4', 'gfInstan
 /** Per-instance values for fragment shaders: x fade in, y fade out, z seed, w scale. */
 export const instanceInfo: N = /* @__PURE__ */ varyingProperty('vec4', 'gfInstanceInfo')
 
-/** Even, stable noise for dissolving between levels of detail. */
-export const ditherNoise = (): N => fract(fract(screenCoordinate.xy.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189))
+/** @internal Slides the dots about from frame to frame when something will average them. */
+export const ditherShift: N = /* @__PURE__ */ uniform(0)
+
+/** Even noise for dissolving between levels of detail. */
+export const ditherNoise = (): N => fract(fract(screenCoordinate.xy.add(ditherShift).dot(vec2(0.06711056, 0.00583715))).mul(52.9829189))
 
 /** Drop pixels so that a level fading out and the next one fading in fill each other's gaps exactly. */
 export const fadeMask = (): N => {

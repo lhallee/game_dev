@@ -91,7 +91,7 @@ export class WaterView {
       touch: this.touch,
       mirror: this.mirror,
     })
-    this.mesh = new WaterMesh(grid, material, 420)
+    this.mesh = new WaterMesh(grid, material, atlas.slots)
     // After everything solid, so it can see the bottom, and before smoke and spells, so they show in front of it.
     this.mesh.mesh.renderOrder = -10
     this.mirror.hide.push(this.mesh.mesh)
@@ -120,7 +120,19 @@ export class WaterView {
 
   /** True when the mirror will draw this frame. */
   get mirrors() {
-    return this.plane.visible && (this.render.quality.reflections || this.forced === true)
+    return this.mirrorLevel !== null && this.forced !== false && (this.render.quality.reflections || this.forced === true)
+  }
+
+  /** Find the nearest level water in the picture, for the mirror to lie in. `tiles` are all those around the camera. */
+  aim(tiles: LandNode[]) {
+    const { y } = this.render.view.position
+    this.mirrorLevel = null
+    let reach = MIRROR_REACH
+    for (const n of tiles) {
+      if (!n.front || n.away >= reach || !n.data || !(n.data.waterLevel < y)) continue
+      reach = n.away
+      this.mirrorLevel = n.data.waterLevel
+    }
   }
 
   setLook(sea: WaterName | WaterLook, inland: WaterName | WaterLook) {
@@ -149,8 +161,6 @@ export class WaterView {
 
     mesh.begin()
     let uploads = 24
-    this.mirrorLevel = null
-    let reach = MIRROR_REACH
     for (const n of tiles) {
       const d = n.data
       if (!d?.water) continue
@@ -162,10 +172,6 @@ export class WaterView {
       } else if (n.waterSlot >= 0) this.release(n)
       // The parent's water isn't stored for level tiles, because it has the same height.
       mesh.addWater(n, o, n.waterSlot, Number.isNaN(level) ? 0 : level)
-      if (!Number.isNaN(level) && p.y > level && n.priority < reach) {
-        reach = n.priority
-        this.mirrorLevel = level
-      }
     }
     mesh.end()
 

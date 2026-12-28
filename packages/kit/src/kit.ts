@@ -1,8 +1,9 @@
-import { applyTunables, DEG, type Entity, Game, MemoryStorage, Order, Player, Transform, yawOf, yawToDir } from '@gf/core'
+import { applyTunables, type Entity, Game, MemoryStorage, Order, Player, Transform, yawToDir } from '@gf/core'
 import { Motor, OrbitRig } from '@gf/movement'
-import type { LandService, LandSource, LatLon } from '@gf/world'
+import type { LandService, LandSource, LatLon, Towns } from '@gf/world'
 import { Vector3 } from 'three'
 import { Ahead } from './ahead.ts'
+import { bearingToYaw } from './bearing.ts'
 import { bindBosses } from './bind/boss.ts'
 import { bindHud } from './bind/hud.ts'
 import { bindMap } from './bind/map.ts'
@@ -19,6 +20,7 @@ import type { GameDef, StartOptions } from './define.ts'
 import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
 import { bindHero, placeHero } from './hero.ts'
+import { Doorsteps, housedPlaces, openView } from './houses.ts'
 import { installModules, installUi, type Screen } from './modules.ts'
 import { Sky } from './sky.ts'
 import { Stage } from './stage.ts'
@@ -49,6 +51,7 @@ export class Kit {
   private readonly clock: PlayClock
   private readonly orbit: OrbitRig | null
   private readonly ahead: Ahead
+  private readonly doors: Doorsteps
   /** Counts comings and goings, so whatever was still on its way when the player left does nothing on arrival. */
   private turn = 0
   private framed = false
@@ -106,12 +109,13 @@ export class Kit {
     this.land = game.service('land')
     this.bodies = new Bodies(game, { player: def.hero?.look })
     this.stage = new Stage(game, this.bodies, sky)
-    this.cast = new Cast(game, this.bodies, def.roles)
+    this.doors = new Doorsteps(game)
+    this.cast = new Cast(game, this.bodies, this.doors, def.roles)
     this.clock = new PlayClock(game)
     bindHero(game, def.hero ?? {}, this.bodies)
     bindFoes(game)
     clearFallen(game)
-    keepClear(game)
+    keepClear(game, housedPlaces(def, this.land.source))
     this.ahead = new Ahead(game)
     bindSettings(game, { quality: o.quality })
     bindHud(game)
@@ -145,9 +149,12 @@ export class Kit {
 
   // --- where things are ---
 
-  /** Turn any way of naming a spot into world coordinates. */
-  spot(at: readonly [x: number, z: number] | LatLon | string): { x: number; z: number } {
-    if (typeof at === 'string') return this.game.service('story').places.positionOf(at)
+  /** Turn any way of naming a spot into world coordinates: the middle of a place, or with `stand` where someone there would be. */
+  spot(at: readonly [x: number, z: number] | LatLon | string, stand = false): { x: number; z: number } {
+    if (typeof at === 'string') {
+      const { places } = this.game.service('story')
+      return stand ? places.standAt(at) : places.positionOf(at)
+    }
     if ('lat' in at) {
       const { frame } = this.land.source
       if (!frame) throw new Error('This land is invented, so it has no latitudes. Give the spot in meters: [x, z].')
@@ -158,7 +165,7 @@ export class Kit {
   }
   private get start() {
     const first = this.def.content?.all('campaign')[0]?.begin?.place
-    return this.spot(this.def.world.start ?? (typeof first === 'string' ? first : (first?.id ?? '')))
+    return this.def.world.start ?? (typeof first === 'string' ? first : (first?.id ?? ''))
   }
 
   // --- coming and going ---
@@ -169,11 +176,13 @@ export class Kit {
     const { game, def, orbit } = this
     game.saves.reset()
     const { distance = 34, height = 9, facing = def.world.facing ?? 0, hour, at } = def.look?.opening ?? {}
-    const { x, z } = at === undefined ? this.start : this.spot(at)
+    const { x, z } = this.spot(at ?? this.start)
     game.maybe('story')?.clock.set(1, hour ?? def.world.hour ?? 9)
     this.sky.jump()
     await this.land.load(x, z, 24)
-    if (orbit) this.frame(orbit, x, z, distance, height, bearingToYaw(facing))
+    const { towns } = this.land.source as { towns?: Towns }
+    const plans = await towns?.near(x - distance, z - distance, x + distance, z + distance)
+    if (orbit) this.frame(orbit, x, z, distance, height, openView(plans ?? [], x, z, distance, bearingToYaw(facing)))
     if (!(await this.show(mine))) return
     this.state = 'title'
     void game.service('ui').screens.open('title')
@@ -219,7 +228,9 @@ export class Kit {
     const { game, def } = this
     game.saves.reset()
     this.chooseDifficulty()
-    const { x, z } = this.start
+    const near = this.spot(this.start)
+    await this.doors.learn(near.x, near.z)
+    const { x, z } = this.spot(this.start, true)
     await this.land.load(x, z, 48)
     if (mine !== this.turn) return
     const yaw = bearingToYaw(def.world.facing ?? 0)
@@ -246,6 +257,7 @@ export class Kit {
     const e = this.player
     if (e === undefined) throw new Error(`The saved game "${slot}" has no player in it.`)
     const { x, z } = game.world.need(e, Transform).position
+    await this.doors.learn(x, z)
     await this.land.load(x, z, 48)
     if (mine !== this.turn) return false
     game.saves.load(slot)
@@ -291,7 +303,10 @@ export class Kit {
       await this.land.settled()
       clearInterval(watch)
       if (mine !== this.turn) return false
-      step('plants', 0.75)
+      step('towns', 0.7)
+      await game.maybe('towns')?.settled()
+      if (mine !== this.turn) return false
+      step('plants', 0.78)
       await game.maybe('plants')?.settled()
       if (mine !== this.turn) return false
       step('people', 0.85)
@@ -304,7 +319,10 @@ export class Kit {
       const render = game.service('render')
       await render.warm()
       if (mine !== this.turn) return false
-    } else this.cast.gather()
+    } else {
+      await game.maybe('towns')?.settled()
+      this.cast.gather()
+    }
     step('shaders', 1)
     game.time.resume('kit')
     this.curtain.to(0, 0)
@@ -358,7 +376,10 @@ export class Kit {
     await this.pause(0.55)
     const story = game.service('story')
     const to = story.checkpoints.current
-    if (to) await this.land.load(to.x, to.z, 40)
+    if (to) {
+      await this.doors.learn(to.x, to.z)
+      await this.land.load(to.x, to.z, 40)
+    }
     const e = this.player
     // Stand up first: moving a fallen body would leave it lying at the checkpoint.
     if (e !== undefined) game.maybe('combat')?.restore(e)
@@ -418,8 +439,6 @@ export class Kit {
     return new Promise((done) => this.game.realTimeline.after(seconds, done))
   }
 }
-
-export const bearingToYaw = (degrees: number) => yawOf(Math.sin(degrees * DEG), -Math.cos(degrees * DEG))
 
 const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r))

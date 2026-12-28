@@ -27,18 +27,18 @@ interface Sky extends Partial<Weather> {
 const skies: Record<string, Sky> = {
   rain: { hour: 19.2, wind: 4, cover: 0.95, heavy: 1.8, fog: 0.0022, wet: 1, rain: 0.6, mist: 0.35, bias: 0.4 },
   storm: { hour: 19.4, wind: 13, gust: 0.8, cover: 1, heavy: 2, fog: 0.004, wet: 1, rain: 1, storm: 1, mist: 0.2, bias: 0.4 },
-  snow: { hour: 18.4, wind: 1.6, cover: 0.9, heavy: 1.3, fog: 0.004, white: 0.95, snow: 0.6, bias: 0.2 },
+  snow: { hour: 17.85, wind: 1.6, cover: 0.9, heavy: 1.3, fog: 0.005, white: 0.95, snow: 0.7 },
   blizzard: { hour: 17.4, wind: 16, gust: 0.8, cover: 1, heavy: 1.7, fog: 0.026, haze: '#aebbd0', white: 1, snow: 1 },
-  mist: { hour: 6.3, wind: 0.8, cover: 0.3, fog: 0.006, wet: 0.5, mist: 1 },
+  mist: { hour: 6.2, wind: 0.8, cover: 0.3, fog: 0.011, haze: '#c9d2dc', wet: 0.5, mist: 1 },
   autumn: { hour: 17.6, wind: 7, gust: 0.8, cover: 0.45, leaves: 1, dust: 0.3, grass: '#5e5a34', dry: '#7d6238' },
   petals: { hour: 7.6, wind: 3.4, cover: 0.3, petals: 1, dust: 0.35, grass: '#5f8a48' },
   fireflies: { hour: 21.2, wind: 0.8, cover: 0.2, fireflies: 1, mist: 0.6, bias: 0.3 },
   embers: {
-    hour: 19.3,
+    hour: 18.05,
     wind: 5,
     gust: 0.7,
     cover: 1,
-    heavy: 1.8,
+    heavy: 1.6,
     embers: 1,
     ash: 0.7,
     dust: 0.2,
@@ -115,9 +115,6 @@ function shelter(snow: number, env: Environment) {
   box(0.17, 0.24, 0.17, 0.85, 2.12, 1.2, glass)
   box(0.23, 0.05, 0.23, 0.85, 2.27, 1.2, dark)
   box(0.23, 0.04, 0.23, 0.85, 1.98, 1.2, dark)
-  const light = new THREE.PointLight('#ffb277', 5, 11, 1.6)
-  light.position.set(0.85, 2.05, 1.35)
-  g.add(light)
   return g
 }
 
@@ -157,6 +154,13 @@ export default demo({
     const turn = 0.45
     if (s.white) snowed(render.root, s.white, env)
     render.add(place(shelter(s.white ?? 0, env), 0, 0, -1, 1, turn))
+    // The effects' own light, so that rain and snow catch it as they pass the lantern.
+    const lantern = at(0.85, 2.05, 1.35)
+      .applyAxisAngle(at(0, 1, 0), turn)
+      .add(at(0, 0, -1))
+    vfx
+      .spawn({ at: lantern, seconds: Number.POSITIVE_INFINITY, palette: 'light' })
+      .light({ bright: s.white ? 0.55 : 0.9, reach: 9, flicker: 0.12 })
     for (const side of [-1, 1]) {
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, -side * 0.5, 'YXZ'))
       const p = at(side * 0.92, 2.95, 0)

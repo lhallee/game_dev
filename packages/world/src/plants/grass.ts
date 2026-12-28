@@ -1,5 +1,5 @@
 import { Order } from '@gf/core'
-import { noiseAt, pastWind, type RenderService, SurfaceMaterial, trackWind, windAt } from '@gf/render'
+import { DETAIL_LAYER, noiseAt, pastWind, type RenderService, SurfaceMaterial, trackWind, windAt } from '@gf/render'
 import {
   atomicAdd,
   atomicLoad,
@@ -112,11 +112,13 @@ interface RingShape {
   thin: number
   /** Meters across a clump. Must divide 4096. */
   clump: number
+  /** Share of flowers kept. */
+  flowers: number
 }
 const RINGS: RingShape[] = [
-  { cell: 0.1, from: 0, to: 11, blades: 4, segments: 4, thin: 1.05, clump: 0.8 },
-  { cell: 0.23, from: 11, to: 36, blades: 4, segments: 2, thin: 1.45, clump: 0.8 },
-  { cell: 0.7, from: 36, to: 120, blades: 5, segments: 1, thin: 1.3, clump: 3.2 },
+  { cell: 0.1, from: 0, to: 11, blades: 4, segments: 4, thin: 1.05, clump: 0.8, flowers: 0.42 },
+  { cell: 0.23, from: 11, to: 36, blades: 4, segments: 2, thin: 1.45, clump: 0.8, flowers: 1 },
+  { cell: 0.7, from: 36, to: 120, blades: 5, segments: 1, thin: 1.3, clump: 3.2, flowers: 0.8 },
 ]
 /** Bound for float hashes of clump ids: the smallest clump covers the origin tile this many times. */
 const TILE = 4096
@@ -128,10 +130,6 @@ interface Ring {
   cell: number
   /** Index of its first record. */
   start: number
-  base: N
-  corner: N
-  pass: any
-  mesh: THREE.Mesh
 }
 
 /** Everything known about one tuft. */
@@ -191,6 +189,9 @@ export class Grass {
   private readonly planes = Array.from({ length: 5 }, () => new THREE.Vector4())
   private readonly uPlanes: N = uniformArray(this.planes)
   private readonly uWide: N = uniform(1)
+  /** Four rows for each ring, so one shader plants them all: size, shape, where it stands, and that again relative to the origin. */
+  private readonly rows = RINGS.flatMap(() => [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()])
+  private readonly uRows: N = uniformArray(this.rows)
   private readonly frustum = new THREE.Frustum()
   private readonly matrix = new THREE.Matrix4()
   private rings: Ring[] = []
@@ -266,12 +267,15 @@ export class Grass {
       const p = this.frustum.planes[k]
       this.planes[i].set(p.normal.x, p.normal.y, p.normal.z, p.constant)
     })
-    for (const r of this.rings) {
+    this.rings.forEach((r, k) => {
       const bx = Math.floor(x / r.cell) - r.side / 2
       const bz = Math.floor(z / r.cell) - r.side / 2
-      r.base.value.set(bx, bz)
-      r.corner.value.set(bx * r.cell - o.x, bz * r.cell - o.z)
-    }
+      // Cell numbers outgrow a float far from the world's middle, so they travel in two halves.
+      const hx = Math.floor(bx / 4096)
+      const hz = Math.floor(bz / 4096)
+      this.rows[k * 4 + 2].set(bx - hx * 4096, bz - hz * 4096, hx, hz)
+      this.rows[k * 4 + 3].set(bx * r.cell - o.x, bz * r.cell - o.z, r.shape.flowers, 0)
+    })
     render.renderer.compute(this.passes)
   }
 
@@ -280,7 +284,7 @@ export class Grass {
     const sparse = 1 / Math.sqrt(Math.max(0.05, density))
     this.uWide.value = sparse
     let total = 0
-    const shapes = RINGS.map((s, i) => {
+    this.rings = RINGS.map((s, i) => {
       const last = i === RINGS.length - 1
       const to = last ? this.options.reach * view : s.to
       const cell = s.cell * sparse
@@ -302,23 +306,18 @@ export class Grass {
       atomicStore(storage(this.counters, 'uint').toAtomic().element(instanceIndex), 0)
     })().compute(4)
     this.passes.push(reset)
-    shapes.forEach((s, k) => {
-      const geometry = tuftGeometry(s.shape.blades, s.shape.segments)
+    this.rings.forEach((s, k) => {
+      const { from, to, thin, clump, blades, segments } = s.shape
+      this.rows[k * 4].set(s.side, s.start, s.cell, clump)
+      this.rows[k * 4 + 1].set(from, to, thin, 0)
+      const geometry = tuftGeometry(blades, segments)
       geometry.setIndirect(this.args, k * 20)
       args.set([geometry.index?.count ?? 0, 0, 0, 0, 0], k * 5)
       const mesh = new THREE.Mesh(geometry, this.blades)
       mesh.userData.ring = new THREE.Vector2(s.start, s.cell)
-      const ring: Ring = {
-        ...s,
-        base: uniform(new THREE.Vector2(), 'ivec2'),
-        corner: uniform(new THREE.Vector2()),
-        pass: null,
-        mesh: this.place(mesh, `grass ring ${k}`, k),
-      }
-      ring.pass = this.plant(ring, k)
-      this.passes.push(ring.pass)
-      this.rings.push(ring)
+      this.place(mesh, `grass ring ${k}`, k)
     })
+    this.passes.push(this.plant(total))
     const flat = new THREE.PlaneGeometry(2, 2)
     flat.setIndirect(this.args, 60)
     args.set([6, 0, 0, 0, 0], 15)
@@ -339,36 +338,56 @@ export class Grass {
     mesh.frustumCulled = false
     mesh.matrixAutoUpdate = false
     mesh.receiveShadow = true
+    // Water doesn't mirror single blades. Nobody would notice, and they cost as much as in the main view.
+    mesh.layers.set(DETAIL_LAYER)
     this.group.add(mesh)
     return mesh
   }
 
-  /** Decide what grows in every cell of a ring. */
-  private plant(r: Ring, index: number) {
-    const { side, cell, start, shape } = r
-    const { from, to, thin } = shape
+  /** Decide what grows in every cell of every ring. */
+  private plant(cells: number) {
     const env = this.render.environment
     const o = this.options
     const past = pastWind(env)
-    const near = Math.max(from, 3.5)
 
     return Fn(() => {
+      // Which ring this cell belongs to, and what it's like there.
+      const ring = uint(0).toVar()
+      for (let k = 1; k < RINGS.length; k++)
+        ring.addAssign(instanceIndex.greaterThanEqual(this.uRows.element(k * 4).y.toUint()).select(uint(1), uint(0)))
+      const row = (k: number) => this.uRows.element(ring.mul(4).add(k)).toVar()
+      const size = row(0)
+      const form = row(1)
+      const place = row(2)
+      const local = row(3)
+      const side = size.x.toUint().toVar()
+      const start = size.y.toUint().toVar()
+      const cell = size.z
+      const clumped = size.w
+      const from = form.x
+      const to = form.y
+      const own = instanceIndex.sub(start).toVar()
       const pose = storage(this.pose, 'vec4')
       const paint = storage(this.paint, 'uvec4')
       const counters = storage(this.counters, 'uint').toAtomic()
-      const g = ivec2(int(instanceIndex.mod(uint(side))), int(instanceIndex.div(uint(side)))).toVar()
-      const id = g.add(r.base)
-      const h = random3(uvec3(id.x.toUint(), id.y.toUint(), uint(index + 11))).toVar()
-      const at = vec2(g).add(h.xy).mul(cell).add(r.corner).toVar()
+      const g = ivec2(int(own.mod(side)), int(own.div(side))).toVar()
+      const id = g
+        .add(ivec2(int(place.x), int(place.y)))
+        .add(ivec2(int(place.z), int(place.w)).mul(4096))
+        .toVar()
+      const h = random3(uvec3(id.x.toUint(), id.y.toUint(), ring.add(11))).toVar()
+      const at = vec2(g).add(h.xy).mul(cell).add(local.xy).toVar()
       const away = at.sub(this.uEye.xz)
-      If(away.dot(away).lessThan(to * to * 1.05), () => {
+      If(away.dot(away).lessThan(to.mul(to).mul(1.05)), () => {
         const spot = this.ground.sample(at)
         const root = vec3(at.x, spot.height, at.y).toVar()
         const d = root.distance(this.uEye.xyz).mul(this.uEye.w).toVar()
         // Each ring hands over to the next across a band, tuft by tuft.
-        let share: N = smoothstep(to * 0.8, to, d).oneMinus()
-        if (from > 0) share = share.mul(smoothstep(from * 0.8, from, d))
-        share = share.mul(max(d.div(near), 1).pow(-thin))
+        const share = smoothstep(to.mul(0.8), to, d)
+          .oneMinus()
+          .mul(from.greaterThan(0).select(smoothstep(from.mul(0.8), from.max(1e-3), d), 1))
+          .mul(max(d.div(from.max(3.5)), 1).pow(form.z.negate()))
+          .toVar()
         const snow = env.u.snow
         const state = this.render.ground.sample(root)
         const cover = spot.amount.mul(snow.mul(0.7).oneMinus()).mul(state.char.mul(0.55).oneMinus()).add(state.growth.mul(0.4)).clamp(0, 1)
@@ -382,11 +401,11 @@ export class Grass {
         If(seen, () => {
           // Tufts near the edge of being thinned out are short, so none pop.
           const grow = room.div(share.mul(0.2).max(1e-4)).clamp(0, 1)
-          const k = random3(uvec3(id.y.toUint(), id.x.toUint(), uint(index + 57))).toVar()
+          const k = random3(uvec3(id.y.toUint(), id.x.toUint(), ring.add(57))).toVar()
 
           // Clumps: neighbors share a height, a color, and a lean away from the middle.
-          const tiles = TILE / shape.clump
-          const cp = at.add(env.u.originTile.xz).div(shape.clump).toVar()
+          const tiles = float(TILE).div(clumped)
+          const cp = at.add(env.u.originTile.xz).div(clumped).toVar()
           const ci = floor(cp).toVar()
           const best = vec3(9, 0, 0).toVar()
           const clump = vec3(0).toVar()
@@ -463,9 +482,7 @@ export class Grass {
           // Bent grass shows its pale side, so a gust is a band of light crossing the field.
           const shine = now.gust.sub(0.3).mul(now.speed.mul(0.11).clamp(0, 1)).mul(1.1).clamp(0, 1)
 
-          const slot = atomicAdd(counters.element(uint(index)), 1)
-            .add(uint(start))
-            .toVar()
+          const slot = atomicAdd(counters.element(ring), 1).add(start).toVar()
           pose.element(slot.mul(2)).assign(vec4(root, height))
           pose.element(slot.mul(2).add(1)).assign(vec4(lean, before))
           paint
@@ -488,7 +505,7 @@ export class Grass {
               .mul(snow.oneMinus())
               .mul(state.press.mul(0.7).oneMinus())
               .add(state.growth.mul(0.2))
-              .mul(from > 0 ? (from > 20 ? 0.8 : 1) : 0.42)
+              .mul(local.z)
             If(k.z.lessThan(chance), () => {
               const region = beds.y
                 .mul(3.1)
@@ -509,7 +526,7 @@ export class Grass {
           }
         })
       })
-    })().compute(side * side)
+    })().compute(cells)
   }
 
   /** Read a tuft back in a vertex shader. */

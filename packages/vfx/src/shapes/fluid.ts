@@ -271,7 +271,7 @@ export const wave: ShapeKind<WaveOptions> = {
     const curl = attribute('curl', 'vec4')
     const age = f.vert.age
     // Lower toward the ends, and never level along its length.
-    const ends = smoothstep(0.5, 0.3, abs(u))
+    const ends = smoothstep(0.5, 0.06, abs(u))
     const swell = noiseAt(vec2(u.mul(f.scale.x).mul(0.05).add(f.vert.seed), age.mul(0.12)))
       .x.mul(0.8)
       .add(0.6)

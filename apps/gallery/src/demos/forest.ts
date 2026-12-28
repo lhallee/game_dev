@@ -37,11 +37,9 @@ export default demo({
     'A lane through old woods. Sunlight comes down through real leaves, so the patches on the ground and the shafts in the air move when the wind does.',
   techniques: ['vegetation', 'volumetric-lighting', 'subsurface-scattering', 'procedural-instancing'],
   setup({ render, look }) {
-    const t0 = performance.now()
-    const mark = (s: string) => q.has('time') && console.warn(`${s}: ${Math.round(performance.now() - t0)} ms`)
     const { environment: env } = render
     const flora = new Flora(render)
-    const scatter = new Scatter(render, { capacity: 60_000, maxModels: 160, prepass: q.get('prepass') !== '0' })
+    const scatter = new Scatter(render, { capacity: 60_000, maxModels: 160 })
     const rules: TileRules = {
       height,
       trees: (x, z) => 1 - glade(x, z),
@@ -60,7 +58,6 @@ export default demo({
       avoid.push({ x, z, radius: 1.6 })
     }
 
-    mark('heroes')
     const models = new Map<string, number>()
     const model = (species: string, shape: number) => {
       const key = `${species}:${shape}`
@@ -98,7 +95,6 @@ export default demo({
           scatter.addChunk({ x, y: 0, z }, list)
         }
 
-    mark(`woods, ${models.size} models, ${scatter.stats.instances} plants`)
     // Details an artist would add by hand.
     put('fallen log', 3.9, -4.6, 0.85, 2, 0.55)
     for (const [x, z, s, k] of [
@@ -125,7 +121,6 @@ export default demo({
     render.add(place(traveler('#a8433a', '#f3e2bd'), lane(-19) + 0.1, height(lane(-19), -19), -19, 1, 0.05))
 
     render.add(floor())
-    mark('details')
     const map = new GrassMap(render, {
       height,
       look(x, z, out) {
@@ -148,8 +143,6 @@ export default demo({
     env.rebuildSky()
     look([lane(3) + 0.35, height(lane(3), 3) + 1.5, 3], [lane(-14) + 0.2, height(lane(-14), -14) + num('aim', 2.7), -14], num('fov', 58))
     map.settle(0, 0)
-    mark('grass')
-    Object.assign(window, { scatter })
   },
 })
 

@@ -168,15 +168,16 @@ function freeze(f: Field) {
     .burst(mist, 26, { spread: 11, size: 2, life: 1.5 })
     .stream(flakes, 16, T, { at: [0, 3, 0], spread: 16, speed: 0.4 })
     .stream(mist, 5, T, { spread: 12, size: 1.6 })
+    // Above the flower. Among the crystals it would burn the nearest ones out.
     .light({
-      at: [0, 2.4, 0],
+      at: [0, 8.5, 0],
       bright: [
-        [0, 2.2],
-        [0.05, 1],
-        [0.9, 0.6],
+        [0, 1.8],
+        [0.05, 0.6],
+        [0.9, 0.4],
         [1, 0],
       ],
-      reach: 20,
+      reach: 24,
       life: T,
       priority: 2,
     })

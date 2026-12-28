@@ -27,12 +27,13 @@ export interface ShapedTile {
    * height, the parent tile's height, and flow along x and z in m/s.
    */
   waterVerts: Float32Array | null
-  /** Per texel: slope x, slope z, tree cover, and height above the nearest water (see `SHORE`). */
-  maps: Uint8Array
-  /** Per texel: ground color and how much of the forest is conifer. */
-  tint: Uint8Array
-  /** Per texel: index into `GROUND_KINDS`. */
-  kinds: Uint8Array
+  /**
+   * Three pictures of `TEXELS` squared, one after another, as they go to the GPU:
+   *   slope x, slope z, tree cover, and height above the nearest water (see `SHORE`)
+   *   ground color, and how much of the forest is conifer
+   *   index into `GROUND_KINDS`, then three unused
+   */
+  pixels: Uint8Array
   /** Per vertex, for gameplay questions. */
   cover: Uint8Array
   minHeight: number
@@ -63,9 +64,11 @@ export function shapeTile(job: ShapeJob): ShapedTile {
   if (coarse) steepenBeaches(h, kindOf, n, step)
 
   const shore = nearestWater(tile.water, h, n)
-  const maps = new Uint8Array(TEXELS * TEXELS * 4)
-  const tint = new Uint8Array(TEXELS * TEXELS * 4)
-  const kinds = new Uint8Array(TEXELS * TEXELS)
+  const layer = TEXELS * TEXELS * 4
+  const pixels = new Uint8Array(layer * 3)
+  const maps = pixels.subarray(0, layer)
+  const tint = pixels.subarray(layer, layer * 2)
+  const kinds = pixels.subarray(layer * 2)
   const inv = 1 / (2 * step)
   for (let j = 0, t = 0; j < TEXELS; j++)
     for (let i = 0; i < TEXELS; i++, t++) {
@@ -79,7 +82,7 @@ export function shapeTile(job: ShapeJob): ShapedTile {
       maps[t * 4 + 1] = 127.5 - sz * len * 127 + d + 0.5
       maps[t * 4 + 2] = tile.trees[k]
       maps[t * 4 + 3] = Math.min(255, Math.max(0, 128.5 + (h[k] - shore[k]) * SHORE))
-      kinds[t] = kindOf[k]
+      kinds[t * 4] = kindOf[k]
 
       // Average the neighborhood, so ground types melt into each other from a distance.
       let r = 0
@@ -138,9 +141,7 @@ export function shapeTile(job: ShapeJob): ShapedTile {
     verts,
     heights,
     ...(level ? shapeWater(level, heights, parent, step * 2) : { water: null, waterLevel: Number.NaN, waterVerts: null }),
-    maps,
-    tint,
-    kinds,
+    pixels,
     cover,
     minHeight,
     maxHeight,

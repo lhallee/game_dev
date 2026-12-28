@@ -6,7 +6,7 @@ import type { ColorScript, QualityName, StyleName, StyleProfile } from '@gf/rend
 import type { RpgModuleOptions } from '@gf/rpg'
 import { type Content, collectContent, type StoryModuleOptions } from '@gf/story'
 import type { SettingDef, Theme } from '@gf/ui'
-import type { BiomeChoice, GameDate, LandSource, LatLon, Season, WeatherKind } from '@gf/world'
+import type { BiomeChoice, GameDate, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
 import type { Role } from './cast.ts'
 import type { HeroDef } from './hero.ts'
 import type { Kit } from './kit.ts'
@@ -35,8 +35,25 @@ export interface WorldDef {
   season?: Season
   /** What grows here. Worked out from climate and history for real land. False for none. */
   plants?: BiomeChoice | false
-  /** Houses in the towns and villages the land has. True by default. */
-  towns?: boolean
+  /**
+   * How people build here. The story's settlements become towns with streets,
+   * yards, and fields, and its buildings stand where the story put them. Real
+   * land brings villages of its own. False for a world without houses.
+   */
+  towns?: TownsDef | false
+  seed?: number
+}
+
+export interface TownsDef {
+  /**
+   * How homes are built, or several styles with the most common first:
+   * 'cottage', 'log-cabin', 'paper-house'. A settlement can have its own with
+   * `look`. Without either, a settlement of the story stays an open place.
+   */
+  style?: string | readonly string[]
+  /** Towns the story doesn't know about, for scenery along the way. */
+  sites?: readonly TownSiteOptions[]
+  /** Other houses in the same places. */
   seed?: number
 }
 

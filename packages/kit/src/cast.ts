@@ -7,6 +7,7 @@ import { Actor } from '@gf/story'
 import { Vector3 } from 'three'
 import { Every } from './bind/live.ts'
 import type { Bodies } from './bodies.ts'
+import type { Doorsteps } from './houses.ts'
 import { groundAt } from './who.ts'
 
 export const castTuning = tune('kit.people', {
@@ -24,6 +25,9 @@ export interface Role {
   look?: string
 }
 
+/** How far from a door people stand about when they spend time at a house, in meters. */
+const DOORSTEP = 3.5
+
 /**
  * Puts the story's people where their schedules say they are. Only those near
  * the player have a body; everyone else lives on as an entry in the story, so
@@ -32,13 +36,15 @@ export interface Role {
 export class Cast {
   private readonly game: Game
   private readonly bodies: Bodies
+  private readonly doors: Doorsteps
   private readonly roles: Readonly<Record<string, Role>>
   readonly on = new Map<string, Entity>()
   private readonly look = new Every(0.5)
 
-  constructor(game: Game, bodies: Bodies, roles: Readonly<Record<string, Role>> = {}) {
+  constructor(game: Game, bodies: Bodies, doors: Doorsteps, roles: Readonly<Record<string, Role>> = {}) {
     this.game = game
     this.bodies = bodies
+    this.doors = doors
     this.roles = roles
     for (const id of Object.keys(roles)) {
       if (!game.service('story').content.find('person', id)) throw new Error(`The game casts "${id}", but the story has nobody by that id.`)
@@ -71,13 +77,34 @@ export class Cast {
     if (me === undefined) return
     const { people, content } = game.service('story')
     const here = game.world.need(me, Transform).position
+    void this.doors.learn(here.x, here.z)
     for (const { id } of content.all('person')) {
       const at = people.position(id)
       const d = at && people.state(id).alive ? Math.hypot(at.x - here.x, at.z - here.z) : Number.POSITIVE_INFINITY
-      if (this.on.has(id)) {
-        if (d > castTuning.far && !this.inScene(id)) this.exit(id)
-      } else if (d < castTuning.near && at) this.enter(id, at.x, at.z)
+      const e = this.on.get(id)
+      if (e !== undefined) {
+        if ((d > castTuning.far || this.wentIn(id, e)) && !this.inScene(id)) this.exit(id)
+      } else if (d < castTuning.near && at && this.canAppear(id)) this.enter(id, at.x, at.z)
     }
+  }
+
+  /** Asleep in a house of their own. Someone the player has come to see stays up. */
+  private inBed(id: string): boolean {
+    const { people, quests } = this.game.service('story')
+    const { doing, place } = people.planned(id)
+    return doing === 'sleep' && !!place && this.doors.isHouse(place) && !quests.markers().some((m) => m.person === id)
+  }
+  private wentIn(id: string, e: Entity): boolean {
+    if (!this.inBed(id)) return false
+    const door = this.game.service('story').people.position(id)
+    const at = this.game.world.need(e, Transform).position
+    // A little further than they may stop, or someone who settled at the edge would be out all night.
+    return !!door && Math.hypot(at.x - door.x, at.z - door.z) < DOORSTEP + 1
+  }
+  /** Nobody appears before it's known where the door is, or they'd be standing in the wall. */
+  private canAppear(id: string): boolean {
+    const { place } = this.game.service('story').people.planned(id)
+    return (!place || this.doors.knows(place)) && !this.inBed(id)
   }
 
   private inScene(id: string) {
@@ -107,7 +134,7 @@ export class Cast {
     const { kind, look } = this.appearance(id)
     const def = story.content.get('person', id)
     const plan = story.people.planned(id)
-    const home = def.home ? story.places.positionOf(def.home) : null
+    const home = def.home ? story.places.standAt(def.home) : null
     const e = game.service('ai').life.settle(kind, new Vector3(x, groundAt(game, x, z), z), {
       name: story.nameOf(id, 'person'),
       home: home ? new Vector3(home.x, groundAt(game, home.x, home.z), home.z) : undefined,
@@ -131,11 +158,13 @@ export class Cast {
     const { game } = this
     if (!place) return { doing }
     const story = game.service('story')
-    const at = story.places.positionOf(place)
+    const at = story.places.standAt(place)
+    const house = this.doors.isHouse(place)
     return {
-      doing,
+      // Whoever sleeps in a house walks up to the door and is gone. See `gather`.
+      doing: house && doing === 'sleep' ? 'rest' : doing,
       at: new Vector3(at.x, groundAt(game, at.x, at.z), at.z),
-      radius: Math.min(12, story.content.get('place', place).radius * 0.6),
+      radius: house ? DOORSTEP : Math.min(12, story.content.get('place', place).radius * 0.6),
     }
   }
 

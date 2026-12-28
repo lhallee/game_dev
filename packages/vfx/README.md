@@ -45,7 +45,7 @@ clean up after themselves, and run in Node without a renderer.
 | Passages | `teleport-out`, `teleport-in`, `summon`, `death-dissolve`, `soul-release`, `boss-phase` |
 | Wards | `ward`, `ward-break`, `portal`, `ritual`, `light-swords`, `overgrowth` |
 | Blasts | `firecracker`, `explosion`, `mushroom-cloud`, `lightning-strike`, `chain-lightning`, `meteor` |
-| Elementals | `frost-nova`, `ice-spikes`, `earth-spikes`, `fire-wall`, `campfire`, `smoke-column`, `geyser`, `tidal-wave` |
+| Elementals | `frost-nova`, `ice-spikes`, `earth-spikes`, `fire-wall`, `campfire`, `chimney-smoke`, `smoke-column`, `geyser`, `tidal-wave` |
 | Wonders | `tornado`, `singularity`, `singularity-collapse`, `energy-beam`, `sky-pillar` |
 
 ## Build one
@@ -99,6 +99,9 @@ export const fireMotes = defineParticles({
 `kind` picks how it's drawn: `glow` adds light, `soft` is dust and smoke, `streamer` is a ribbon along its own path,
 `rock` and `shard` are solid, and `swarm` is simulated, so it piles up and can be pushed. Everything but `swarm` costs
 almost nothing after launch. `priority: 0` thins out first when there are too many, and 2 never does.
+
+`sprite` takes one name or up to four to pick from. `/?demo=particle-systems&t=sprites` in the gallery shows them all. `erodeOver` eats
+a sprite away, which suits magic; let dust and smoke fade with `alphaOver` instead, or they end as crumbs.
 
 An effect's `scale` multiplies distances and speeds, and slows it down a little so it feels heavy. Smoke grows with it, but
 leaves, snowflakes, and stones have a size people know, so they grow little and a big effect launches more of them.

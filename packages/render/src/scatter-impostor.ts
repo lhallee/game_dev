@@ -5,6 +5,7 @@ import type { ScatterPart } from './scatter.ts'
 import { type InstanceContext, instanceInfo, instanceTint, type PlaceVertex, placeMesh } from './scatter-place.ts'
 import type { RenderService } from './service.ts'
 import {
+  attribute,
   cameraPosition,
   cameraViewMatrix,
   cross,
@@ -23,6 +24,7 @@ import {
   smoothstep,
   texture,
   uniform,
+  uniformTexture,
   uv,
   varyingProperty,
   vec2,
@@ -81,11 +83,18 @@ export function impostorCell(d: THREE.Vector3): [number, number] {
 
 interface Page {
   target: THREE.RenderTarget
+  /** Handed to every mesh that draws from it. */
+  data: { impostor: { colors: THREE.Texture; normals: THREE.Texture } }
   used: number
-  material: THREE.Material
 }
 
-const quad = new THREE.PlaneGeometry(2, 2)
+/** Two triangles that know which picture they show. */
+function picture(about: Record<'gfSheet' | 'gfShape' | 'gfMotion', number[]>) {
+  const g = new THREE.PlaneGeometry(2, 2)
+  g.deleteAttribute('uv')
+  for (const [name, v] of Object.entries(about)) g.setAttribute(name, new THREE.Float32BufferAttribute([...v, ...v, ...v, ...v], 4))
+  return g
+}
 
 /**
  * Turns models into flat pictures that are relit every frame, for the far
@@ -99,8 +108,11 @@ const quad = new THREE.PlaneGeometry(2, 2)
 export class ImpostorBaker {
   private readonly render: RenderService
   private readonly pages: Page[] = []
+  /** One for every picture on every page, so a hundred kinds of tree cost one shader. */
+  private material: THREE.Material | null = null
   private readonly scene = new THREE.Scene()
-  private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
+  /** One camera for each view, all exposed at once. */
+  private readonly rig = cameraRig()
   private studio: THREE.RenderTarget | null = null
   private shrink: THREE.QuadMesh | null = null
   private readonly singles = new Map<THREE.Material, THREE.Material>()
@@ -126,39 +138,36 @@ export class ImpostorBaker {
     const slot = page.used++
     const reach = Math.hypot(...s.half) * MARGIN
     this.shoot(s, reach, page, slot)
+    this.material ??= impostorMaterial(this.render.environment, page.target)
     return {
-      geometry: quad,
-      material: page.material,
-      data: {
-        impostor: {
-          sheet: new THREE.Vector4(((slot % SLOTS) * SHEET) / PAGE, (Math.floor(slot / SLOTS) * SHEET) / PAGE, FRAME / PAGE, reach),
-          shape: new THREE.Vector4(s.center[1], s.half[0], s.half[1], s.glow ?? 0),
-          motion: new THREE.Vector4(s.sway ?? 0, s.rock ?? 1, s.center[0], s.center[2]),
-        },
-      },
+      geometry: picture({
+        gfSheet: [((slot % SLOTS) * SHEET) / PAGE, (Math.floor(slot / SLOTS) * SHEET) / PAGE, FRAME / PAGE, reach],
+        gfShape: [s.center[1], ...s.half, s.glow ?? 0],
+        gfMotion: [s.sway ?? 0, s.rock ?? 1, s.center[0], s.center[2]],
+      }),
+      material: this.material,
+      data: page.data,
     }
   }
 
   dispose() {
-    for (const p of this.pages) {
-      p.target.dispose()
-      p.material.dispose()
-    }
+    for (const p of this.pages) p.target.dispose()
+    this.material?.dispose()
     this.studio?.dispose()
     for (const m of this.singles.values()) m.dispose()
   }
 
   private addPage(): Page {
     const target = makeTarget(PAGE, true)
-    return { target, used: 0, material: impostorMaterial(this.render.environment, target) }
+    const [colors, normals] = target.textures
+    return { target, data: { impostor: { colors, normals } }, used: 0 }
   }
 
   private shoot(s: ImpostorSubject, reach: number, page: Page, slot: number) {
     const { renderer, environment } = this.render
-    const big = FRAME * SUPER
-    this.studio ??= makeTarget(big * FRAMES, false)
+    this.studio ??= makeTarget(FRAME * SUPER * FRAMES, false)
     this.shrink ??= shrinkPass(this.studio)
-    const { scene, camera, studio, shrink } = this
+    const { scene, rig, studio, shrink } = this
     for (const p of s.parts) {
       let m = this.singles.get(p.material)
       if (!m) this.singles.set(p.material, (m = placeMesh(p.material)))
@@ -168,13 +177,7 @@ export class ImpostorBaker {
       mesh.frustumCulled = false
       scene.add(mesh)
     }
-    camera.left = camera.bottom = -reach
-    camera.right = camera.top = reach
-    // Far enough that cards which turn to face the viewer all turn the same way.
-    const away = reach * 30
-    camera.near = away - reach * 1.2
-    camera.far = away + reach * 1.2
-    camera.updateProjectionMatrix()
+    aim(rig, new THREE.Vector3(...s.center), reach)
 
     // Still air and no weather: the picture gets both when it's drawn.
     const { wind, snow, wetness } = environment.u
@@ -184,23 +187,9 @@ export class ImpostorBaker {
     renderer.setMRT(this.outputs)
     renderer.setClearColor(0x000000, 0)
     renderer.autoClear = false
-    const center = new THREE.Vector3(...s.center)
-    studio.scissorTest = false
-    studio.viewport.set(0, 0, studio.width, studio.height)
     renderer.setRenderTarget(studio)
     renderer.clear()
-    studio.scissorTest = true
-    for (let y = 0; y < FRAMES; y++)
-      for (let x = 0; x < FRAMES; x++) {
-        const d = impostorDirection(x, y)
-        camera.position.copy(center).addScaledVector(d, away)
-        camera.up.set(0, 1, 0)
-        camera.lookAt(center)
-        camera.updateMatrixWorld()
-        studio.viewport.set(x * big, y * big, big, big)
-        studio.scissor.set(x * big, y * big, big, big)
-        renderer.render(scene, camera)
-      }
+    renderer.render(scene, rig)
     renderer.setMRT(null)
     const px = (slot % SLOTS) * SHEET
     const py = Math.floor(slot / SLOTS) * SHEET
@@ -215,6 +204,36 @@ export class ImpostorBaker {
     wetness.value = was.wetness
     scene.clear()
   }
+}
+
+function cameraRig(): THREE.ArrayCamera {
+  const big = FRAME * SUPER
+  const views = Array.from({ length: FRAMES * FRAMES }, (_, i) => {
+    // An array camera only asks for a projection, a place, and a viewport. Straight lines of sight are fine.
+    const c = new THREE.OrthographicCamera() as THREE.OrthographicCamera & { viewport: THREE.Vector4 }
+    c.viewport = new THREE.Vector4((i % FRAMES) * big, Math.floor(i / FRAMES) * big, big, big)
+    return c
+  })
+  const rig = new THREE.ArrayCamera(views as unknown as THREE.PerspectiveCamera[])
+  rig.matrixAutoUpdate = false
+  return rig
+}
+
+/** Point every camera at a model that reaches this many meters from its middle. */
+function aim(rig: THREE.ArrayCamera, center: THREE.Vector3, reach: number) {
+  // Far enough that cards which turn to face the viewer all turn the same way.
+  const away = reach * 30
+  const views = rig.cameras as unknown as THREE.OrthographicCamera[]
+  views.forEach((c, i) => {
+    c.left = c.bottom = -reach
+    c.right = c.top = reach
+    c.near = away - reach * 1.2
+    c.far = away + reach * 1.2
+    c.updateProjectionMatrix()
+    c.position.copy(center).addScaledVector(impostorDirection(i % FRAMES, Math.floor(i / FRAMES)), away)
+    c.lookAt(center)
+    c.updateMatrixWorld()
+  })
 }
 
 function makeTarget(size: number, mips: boolean) {
@@ -258,15 +277,18 @@ const at0: N = varyingProperty('vec4', 'gfImpostorAt0')
 const at1: N = varyingProperty('vec4', 'gfImpostorAt1')
 const facing: N = varyingProperty('vec4', 'gfImpostorFacing')
 
-function impostorMaterial(env: Environment, target: THREE.RenderTarget): THREE.Material {
-  const per = (key: 'sheet' | 'shape' | 'motion'): N =>
-    uniform(new THREE.Vector4()).onObjectUpdate(({ object }: any) => object.userData.impostor[key])
-  const sheet = per('sheet')
-  const shape = per('shape')
-  const [colors, normals] = target.textures
+/** Draws every picture. A mesh brings its page in `userData.impostor`, and the vertices bring their place on it. */
+function impostorMaterial(env: Environment, any: THREE.RenderTarget): THREE.Material {
+  // The page given here only says what kind of texture to expect.
+  const page = (key: 'colors' | 'normals', t: THREE.Texture): N =>
+    uniformTexture(t).onObjectUpdate(({ object }: any) => object.userData.impostor[key])
+  const colors = page('colors', any.textures[0])
+  const normals = page('normals', any.textures[1])
 
   const place: PlaceVertex = (i: InstanceContext) => {
-    const motion = per('motion')
+    const sheet = attribute('gfSheet', 'vec4').toVar()
+    const shape = attribute('gfShape', 'vec4').toVar()
+    const motion = attribute('gfMotion', 'vec4').toVar()
     const ax = i.turn(vec3(1, 0, 0)).toVar()
     const ay = i.turn(vec3(0, 1, 0)).toVar()
     const az = i.turn(vec3(0, 0, 1)).toVar()
@@ -323,7 +345,7 @@ function impostorMaterial(env: Environment, target: THREE.RenderTarget): THREE.M
       return sheet.xy.add(c.add(uvw.clamp(0.004, 0.996)).mul(sheet.z))
     }
     at0.assign(vec4(seenAt(cell), seenAt(second)))
-    at1.assign(vec4(seenAt(third), 0, 0))
+    at1.assign(vec4(seenAt(third), shape.w, 0))
     facing.assign(vec4(ax.x, ax.z, az.x, az.z))
 
     // The whole picture leans from the ground, like the trunk it stands for.
@@ -345,8 +367,7 @@ function impostorMaterial(env: Environment, target: THREE.RenderTarget): THREE.M
   // Lean on the nearest view, so the blend between two of them is short.
   const w = corner.mul(corner).mul(corner).toVar()
   const share = w.div(w.x.add(w.y).add(w.z)).toVar()
-  const blend = (t: THREE.Texture) =>
-    texture(t, at0.xy).mul(share.x).add(texture(t, at0.zw).mul(share.y)).add(texture(t, at1.xy).mul(share.z))
+  const blend = (t: N) => t.sample(at0.xy).mul(share.x).add(t.sample(at0.zw).mul(share.y)).add(t.sample(at1.xy).mul(share.z))
   const c = blend(colors).toVar()
   const n = blend(normals).toVar()
   const cover = c.a
@@ -377,7 +398,7 @@ function impostorMaterial(env: Environment, target: THREE.RenderTarget): THREE.M
   const m = new SurfaceMaterial({
     roughness: 0.85,
     alphaTest: 0.4,
-    traits: { rim: 0, wrap: 0.4, translucency: albedo.mul(leafy).mul(shape.w).mul(snow.oneMinus()).mul(1.5) },
+    traits: { rim: 0, wrap: 0.4, translucency: albedo.mul(leafy).mul(at1.z).mul(snow.oneMinus()).mul(1.5) },
   }) as any
   m.name = 'impostor'
   // Averaging eats away at small shapes; hand some of it back so far trees don't go thin.

@@ -1,5 +1,5 @@
 /** The built-in plants. Everything here is data: copy an entry to make your own. */
-import { defineFoliage } from './atlas.ts'
+import { defineFoliage, foliageIsBuiltIn } from './atlas.ts'
 import type { BarkLook, LeafLook } from './look.ts'
 import * as P from './paint.ts'
 import { defineSpecies, type PlantUse } from './species.ts'
@@ -51,6 +51,7 @@ defineFoliage('rhododendron', P.leafCluster('waxy', { size: [0.3, 0.44], leaves:
 defineFoliage('frond', P.frond({ pairs: 34, width: 0.34, angle: 0.82, length: 0.78 }))
 defineFoliage('hosta', P.broadMound('heart'))
 defineFoliage('litter-gold', P.litter(['birch', 'heart', 'oval'], { leaves: 36, size: [0.12, 0.22] }))
+foliageIsBuiltIn()
 
 // --- shared pieces ---
 const bark = {

@@ -8,7 +8,7 @@ await game.use(renderModule({ canvas }), physicsModule(), destructionModule(), m
 world.spawn(at(0, 0, 0), Player(), Motor(), Combatant({ team: 'heroes' }), Fighter({ weapons: ['staff'] }), Caster({ spells: ['storm-needle', 'candle-to-sun', 'ninefold-seal'] }))
 ```
 
-Only `@gf/core` is required. Without physics the ground is flat, without destruction buildings ignore spells, and without a renderer everything still works, which is how it's tested. Install `vfxModule()` before `magicModule()`, or spells are invisible.
+Only `@gf/core` is required. Without land or physics the ground is flat, without destruction buildings ignore spells, and without a renderer everything still works, which is how it's tested. Install `vfxModule()` before `magicModule()`, or spells are invisible.
 
 See every spell on the gallery's `magic` page, and the elements meeting on `element-interplay`.
 
@@ -75,6 +75,8 @@ Enemies are the same: give them `Caster` and a team. `@gf/ai` picks spells by th
 | Flashes | `render.fx.flashes = false` turns off flashes and black-and-white frames, and `render.fx.intensity` (0 to 1) scales every screen effect. Set both from the accessibility settings. |
 | Camera shake | Spells emit `camera:shake`. The camera scales it by `comfort.shake` from `@gf/movement`. |
 | Casting preferences | Write to `castAssist` (below) when a setting changes. |
+| Land | With `@gf/world`, nothing to do. A game with land of its own describes it: `magicModule({ ground: (x, z) => ({ height, fuel, water, waterLevel }) })`. Spells then land on it, stop at its water, and can burn or freeze it. |
+| Weather | Fire and ice follow the sky, the snow, and the wind. `magicModule({ climate: { dryness, warmth } })` sets them by hand. |
 | Trees | `magic.trees = plants`, because plants aren't a service. |
 | Sound | Spells emit `sound` with names from `@gf/audio`. Nothing to do. |
 | Saves | Scorched, frozen, and overgrown ground saves itself. Known spells and upgrades belong to your character save. |
@@ -183,6 +185,8 @@ defineReaction({ id: 'steam-scalds-plants', needs: { steam: 0.3, growth: 0.1 }, 
 defineContact({ id: 'brambles', needs: { growth: 0.8 }, slow: 0.4 })
 ```
 
+The ground acts on whoever stands on it, including whoever made it that way: fire burns, live water shocks, ice slides, and roots catch at the feet. Fire and current from your own side do 30% of their harm to you (`magic.contact.friendly`), so swords and spells can share a field.
+
 Beyond 64 m, scorched earth, ice, and growth are remembered every two meters and saved with the game. Come back in an hour and the scar is still there, unless something grew over it or someone mended it. Fires out there go out, puddles dry, and ice melts in its own time.
 
 ## What the world hears
@@ -216,6 +220,7 @@ Rules that separate a strong frame from a glowing blur:
 - One clear silhouette. If it isn't recognizable at thumbnail size, simplify it.
 - White cores, saturated edges, dark accents. If everything glows, nothing does.
 - Different clocks: a flash of 0.05 s, a shape of 0.4 s, debris for 2 s, smoke for 5.
+- Keep a light a meter or more from what it shines on. `bright` is what surfaces get a third of its `reach` away, and it grows with the square of nearness: a light with a reach of 9 m is 36 times too strong at half a meter.
 - Scale needs something small beside it. Frame the caster, a tree, or a tower with it.
 - Screen effects (`flash`, `impactFrame`, `radialBlur`, `chroma`) at the release only. They respect the player's flash setting.
 - Tier 3 changes the sky for everyone: `c.sky({ dark, tint, cover, stay })`. Tier 1 never does. Keep it rare.

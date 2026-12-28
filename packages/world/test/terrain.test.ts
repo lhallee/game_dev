@@ -1,13 +1,14 @@
 import { at, Game, Player, Rng, Transform } from '@gf/core'
 import { Layer, physicsModule } from '@gf/physics'
-import { Vector3 } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { landModule } from '../src/module.ts'
 import { type NoisePreset, noisePresets, noiseSource } from '../src/noise-land.ts'
 import { DRY, GROUND_KINDS, type LandSource } from '../src/source.ts'
 import { CELLS, heightOnGrid, parentHeights, VERTS } from '../src/terrain/grid.ts'
 import { packPalette, summerPalette } from '../src/terrain/palette.ts'
-import { type LandNode, LandTree } from '../src/terrain/quadtree.ts'
+import { LATER, type LandNode, LandTree, type Need, NOW } from '../src/terrain/quadtree.ts'
+import { Sight } from '../src/terrain/sight.ts'
 import { LandStore } from '../src/terrain/store.ts'
 import { hills } from './terrain-lands.ts'
 
@@ -60,6 +61,27 @@ describe('noise land', () => {
         }
       expect(steepest).toBeGreaterThan(1)
       expect(steepest).toBeLessThan(7)
+    }
+  })
+
+  it('keeps water down in its valley', async () => {
+    // In both places it once hung in the air, up to 137 m above the dry ground beside it. Falls and rapids still step a little.
+    const n = 129
+    for (const [preset, seed, x, z] of [
+      ['alpine', 3, 4144, -3432],
+      ['mesas', 1, -9398, -14_174],
+    ] as const) {
+      const t = await noiseSource({ preset, seed }).tile(x - 512, z - 512, 1024, n - 1)
+      let [wet, highest] = [0, 0]
+      for (let j = 1; j < n - 1; j++)
+        for (let i = 1; i < n - 1; i++) {
+          const k = j * n + i
+          if (t.water[k] === DRY) continue
+          wet++
+          for (const o of [k - 1, k + 1, k - n, k + n]) if (t.water[o] === DRY) highest = Math.max(highest, t.water[k] - t.heights[o])
+        }
+      expect(wet).toBeGreaterThan(50)
+      expect(highest).toBeLessThan(12)
     }
   })
 
@@ -170,6 +192,82 @@ describe('choosing tiles', () => {
   })
 })
 
+describe('loading a view', () => {
+  const eye = new Vector3(5100, 40, -2300)
+  const far = 60_000
+  const sight = new Sight()
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 100_000)
+  camera.lookAt(100, 5, -60)
+  camera.updateMatrixWorld()
+  sight.aim(camera, eye, eye)
+
+  /** Choose tiles when only `have` has loaded, and list what is still wanted, most urgent first. */
+  function look(tree: LandTree, have: { has(n: LandNode): boolean }) {
+    const missing: { n: LandNode; need: Need; priority: number }[] = []
+    const chosen = tree.select({
+      x: eye.x,
+      y: eye.y,
+      z: eye.z,
+      detail: 3.4,
+      far,
+      sees: (n) => sight.sees(n),
+      ready: (n) => have.has(n),
+      want: (n, need) => have.has(n) || missing.push({ n, need, priority: n.priority }),
+    })
+    missing.sort((a, b) => a.priority - b.priority)
+    return { chosen, missing }
+  }
+
+  it('shows everything after a few coarse tiles, and is complete long before it is finished', () => {
+    const tree = new LandTree(32, 11)
+    const have = new Set<LandNode>()
+    let [whole, complete] = [0, 0]
+    for (;;) {
+      const { chosen, missing } = look(tree, have)
+      if (!whole && !missing.some((m) => !m.n.parent)) {
+        whole = have.size
+        // From here on there is never a hole, even behind the camera.
+        expect(chosen.reduce((sum, n) => sum + n.size ** 2, 0)).toBeGreaterThan(Math.PI * far ** 2)
+      }
+      if (!complete && !missing.some((m) => m.need === NOW)) {
+        complete = have.size
+        const shown = new Set(chosen)
+        for (const ideal of look(tree, { has: () => true }).chosen) {
+          if (!ideal.seen && ideal.away > 60) continue
+          const near = ideal.away < 60
+          expect(shown.has(ideal) || (!near && shown.has(ideal.parent as LandNode))).toBe(true)
+        }
+      }
+      if (missing.length === 0) break
+      for (const m of missing.slice(0, 8)) have.add(m.n)
+    }
+    expect(whole).toBeLessThan(40)
+    expect(complete).toBeLessThan(have.size * 0.4)
+  })
+
+  it('loads what is behind the camera last', () => {
+    const tree = new LandTree(32, 11)
+    const { missing } = look(tree, new Set())
+    const later = missing.findIndex((m) => m.need === LATER)
+    expect(later).toBeGreaterThan(0)
+    expect(missing.slice(later).every((m) => m.need === LATER)).toBe(true)
+  })
+
+  it('sees what is ahead, and mountains whose foot is below the horizon', () => {
+    const tree = new LandTree(32, 11)
+    const at = (level: number, ahead: number, minY: number, maxY: number) => {
+      const n = tree.node(level, eye.x + (ahead * 100) / 117, eye.z - (ahead * 60) / 117)
+      n.minY = minY
+      n.maxY = maxY
+      return sight.sees(n)
+    }
+    expect(at(2, 1000, 0, 30)).toBe(true)
+    expect(at(2, -1000, 0, 30)).toBe(false)
+    expect(at(6, 58_000, 0, 10)).toBe(false)
+    expect(at(6, 58_000, 0, 1500)).toBe(true)
+  })
+})
+
 describe('land store', () => {
   it('agrees with itself across tile edges at every level', async () => {
     const store = new LandStore(noiseSource({ preset: 'alpine', seed: 2 }), { palette, minSize: 32, levels: 6 })
@@ -187,7 +285,7 @@ describe('land store', () => {
       for (let k = 0; k <= CELLS * 2; k++)
         for (const axis of [0, 1]) {
           const w = CELLS * 2 + 1
-          expect(Math.abs(b.data!.maps[k * w * 4 + axis] - a.data!.maps[(k * w + w - 1) * 4 + axis])).toBeLessThanOrEqual(1)
+          expect(Math.abs(b.data!.pixels[k * w * 4 + axis] - a.data!.pixels[(k * w + w - 1) * 4 + axis])).toBeLessThanOrEqual(1)
         }
     }
   })
@@ -216,6 +314,32 @@ describe('land store', () => {
     }
     expect(store.loaded).toBeLessThanOrEqual(20)
     for (const n of store.tree.all()) if (n.data && n.parent) expect(n.parent.data).not.toBeNull()
+  })
+})
+
+describe('room for tiles', () => {
+  it('goes to what is needed first, and only what is left to the rest', async () => {
+    const capacity = 40
+    const store = new LandStore(hills, { palette, levels: 4, capacity })
+    const chain = (x: number) =>
+      store.around(x, 0, 60).flatMap((n) => [n, n.parent as LandNode, n.parent?.parent as LandNode, n.parent?.parent?.parent as LandNode])
+    /** Ask for land the way a view does, until nothing more arrives. */
+    const run = async (needed: LandNode[], spare: LandNode[]) => {
+      for (let i = 0; i < 60; i++) {
+        for (const n of needed) store.want(n)
+        for (const n of spare) store.want(n, false)
+        store.update()
+        await new Promise((r) => setTimeout(r, 0))
+      }
+    }
+    const [here, there] = [chain(0), chain(5000)]
+    await run([], [...here, ...there, ...chain(-5000)])
+    expect(store.loaded).toBeGreaterThan(capacity / 2)
+    expect(store.loaded).toBeLessThanOrEqual(capacity)
+    // The camera turned: this must fit now, and the rest makes way.
+    await run(there, here)
+    expect(there.every((n) => n.data)).toBe(true)
+    expect(store.loaded).toBeLessThanOrEqual(capacity)
   })
 })
 

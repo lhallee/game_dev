@@ -157,7 +157,7 @@ export const crystals: ShapeKind<CrystalOptions> = {
     const rim = smoothstep(0.75, 1, varying(edge))
     const beds = noiseAt(vec2(local.y.mul(0.9).add(f.seed.mul(5)), local.x.add(local.z).mul(0.12))).x.sub(0.5)
     const tone = float(0.4).sub(local.y.mul(0.18)).add(veil.sub(0.5).mul(0.5))
-    const body = shade.tint(f.row, mix(tone, float(0.66).add(beds.mul(0.7)).sub(rim.mul(0.14)), rock))
+    const body = shade.tint(f.row, mix(tone, float(0.52).add(beds.mul(0.7)).sub(rim.mul(0.14)), rock))
     m.colorNode = body.mul(0.8)
     const lit = shade
       .glow(f.row, float(0.72).sub(rim.mul(0.38)).sub(crack.mul(0.2)).add(facing.mul(0.12)))

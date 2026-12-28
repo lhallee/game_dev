@@ -62,9 +62,12 @@ export interface Street {
   closed: boolean
 }
 
-/** A piece of open ground that's kept level. A round one has `round` equal to half its width. */
+/** A piece of open ground that's kept even. A round one has `round` equal to half its width. */
 export interface Square extends Spot {
+  /** Height of its middle. */
   y: number
+  /** Meters it rises for each meter to the east and to the south, because leveling a hillside would leave a pit. */
+  tilt: Spot
   yaw: number
   width: number
   depth: number
@@ -112,8 +115,6 @@ export interface TownProp extends Spot {
   seed: number
   /** For fences and walls: meters of one section, which runs along its own X axis. */
   length?: number
-  /** Stands on water rather than on the bottom. */
-  floats?: boolean
 }
 
 /** A worked piece of land: a kitchen garden, a grain field, a pasture. */
@@ -139,6 +140,8 @@ export interface TownPlan {
   bounds: readonly [number, number, number, number]
   /** Meters from the middle within which it's built up. */
   radius: number
+  /** Share of the people who found room for a home, 0..1. Steep or wet ground leaves many without. */
+  housed: number
   square: Square | null
   streets: Street[]
   lots: Lot[]

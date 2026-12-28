@@ -1,5 +1,5 @@
 import { Rng } from '@gf/core'
-import * as THREE from 'three/webgpu'
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three'
 
 /**
  * Paints leaves, needles, petals, and twigs into textures.
@@ -1026,7 +1026,7 @@ export const litter =
 // --- turning paintings into textures ---
 
 export interface LeafAtlas {
-  texture: THREE.DataTexture
+  texture: DataTexture
   /** Cells per side. Cell 0 is the bottom left. */
   grid: number
 }
@@ -1034,8 +1034,15 @@ export interface LeafAtlas {
 /** Pixels count as solid above this. Foliage materials must use the same value. */
 export const LEAF_CUTOFF = 0.42
 
-/** Paint a square grid of cells into one texture. `painters` repeat until the grid is full. */
-export function paintAtlas(size: number, grid: number, painters: Painter[], seed: number): LeafAtlas {
+/** One mip level of a painted page. */
+export interface FoliageLevel {
+  data: Uint8Array<ArrayBuffer>
+  width: number
+  height: number
+}
+
+/** Paint a square grid of cells into one image. `painters` repeat until the grid is full. */
+export function paintAtlas(size: number, grid: number, painters: Painter[], seed: number): FoliageLevel[] {
   const canvas = new OffscreenCanvas(size, size)
   const g = canvas.getContext('2d', { willReadFrequently: true })
   if (!g) throw new Error('Painting foliage needs a 2D canvas')
@@ -1046,7 +1053,7 @@ export function paintAtlas(size: number, grid: number, painters: Painter[], seed
     b.end()
   }
   const image = g.getImageData(0, 0, size, size)
-  return { texture: foliageTexture(new Uint8Array(image.data.buffer), size, grid), grid }
+  return foliageLevels(new Uint8Array(image.data.buffer), size, grid)
 }
 
 /**
@@ -1054,12 +1061,12 @@ export function paintAtlas(size: number, grid: number, painters: Painter[], seed
  * edges away, so distant trees go bald. Each level here keeps the same share of
  * solid pixels as the original, cell by cell.
  */
-export function foliageTexture(rgba: Uint8Array, size: number, grid: number): THREE.DataTexture {
+export function foliageLevels(rgba: Uint8Array, size: number, grid: number): FoliageLevel[] {
   // Rows run top down in the canvas and bottom up in texture space.
   const base = new Uint8Array(new ArrayBuffer(size * size * 4))
   for (let y = 0; y < size; y++) base.set(rgba.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
   bleed(base, size, grid)
-  const levels: { data: Uint8Array; width: number; height: number }[] = [{ data: base, width: size, height: size }]
+  const levels: FoliageLevel[] = [{ data: base, width: size, height: size }]
   const target = coverage(base, size, grid, 1)
   let prev: Uint8Array = base
   for (let n = size >> 1; n >= 1; n >>= 1) {
@@ -1084,13 +1091,19 @@ export function foliageTexture(rgba: Uint8Array, size: number, grid: number): TH
     levels.push({ data: out, width: n, height: n })
     prev = next
   }
-  const t = new THREE.DataTexture(base, size, size, THREE.RGBAFormat, THREE.UnsignedByteType)
+  return levels
+}
+
+/** Every page of foliage is a texture like this one, so they all work with the same shader. */
+export function foliageTexture(levels: FoliageLevel[]): DataTexture {
+  const { data, width, height } = levels[0]
+  const t = new DataTexture(data, width, height, RGBAFormat, UnsignedByteType)
   t.mipmaps = levels as any
   t.generateMipmaps = false
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.magFilter = THREE.LinearFilter
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
-  t.colorSpace = THREE.NoColorSpace
+  t.minFilter = LinearMipmapLinearFilter
+  t.magFilter = LinearFilter
+  t.wrapS = t.wrapT = ClampToEdgeWrapping
+  t.colorSpace = NoColorSpace
   t.anisotropy = 4
   t.needsUpdate = true
   return t

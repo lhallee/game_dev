@@ -16,7 +16,10 @@ export default demo({
   about: 'A cast made entirely from data: bodies, faces, hair, and layered clothes, all skinned to one skeleton.',
   techniques: ['rigged-characters', 'rim-lighting', 'subsurface-scattering'],
   setup({ render, look }) {
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), new SurfaceMaterial({ color: '#8f9a86', roughness: 0.95 }))
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2),
+      new SurfaceMaterial({ color: '#8f9a86', roughness: 0.95 }),
+    )
     ground.receiveShadow = true
     render.add(ground)
     const names = who ? who.split(',') : Object.keys(CAST)

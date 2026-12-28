@@ -1,7 +1,8 @@
-import { aiModule } from '@gf/ai'
+import { aiModule, enemyById } from '@gf/ai'
 import '@gf/ai/enemies/samples'
 import { Bot, skills } from '@gf/ai/lab'
 import { aiViewModule } from '@gf/ai/view'
+import { animModule } from '@gf/anim'
 import { audioModule } from '@gf/audio'
 import { Combatant, combatModule, Fighter } from '@gf/combat'
 import { at, DEG, damp, type Entity, type Game, Order, Player, Transform } from '@gf/core'
@@ -13,8 +14,7 @@ import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { combatFx } from './lib/combat-fx.ts'
 import { courtyard, YARD } from './lib/courtyard.ts'
-import { type CastName, duelists } from './lib/duelist.ts'
-import { type Performance, takeOver } from './lib/takeover.ts'
+import { dresser, type Performance, takeOver } from './lib/takeover.ts'
 
 const params = new URLSearchParams(location.search)
 const still = params.has('shot')
@@ -25,20 +25,30 @@ const BANDS = [
   ['bulwark', 'raider', 'raider-archer', 'raider', 'raider-archer'],
   ['raider', 'raider', 'raider', 'raider', 'raider', 'raider-archer'],
 ]
-const FIGURES: Record<string, CastName> = { raider: 'smith', 'raider-archer': 'hunter', 'sellsword-captain': 'captain', bulwark: 'guard' }
 
 export default demo({
   title: 'Enemies with a plan',
   about:
-    'They take turns, keep out of each other’s way, and call for cover. The overlay shows what each one sees, where it’s headed, and what it’s thinking. Click to fight them yourself; F2 hides the overlay.',
+    'They take turns, spread out, and call for cover. A white ring means it’s their turn to attack, and a purple one is where they wait. Click to fight them yourself; F2 hides the overlay.',
   techniques: ['melee'],
   shotAt: 5,
   async setup(ctx) {
     const { game } = ctx
-    await game.use(procgenModule(), physicsModule(), movementModule(), cameraModule(), playerModule(), combatModule(), vfxModule())
+    await game.use(
+      procgenModule(),
+      physicsModule(),
+      movementModule(),
+      cameraModule(),
+      playerModule(),
+      combatModule(),
+      vfxModule(),
+      animModule(),
+    )
     await game.use(aiModule({ seed: 11 }), aiViewModule({ debug: params.get('debug') !== '0' }))
     if (!still) await game.use(audioModule())
     const yard = courtyard(ctx, { day: true, height: 24, from: 60, tree: false })
+    // Clear air: from up here, haze hides more than it adds.
+    Object.assign(ctx.render.environment.fog, { density: 0.0004, dust: 0.002 })
     // Something to go around, and to hide behind.
     for (const [x, z, yaw, wide] of [
       [-4.4, 0.6, 0.35, 2.6],
@@ -58,13 +68,9 @@ export default demo({
         yaw,
       )
 
-    const cast = duelists(ctx)
+    const cast = dresser(game)
     const brawl = new Brawl(game)
-    brawl.onSpawn = (e, kind) => {
-      // Archers have no swings of their own, but should still be seen holding a bow.
-      if (!game.world.has(e, Fighter)) game.world.add(e, Fighter({ weapons: ['bow'] }))
-      cast.add(e, FIGURES[kind] ?? 'swordsman', 'heavy')
-    }
+    brawl.onSpawn = (e, kind) => cast.add(e, kind === 'hero' ? 'swordsman' : enemyById(kind).look)
     combatFx(ctx, { palette: (e) => (e === brawl.hero ? 'blade' : 'threat'), bodies: () => cast.list, fade: 3 })
     brawl.start('watch')
     takeOver(ctx, brawl, new Overlook(brawl))

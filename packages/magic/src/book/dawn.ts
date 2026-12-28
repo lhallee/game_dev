@@ -97,6 +97,7 @@ export const lanternMoths = defineSpell({
           .stream(motes, 7, FOREVER, { spread: 0.12, size: 0.8, speed: 0.4 })
         if (i < 3)
           glow.light({
+            at: [0, 0.5, 0],
             bright: [
               [0, 0],
               [0.5, 0.55],
@@ -154,7 +155,7 @@ export const daybreakBlades = defineSpell({
         .rune({ design: 'dawn', at: [0, 0, 1], up: [0, 0, 1], radius: 2.1, enter: 0.8, exit: 0.2, fill: 0.15 })
         .stream(motes, 40, FOREVER, { spread: 3 })
         .light({
-          at: [0, 0.6, 0.4],
+          at: [0, 1, 2.2],
           bright: [
             [0, 0],
             [0.5, 1.2],

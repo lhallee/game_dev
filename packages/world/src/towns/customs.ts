@@ -185,7 +185,7 @@ const oldPublics: PublicBuilding[] = [
   { role: 'chapel', from: 90, per: 1600, where: 'square', kinds: ['village', 'town', 'city', 'port', 'castle'] },
   { role: 'inn', from: 60, per: 900, where: 'square', kinds: ['village', 'town', 'city', 'port'] },
   { role: 'forge', from: 45, per: 700, where: 'street' },
-  { role: 'barn', from: 5, per: 26, where: 'yard', kinds: COUNTRY },
+  { role: 'barn', from: 5, per: 52, where: 'yard', kinds: COUNTRY },
   { role: 'keep', from: 1, per: 1e9, where: 'high', kinds: ['castle'] },
   { role: 'stall', from: 160, per: 260, where: 'middle', kinds: ['village', 'town', 'city', 'port'] },
 ]
@@ -201,9 +201,25 @@ const oldSquare: CivicProp[] = [
 ]
 
 const packed = { main: 'road', lanes: 'dirt' } as const
-const cobbled = { any: packed, town: { main: 'cobble', lanes: 'road' }, port: { main: 'cobble', lanes: 'road' }, city: { main: 'cobble', lanes: 'cobble' } } as const
+const cobbled = {
+  any: packed,
+  town: { main: 'cobble', lanes: 'road' },
+  port: { main: 'cobble', lanes: 'road' },
+  city: { main: 'cobble', lanes: 'cobble' },
+} as const
 
-const oldRoles = { inn: 'inn', chapel: 'chapel', barn: 'barn', mill: 'barn', stable: 'barn', keep: 'keep', tower: 'round-tower', watch: 'watchtower', stall: 'market-stall', workshop: 'workshop' } as const
+const oldRoles = {
+  inn: 'inn',
+  chapel: 'chapel',
+  barn: 'barn',
+  mill: 'barn',
+  stable: 'barn',
+  keep: 'keep',
+  tower: 'round-tower',
+  watch: 'watchtower',
+  stall: 'market-stall',
+  workshop: 'workshop',
+} as const
 
 defineTownCustoms({
   style: 'cottage',
@@ -243,14 +259,24 @@ defineTownCustoms({
 
 defineTownCustoms({
   style: 'log-cabin',
-  roles: { ...oldRoles, inn: { style: 'log-cabin', size: [9, 6] }, hall: { style: 'log-cabin', size: [9.5, 6.2] }, forge: 'log-cabin', chapel: { style: 'log-cabin', size: [7, 9] } },
+  roles: {
+    ...oldRoles,
+    inn: { style: 'log-cabin', size: [9, 6] },
+    hall: { style: 'log-cabin', size: [9.5, 6.2] },
+    forge: 'log-cabin',
+    chapel: { style: 'log-cabin', size: [7, 9] },
+  },
   publics: [
     { role: 'hall', from: 60, per: 1e9, where: 'square' },
     { role: 'forge', from: 50, per: 700, where: 'street' },
     { role: 'barn', from: 24, per: 34, where: 'yard' },
     { role: 'watch', from: 120, per: 1e9, where: 'edge' },
   ],
-  yard: [{ prop: 'drying-rack', variant: 'hide', chance: 0.3, where: 'yard' }, { prop: 'sled', chance: 0.16, where: 'side', turn: 90 }, ...farmyard],
+  yard: [
+    { prop: 'drying-rack', variant: 'hide', chance: 0.3, where: 'yard' },
+    { prop: 'sled', chance: 0.16, where: 'side', turn: 90 },
+    ...farmyard,
+  ],
   work: trades,
   square: [
     { prop: 'well', where: 'middle' },
@@ -268,7 +294,14 @@ defineTownCustoms({
   style: 'longhall',
   household: 14,
   homes: [{ style: 'turf-house', share: 0.7 }],
-  roles: { hall: { style: 'longhall', size: [8.4, 20] }, inn: 'longhall', forge: 'turf-house', barn: 'turf-house', watch: 'watchtower', shed: 'turf-house' },
+  roles: {
+    hall: { style: 'longhall', size: [8.4, 20] },
+    inn: 'longhall',
+    forge: 'turf-house',
+    barn: 'turf-house',
+    watch: 'watchtower',
+    shed: 'turf-house',
+  },
   publics: [
     { role: 'forge', from: 40, per: 400, where: 'street' },
     { role: 'watch', from: 220, per: 1e9, where: 'edge' },
@@ -302,7 +335,13 @@ defineTownCustoms({
 defineTownCustoms({
   style: 'turf-house',
   household: 6,
-  roles: { hall: { style: 'turf-house', size: [9.5, 6] }, barn: 'turf-house', forge: 'turf-house', inn: { style: 'turf-house', size: [9.5, 6] }, chapel: { style: 'turf-house', size: [6, 9] } },
+  roles: {
+    hall: { style: 'turf-house', size: [9.5, 6] },
+    barn: 'turf-house',
+    forge: 'turf-house',
+    inn: { style: 'turf-house', size: [9.5, 6] },
+    chapel: { style: 'turf-house', size: [6, 9] },
+  },
   publics: [{ role: 'hall', from: 70, per: 1e9, where: 'square' }],
   yard: [
     { prop: 'drying-rack', chance: 0.55, where: 'yard' },
@@ -326,7 +365,7 @@ defineTownCustoms({
 })
 
 defineTownCustoms({
-  style: 'townhouses',
+  style: ['townhouses', 'painted-houses'],
   // Each model is a row of three or four homes.
   household: 18,
   homes: [{ style: 'cottage', share: 0.5, beyond: 0.6, kinds: ['village', 'town', 'port'] }],
@@ -353,7 +392,13 @@ defineTownCustoms({
 defineTownCustoms({
   style: 'adobe-house',
   household: 6.5,
-  roles: { stall: 'market-stall', hall: { style: 'adobe-house', size: [12, 8] }, inn: { style: 'adobe-house', size: [11, 7] }, temple: { style: 'adobe-house', size: [14, 11] }, tower: 'round-tower' },
+  roles: {
+    stall: 'market-stall',
+    hall: { style: 'adobe-house', size: [12, 8] },
+    inn: { style: 'adobe-house', size: [11, 7] },
+    temple: { style: 'adobe-house', size: [14, 11] },
+    tower: 'round-tower',
+  },
   publics: [
     { role: 'temple', from: 500, per: 9000, where: 'square' },
     { role: 'hall', from: 150, per: 3000, where: 'square' },
@@ -383,7 +428,12 @@ defineTownCustoms({
 
 defineTownCustoms({
   style: 'paper-house',
-  roles: { inn: { style: 'paper-house', size: [12, 8.4] }, hall: { style: 'paper-house', size: [12.5, 9] }, stall: 'market-stall', watch: 'watchtower' },
+  roles: {
+    inn: { style: 'paper-house', size: [12, 8.4] },
+    hall: { style: 'paper-house', size: [12.5, 9] },
+    stall: 'market-stall',
+    watch: 'watchtower',
+  },
   publics: [
     { role: 'inn', from: 120, per: 260, where: 'street' },
     { role: 'hall', from: 300, per: 1e9, where: 'square' },

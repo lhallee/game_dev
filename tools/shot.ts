@@ -114,26 +114,8 @@ async function capture({ advance, frames, code }: { advance: number | null; fram
   const game = gf.game
   if (code) await new Function('game', 'gf', `return (async () => { ${code} })()`)(game, gf)
   if (!game) return
-  document.getElementById('gf-shot')?.remove()
   game.advance(Math.max(0, advance ?? gf.shotAt ?? 1))
-  // A few drawn frames let temporal effects settle.
-  let image = ''
-  const canvas = document.querySelector('canvas')
-  for (let i = 0; i < frames; i++) {
-    game.tick(1 / 60)
-    if (canvas && i === frames - 1) image = canvas.toDataURL('image/png')
-    await game.maybe('render')?.renderer.backend.device?.queue.onSubmittedWorkDone()
-  }
-  // Headless Chromium leaves WebGPU canvases out of page screenshots. Lay the
-  // frame over the canvas as an image, so menus and HUDs still composite on top.
-  if (canvas && image) {
-    const img = new Image()
-    img.id = 'gf-shot'
-    img.src = image
-    img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none'
-    canvas.after(img)
-    await img.decode()
-  }
+  await (window as any).__gfShow(frames)
 }
 
 function within<T>(work: Promise<T>): Promise<T> {

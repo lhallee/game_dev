@@ -9,7 +9,8 @@ export const arrival = defineScene({
   at: hollowmere,
   cues: [
     { fade: 'in', seconds: 2 },
-    { shot: 'wide', look: bellHill, from: [-34, 16, 26], to: [-24, 12, 20], seconds: 7 },
+    // Over the roofs, toward the hill where the bell should be ringing.
+    { shot: 'wide', look: hollowmere, from: [-62, 21, 17], to: [-50, 16, 13], seconds: 7 },
     { wait: 2 },
     { title: 'Hollowmere', subtitle: 'The ninety-first quiet morning', seconds: 3.5 },
     { wait: 4 },

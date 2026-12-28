@@ -54,11 +54,11 @@ export interface LandTile {
 /** A thing placed on the land by its source: a village, a road, a landmark. */
 export interface LandFeature {
   id: string
-  kind: 'settlement' | 'road' | 'river' | 'landmark' | 'field' | 'wall'
+  kind: 'settlement' | 'road' | 'river' | 'landmark' | 'field' | 'wall' | 'building'
   name: string
   /** World coordinates. One point for places, many for roads and rivers. */
   points: { x: number; z: number }[]
-  /** Radius of a settlement or width of a road, in meters. */
+  /** Radius of a settlement, width of a road, or diameter of a circle around a building, in meters. */
   size: number
   /** Era-specific details: culture, population, building styles. */
   data: Record<string, unknown>

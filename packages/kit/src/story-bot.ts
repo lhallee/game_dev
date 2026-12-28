@@ -45,11 +45,21 @@ export async function followStory(
       changed()
       if (b.change !== 'start') return
       bot.note(`${b.part.kind} "${b.part.name || b.part.id}" begins`)
+      if (b.part.kind === 'beat') bot.shotIn(4, `beat ${b.part.id}`)
       if (b.part.kind === 'beat') report.stats.beats = (report.stats.beats ?? 0) + 1
     }),
     game.events.on('story:encounter', ({ encounter, change }) => {
       bot.note(`fight ${encounter}: ${change}`)
       changed()
+      if (change !== 'start') return
+      bot.shotIn(3, `fight ${encounter}`)
+      bot.shotIn(14, `fight ${encounter} later`)
+    }),
+    game.events.on('story:scene', ({ scene, change }) => {
+      if (change === 'start') bot.shotIn(0.9, `scene ${scene}`)
+    }),
+    game.events.on('story:dialogue', ({ view }) => {
+      if (view) bot.shotIn(0.3, `talk ${view.dialogue}`)
     }),
   ]
   const pick = <T extends { available: boolean; seen: boolean; index: number }>(all: readonly T[]) => {
@@ -131,18 +141,14 @@ export async function followStory(
       const goal = story.quests.markers().find((m) => !m.optional) ?? story.quests.markers()[0]
       if (goal) {
         const p = bot.position
-        const person = story.content.all('person').find((n) => {
-          const at = story.people.position(n.id)
-          return at && Math.hypot(at.x - goal.x, at.z - goal.z) < 1.5 && goal.radius === 0
-        })
         const within = goal.radius > 0 ? Math.max(3, goal.radius * 0.3) : 2.2
         if (Math.hypot(goal.x - p.x, goal.z - p.z) > within) {
           // In short legs, so a fight or a scene on the way gets the bot's attention.
           await bot.goTo(goal, { within, timeout: 5, quiet: true })
           continue
         }
-        if (person) {
-          await converse(bot, person.id)
+        if (goal.person) {
+          await converse(bot, goal.person)
           continue
         }
         // Look around the area until whatever is hidden there turns up.

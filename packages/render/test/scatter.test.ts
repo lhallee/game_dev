@@ -1,5 +1,5 @@
 import { Rng } from '@gf/core'
-import { Vector3 } from 'three'
+import { type BufferGeometry, ConeGeometry, Float32BufferAttribute, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   castsInto,
@@ -16,6 +16,7 @@ import {
   WORDS,
 } from '../src/scatter-data.ts'
 import { impostorCell, impostorDirection } from '../src/scatter-impostor.ts'
+import { type GeometryPiece, GeometryPool, POOL_MARK } from '../src/scatter-pool.ts'
 
 describe('instance packing', () => {
   it('survives a round trip', () => {
@@ -155,11 +156,52 @@ describe('culling', () => {
     }
   })
   it('keeps casters outside the view whose shadows fall inside it', () => {
-    const slice = { x: 0, y: 0, z: 0, radius: 10 }
+    const slice = { x: 0, y: 0, z: 0, w: 10 }
     // A low sun in +X throws long shadows toward -X.
     const light = { x: Math.cos(0.2), y: Math.sin(0.2), z: 0 }
     expect(castsInto(slice, light, 60, 12, 0, 2)).toBe(true)
     expect(castsInto(slice, light, -60, 0, 0, 2)).toBe(false)
     expect(castsInto(slice, light, 0, 0, 40, 2)).toBe(false)
+  })
+})
+
+describe('pooled geometry', () => {
+  /** What a draw call would read, corner by corner. */
+  const drawn = ({ page, firstIndex, baseVertex, indexCount }: GeometryPiece, name: string) =>
+    Array.from({ length: indexCount }, (_, i) => {
+      const a = page.attributes[name]
+      const v = page.index.getX(firstIndex + i) + baseVertex
+      return Array.from({ length: a.itemSize }, (_, k) => a.getComponent(v, k))
+    })
+  const wanted = (g: BufferGeometry, name: string) =>
+    Array.from({ length: g.index?.count ?? 0 }, (_, i) => {
+      const a = g.getAttribute(name)
+      return Array.from({ length: a.itemSize }, (_, k) => a.getComponent(g.index?.getX(i) ?? 0, k))
+    })
+  const shapes = Array.from({ length: 12 }, (_, i) => (i % 2 ? new ConeGeometry(1, 2, 5 + i, 3) : new SphereGeometry(1 + i, 6 + i, 5)))
+
+  it('draws the same triangles from shared buffers, each marked with its number', () => {
+    const pool = new GeometryPool(400)
+    const pieces = shapes.map((g, i) => pool.add(g, i * 7))
+    pieces.forEach((p, i) => {
+      for (const name of ['position', 'normal', 'uv']) expect(drawn(p, name)).toEqual(wanted(shapes[i], name))
+      expect(new Set(drawn(p, POOL_MARK).flat())).toEqual(new Set([i * 7]))
+    })
+    // A few pages for all of them, and one more only when something is too big for the usual size.
+    expect(new Set(pieces.map((p) => p.page)).size).toBeLessThan(6)
+    const big = new SphereGeometry(1, 40, 30)
+    expect(drawn(pool.add(big, 3), 'position')).toEqual(wanted(big, 'position'))
+  })
+
+  it('stores a shape once for each number, and keeps other sets of attributes apart', () => {
+    const pool = new GeometryPool()
+    const [a, b] = shapes
+    expect(pool.add(a, 1)).toBe(pool.add(a, 1))
+    expect(pool.add(a, 2)).not.toBe(pool.add(a, 1))
+    expect(pool.find(a, 5)).toBeUndefined()
+    expect(pool.add(b, 1).page).toBe(pool.add(a, 1).page)
+    const swaying = b.clone().setAttribute('sway', new Float32BufferAttribute(b.getAttribute('position').count, 1))
+    expect(pool.add(swaying, 1).page).not.toBe(pool.add(b, 1).page)
+    expect(() => pool.add(b.toNonIndexed(), 1)).toThrow(/index/)
   })
 })

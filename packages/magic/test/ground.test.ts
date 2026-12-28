@@ -3,7 +3,6 @@ import { Motor } from '@gf/movement'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { stillwater } from '../src/book/rime.ts'
-import { stormNeedle } from '../src/book/storm.ts'
 import { ElementGrid, GroundMemory } from '../src/index.ts'
 import { testWorld } from './world.ts'
 
@@ -158,7 +157,8 @@ describe('water', () => {
   it('stops spells at its surface when the game describes its own ground', async () => {
     // A lake two meters deep east of x = 5, in a game without the land service.
     const lake = (x: number) => ({ height: x > 5 ? -2 : 0.5, fuel: 0.6, water: x > 5, waterLevel: 0.2 })
-    const { magic, hero, game } = await testWorld([stillwater, stormNeedle], { ground: lake })
+    const { hero, game } = await testWorld([stillwater], { ground: lake })
+    const magic = game.service('magic')
     expect(magic.surfaceAt(0, 0, 10)).toBeCloseTo(0.5)
     expect(magic.surfaceAt(12, 0, 10)).toBeCloseTo(0.2)
     expect(magic.waterAt(0, 0)).toBeNull()

@@ -9,6 +9,7 @@ import {
   dot,
   Fn,
   float,
+  floor,
   max,
   mrt,
   type N,
@@ -151,20 +152,30 @@ export class Shade {
 
   /**
    * Light a matte surface: sky from above, sun with a soft two-tone edge, and
-   * the effects' own lights if you pass the vertex position. Returns radiance.
+   * the effects' own lights if you pass the vertex position. `hard` is how
+   * firm that edge is: 0 for dust and smoke, which light passes through.
+   * Returns radiance.
    */
-  lit(albedo: N, normal: N, wrap = 0.35, pos?: N): N {
+  lit(albedo: N, normal: N, wrap = 0.35, pos?: N, hard: N | number = 1): N {
     const u = this.env.u
     const nl = normal.dot(u.keyDir)
+    const line = float(hard).mul(0.45)
     const sun = smoothstep(-wrap, 0.45, nl)
-      .mul(0.55)
-      .add(smoothstep(0.1, 0.24, nl).mul(0.45))
+      .mul(line.oneMinus())
+      .add(smoothstep(0.1, 0.24, nl).mul(line))
     const sky = normal.y.mul(0.3).add(0.75)
     const day = albedo.mul(u.ambient.mul(sky).add(u.keyColor.mul(sun))).mul(1 / Math.PI)
     if (!pos) return day
     const lamp = this.lampLight(pos)
     return day.add(albedo.mul(lamp.sum).mul(smoothstep(-0.9, 0.9, normal.dot(lamp.from))))
   }
+}
+
+/** One layer of the sprite sheet out of those in `packed` (see `packSprites`), chosen by `roll`, 0..1. */
+export function pickSprite(packed: N, count: N, roll: N): N {
+  const k = floor(roll.mul(count)).min(count.sub(1))
+  const unit = k.lessThan(0.5).select(1, k.lessThan(1.5).select(64, k.lessThan(2.5).select(4096, 262144)))
+  return floor(packed.div(unit)).mod(64)
 }
 
 export interface FxMaterialOptions {

@@ -111,7 +111,7 @@ function overturn(f: Field) {
     .stream(rising, 70, FOREVER, { shape: { kind: 'disc', radius: WIDE * 0.9 }, speed: 3.2, size: 2.2, life: 1.3 })
     .stream(climbers, 12, FOREVER, { spread: 9, speed: 2.4, size: 1.8, life: 1.3 })
     .light({
-      at: [0, 1.5, 0],
+      at: [0, 3.6, 0],
       bright: [
         [0, 0],
         [0.5, 0.9],

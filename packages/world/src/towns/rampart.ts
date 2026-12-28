@@ -1,4 +1,4 @@
-import { defineProp } from '@gf/procgen'
+import { defineProp } from '@gf/procgen/props/index'
 
 /** Thickness of a town wall at the foot, and height of its walkway, in meters. */
 const [THICK, WALK] = [2.1, 4.3]

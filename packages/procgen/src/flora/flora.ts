@@ -9,11 +9,14 @@ import {
   type ScatterPart,
 } from '@gf/render'
 import * as THREE from 'three/webgpu'
+import { readyFoliagePage } from './atlas.ts'
+import { readyBark } from './bark.ts'
 import type { Built, BuiltLeaves, BuiltLod } from './build.ts'
 import { buildPlant, type GrowOptions, type PlantBody, plantBody } from './grow.ts'
-import { type LeafLook, PlantLook } from './look.ts'
-import { leafMaterial, woodMaterial } from './materials.ts'
+import { PlantLook } from './look.ts'
+import { leafMaterial, looksOf, woodMaterial } from './materials.ts'
 import { type PlantSeason, type Species, seasonLook, speciesOf } from './species.ts'
+import { type FloraWork, floraWork, workFlora } from './work.ts'
 
 /** A grown plant, ready to scatter or to stand on its own. */
 export interface Plant extends PlantBody {
@@ -37,18 +40,23 @@ export interface Plant extends PlantBody {
  *   const flora = new Flora(render)
  *   render.add(flora.make('oak', { seed: 3, season: 'autumn' }).mesh())
  *   const oak = scatter.model(flora.make('oak', { seed: 3 }).model())
+ *
+ * `make` works at once and can take a tenth of a second for a big tree. `grow`
+ * gives the same plant later, with the heavy work done wherever `work` does it.
  */
 export class Flora {
   readonly env: Environment
   /** Photographs trees for the far distance. */
   readonly impostors: ImpostorBaker
   private readonly looks = new Map<string, PlantLook>()
-  private readonly guests = new Map<string | LeafLook, PlantLook>()
+  private readonly guests = new Map<string, PlantLook>()
   private readonly made = new Map<string, Plant>()
+  private readonly work: FloraWork
 
-  constructor(render: RenderService) {
+  constructor(render: RenderService, o: { work?: FloraWork } = {}) {
     this.env = render.environment
     this.impostors = new ImpostorBaker(render)
+    this.work = o.work ?? floraWork(async (job) => workFlora(job).result)
   }
 
   /** The colors a species wears in a season. Shared, so editing it repaints every such plant. */
@@ -71,7 +79,7 @@ export class Flora {
   private guest(sp: Species, main: PlantLook, leaves: BuiltLeaves, snow: number): PlantLook {
     if (!leaves.look) return main
     const bark = leaves.look === 'bark'
-    const key = bark ? `${sp.name}:bark:${snow}` : leaves.look
+    const key = `${bark ? sp.name : JSON.stringify(leaves.look)}:${snow}`
     let l = this.guests.get(key)
     if (l) return l
     l = main.clone()
@@ -88,18 +96,38 @@ export class Flora {
 
   make(species: string | Species, o: GrowOptions = {}): Plant {
     const sp = typeof species === 'string' ? speciesOf(species) : species
-    const season = o.season ?? 'summer'
-    const key = `${sp.name}|${o.seed ?? 1}|${o.age ?? 1}|${season}|${o.snow ?? 0}|${o.ivy ?? 0}`
+    return this.made.get(keyOf(sp, o)) ?? this.finish(sp, o, buildPlant(sp, o))
+  }
+
+  /** The same as `make`, without holding up the game. */
+  async grow(species: string | Species, o: GrowOptions = {}): Promise<Plant> {
+    const sp = typeof species === 'string' ? speciesOf(species) : species
+    const key = keyOf(sp, o)
     const ready = this.made.get(key)
     if (ready) return ready
-    const built = buildPlant(sp, o)
+    const built = await this.work.plant(sp, o)
+    const pages = new Set(built.lods.flatMap((l) => l.leaves.map((p) => p.page)))
+    await Promise.all([
+      built.lods.some((l) => l.wood) && readyBark(this.work),
+      ...[...pages].map((page) => readyFoliagePage(page, this.work)),
+    ])
+    return this.made.get(key) ?? this.finish(sp, o, built)
+  }
+
+  private finish(sp: Species, o: GrowOptions, built: Built): Plant {
+    const key = keyOf(sp, o)
+    const season = o.season ?? 'summer'
     const look = this.look(sp, season, o.snow ?? 0)
+    const looks = looksOf(this.env)
+    for (const l of built.lods) {
+      if (l.wood) dress(l.wood, looks.add(look))
+      for (const p of l.leaves) dress(p.geometry, looks.add(this.guest(sp, look, p, o.snow ?? 0)))
+    }
     const parts = (level: number): ScatterPart[] => {
       const l = built.lods[Math.min(level, built.lods.length - 1)]
       const out: ScatterPart[] = []
-      if (l.wood) out.push({ geometry: l.wood, material: woodMaterial(this.env), data: { look } })
-      for (const p of l.leaves)
-        out.push({ geometry: p.geometry, material: leafMaterial(this.env, p.page), data: { look: this.guest(sp, look, p, o.snow ?? 0) } })
+      if (l.wood) out.push({ geometry: l.wood, material: woodMaterial(this.env) })
+      for (const p of l.leaves) out.push({ geometry: p.geometry, material: leafMaterial(this.env), data: { foliage: p.page } })
       return out
     }
     const size = Math.max(built.height, built.radius)
@@ -154,6 +182,18 @@ export class Flora {
     this.made.set(key, plant)
     return plant
   }
+}
+
+const keyOf = (sp: Species, { seed = 1, age = 1, season = 'summer', snow = 0, ivy = 0 }: GrowOptions) =>
+  `${sp.name}|${seed}|${age}|${season}|${snow}|${ivy}`
+
+/** Tell every vertex which look it wears. */
+function dress(g: THREE.BufferGeometry, look: number) {
+  const n = g.getAttribute('position').count
+  // Leaves have room beside their other numbers. A device only promises eight vertex buffers, and they are close to that.
+  const bits = g.getAttribute('gfBits')
+  if (bits) for (let i = 0; i < n; i++) bits.setZ(i, look)
+  else g.setAttribute('gfLook', new THREE.BufferAttribute(new Uint32Array(n).fill(look), 1))
 }
 
 /** How far a level's geometry really spreads once its leaf cards open. */

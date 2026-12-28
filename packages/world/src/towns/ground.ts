@@ -1,7 +1,7 @@
 import { clamp, lerp, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
-import { along, outside, type Rect, rect, rectOf } from './shapes.ts'
+import { along, gap, heightOfSquare, outside, type Rect, rect, rectOf } from './shapes.ts'
 import type { TownGround, TownPlan, TownSite } from './types.ts'
 
 const K = Object.fromEntries(GROUND_KINDS.map((k, i) => [k, i])) as Record<GroundKind, number>
@@ -19,12 +19,12 @@ export interface Raster {
   kinds: Uint8Array
 }
 
-/** Read the land a town will stand on, before anything has been built there. */
-export async function readGround(source: LandSource, site: TownSite, fields: number): Promise<Raster[]> {
-  const near = site.radius * 1.35 + 40
+/** Read the land a town will stand on, before anything has been built there: closely out to the last houses, roughly out to the last fields. */
+export async function readGround(source: LandSource, site: TownSite, radius: number, reach: number): Promise<Raster[]> {
+  const near = radius * 1.35 + 40
   const cell = near < 260 ? 2 : near < 620 ? 4 : 8
   const jobs = [read(source, site.x, site.z, near, cell)]
-  if (fields + 60 > near) jobs.push(read(source, site.x, site.z, fields + 60, 8))
+  if (reach > near) jobs.push(read(source, site.x, site.z, reach, cell < 8 ? 8 : 16))
   return Promise.all(jobs)
 }
 
@@ -34,7 +34,15 @@ async function read(source: LandSource, x: number, z: number, reach: number, cel
   const [i0, j0] = [Math.floor((x - reach) / size), Math.floor((z - reach) / size)]
   const n = Math.max(Math.floor((x + reach) / size) - i0, Math.floor((z + reach) / size) - j0) + 1
   const side = n * cells + 1
-  const out: Raster = { x: i0 * size, z: j0 * size, cell, side, heights: new Float32Array(side * side), water: new Float32Array(side * side), kinds: new Uint8Array(side * side) }
+  const out: Raster = {
+    x: i0 * size,
+    z: j0 * size,
+    cell,
+    side,
+    heights: new Float32Array(side * side),
+    water: new Float32Array(side * side),
+    kinds: new Uint8Array(side * side),
+  }
   await Promise.all(
     Array.from({ length: n * n }, async (_, k) => {
       const [i, j] = [k % n, Math.floor(k / n)]
@@ -53,8 +61,11 @@ async function read(source: LandSource, x: number, z: number, reach: number, cel
 
 /** Answers from the finest raster that reaches. Beyond them all, from the nearest edge. */
 export function groundOf(rasters: readonly Raster[]): TownGround {
-  const pick = (x: number, z: number) => rasters.find((r) => x >= r.x && z >= r.z && x <= r.x + (r.side - 1) * r.cell && z <= r.z + (r.side - 1) * r.cell) ?? rasters[rasters.length - 1]
-  const nearest = (r: Raster, x: number, z: number) => clamp(Math.round((z - r.z) / r.cell), 0, r.side - 1) * r.side + clamp(Math.round((x - r.x) / r.cell), 0, r.side - 1)
+  const pick = (x: number, z: number) =>
+    rasters.find((r) => x >= r.x && z >= r.z && x <= r.x + (r.side - 1) * r.cell && z <= r.z + (r.side - 1) * r.cell) ??
+    rasters[rasters.length - 1]
+  const nearest = (r: Raster, x: number, z: number) =>
+    clamp(Math.round((z - r.z) / r.cell), 0, r.side - 1) * r.side + clamp(Math.round((x - r.x) / r.cell), 0, r.side - 1)
   return {
     heightAt(x, z) {
       const r = pick(x, z)
@@ -88,9 +99,16 @@ const replaced = new Set([K.dirt, K.crops, K.forest, K.needles, K.moss])
  * and different levels of detail agree wherever they share a sample.
  */
 export function settle(tile: LandTile, plans: readonly TownPlan[]): LandTile {
-  const out: LandTile = { ...tile, heights: tile.heights.slice(), water: tile.water.slice(), kinds: tile.kinds.slice(), trees: tile.trees.slice() }
+  const out: LandTile = {
+    ...tile,
+    heights: tile.heights.slice(),
+    water: tile.water.slice(),
+    kinds: tile.kinds.slice(),
+    trees: tile.trees.slice(),
+  }
   for (const p of plans) new Settling(tile, out, p).run()
-  for (let i = 0; i < out.water.length; i++) if (out.water[i] > DRY && out.heights[i] > tile.heights[i] && out.heights[i] >= out.water[i]) out.water[i] = DRY
+  for (let i = 0; i < out.water.length; i++)
+    if (out.water[i] > DRY && out.heights[i] > tile.heights[i] && out.heights[i] >= out.water[i]) out.water[i] = DRY
   return out
 }
 
@@ -100,7 +118,7 @@ class Settling {
   private readonly plan: TownPlan
   private readonly side: number
   private readonly cell: number
-  /** Sum of weights, of weighted heights, and the strongest pull so far. */
+  /** Sum of weights, of weighted heights, and how little of the raw land is left. */
   private readonly weight: Float32Array
   private readonly level: Float32Array
   private readonly pull: Float32Array
@@ -121,32 +139,35 @@ class Settling {
     const { plan, from, out } = this
     this.clearGreen()
     for (const f of plan.fields) this.plot(f, 0.5)
-    for (const f of plan.gardens) this.plot(f, 0.3)
+    // The more feet, the less grows between the houses.
+    const worn = { city: 5, port: 3.4, town: 2.4 }[plan.site.kind as string] ?? 1.1
     for (const l of plan.lots) {
       const r = rectOf(l.x, l.z, l.yaw, l.box)
-      const busy = l.role === 'home' ? 1.1 : 2.4
+      const busy = l.role === 'home' ? worn : Math.max(2.4, worn)
       this.each(r.x, r.z, Math.hypot(r.hw, r.hd) + 12, (k, x, z) => {
         const d = outside(r, x, z)
-        // Banks no steeper than people would leave them.
-        this.lean(k, l.y, 1 - smoothstep(0.7, 0.7 + clamp(3 + 1.9 * Math.abs(l.y - from.heights[k]), 3.6, 11), d))
-        if (d < busy + 0.8 * ragged(x, z)) this.paint(k, K.dirt)
+        // Banks no steeper than people would leave them. The floor of a house counts for more than the street beside it.
+        this.lean(k, l.y, 1 - smoothstep(1.5, 1.5 + clamp(3 + 1.9 * Math.abs(l.y - from.heights[k]), 3.6, 11), d), d < 1 ? 8 : 1)
+        if (inside(d - busy, 0.8, x, z)) this.paint(k, K.dirt)
         if (d < 2.6) out.trees[k] = 0
       })
       this.path(l.door.x, l.door.z, l.way.x, l.way.z)
     }
+    for (const f of plan.gardens) this.plot(f, 0.3)
     if (plan.square) {
       const s = plan.square
       const r = rect(s.x, s.z, s.yaw, s.width, s.depth)
       this.each(s.x, s.z, Math.hypot(r.hw, r.hd) + 8, (k, x, z) => {
         const d = outside(r, x, z, s.round)
-        this.lean(k, s.y, 1 - smoothstep(0, 7, d))
-        if (d < 0.4 + 0.5 * ragged(x, z)) this.paint(k, K[s.ground])
+        this.lean(k, heightOfSquare(s, x, z), 1 - smoothstep(0, 7, d))
+        if (inside(d - 0.4, 0.5, x, z)) this.paint(k, K[s.ground])
         if (d < 2) out.trees[k] = 0
       })
     }
     // Lanes first, so that the main street is on top where they meet.
     for (const s of [...plan.streets].sort((a, b) => b.rank - a.rank)) this.street(s)
-    for (let k = 0; k < this.pull.length; k++) if (this.pull[k] > 0) out.heights[k] = lerp(out.heights[k], this.level[k] / this.weight[k], this.pull[k])
+    for (let k = 0; k < this.pull.length; k++)
+      if (this.pull[k] > 0) out.heights[k] = lerp(out.heights[k], this.level[k] / this.weight[k], this.pull[k])
     for (const w of plan.walls) this.rampart(w)
   }
 
@@ -158,12 +179,13 @@ class Settling {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * side + i, from.x + i * cell, from.z + j * cell)
   }
   /** Pull a sample toward a height. Full strength wins outright; weaker pulls share. */
-  private lean(k: number, y: number, strength: number) {
+  private lean(k: number, y: number, strength: number, say = 1) {
     if (strength <= 0) return
-    const w = (strength * strength) / (1.01 - strength)
+    const w = (say * strength * strength) / (1.01 - strength)
     this.weight[k] += w
     this.level[k] += w * y
-    if (strength > this.pull[k]) this.pull[k] = strength
+    // Between a house and its street both have a say, so that no ditch is left there.
+    this.pull[k] = 1 - (1 - this.pull[k]) * (1 - Math.min(1, strength))
   }
   private paint(k: number, kind: number) {
     if (this.from.water[k] <= DRY || this.from.heights[k] > this.from.water[k]) this.out.kinds[k] = kind
@@ -176,12 +198,18 @@ class Settling {
     const green = plan.green ? K[plan.green] : null
     const crowded = site.kind === 'city' || site.kind === 'town' || site.kind === 'port'
     const [mx, mz] = [site.x, site.z]
-    this.each(mx, mz, radius * 1.3, (k, x, z) => {
-      const rim = Math.hypot(x - mx, z - mz) / radius + 0.1 * simplex2(x / 34, z / 34, 3)
-      const inside = 1 - smoothstep(0.86, 1.16, rim)
-      if (inside <= 0) return
-      out.trees[k] = Math.round(from.trees[k] * lerp(1, crowded ? 0.06 : 0.3, inside))
-      if (green !== null && inside > 0.5 && replaced.has(from.kinds[k])) this.paint(k, green)
+    const spared = crowded ? 0.06 : 0.3
+    // A great city's plan stops short of its real edge, and the land may have been worn bare that far.
+    this.each(mx, mz, Math.max(radius * 1.3, site.radius * 1.05), (k, x, z) => {
+      const d = Math.sqrt((x - mx) ** 2 + (z - mz) ** 2) / radius
+      if (d > 1.3) {
+        if (green !== null && from.kinds[k] === K.dirt) this.paint(k, green)
+        return
+      }
+      const built = d < 0.76 ? 1 : 1 - smoothstep(0.86, 1.16, d + 0.1 * simplex2(x / 34, z / 34, 3))
+      if (built <= 0) return
+      if (from.trees[k] > 0) out.trees[k] = Math.round(from.trees[k] * lerp(1, spared, built))
+      if (green !== null && built > 0.5 && replaced.has(from.kinds[k])) this.paint(k, green)
     })
   }
 
@@ -189,7 +217,7 @@ class Settling {
     const r: Rect = rect(f.x, f.z, f.yaw, f.width, f.depth)
     this.each(f.x, f.z, Math.hypot(r.hw, r.hd) + 4, (k, x, z) => {
       const d = outside(r, x, z)
-      if (d < rough * ragged(x, z)) this.paint(k, K[f.ground])
+      if (inside(d, rough, x, z)) this.paint(k, K[f.ground])
       if (d < 3) this.out.trees[k] = 0
     })
   }
@@ -198,8 +226,8 @@ class Settling {
     const long = Math.hypot(bx - ax, bz - az)
     this.each((ax + bx) / 2, (az + bz) / 2, long / 2 + 2, (k, x, z) => {
       const t = along(ax, az, bx, bz, x, z)
-      const d = Math.hypot(lerp(ax, bx, t) - x, lerp(az, bz, t) - z)
-      if (d < 0.75 + 0.35 * ragged(x, z)) this.paint(k, K.dirt)
+      const d = gap(lerp(ax, bx, t) - x, lerp(az, bz, t) - z)
+      if (inside(d - 0.75, 0.35, x, z)) this.paint(k, K.dirt)
       if (d < 2) this.out.trees[k] = 0
     })
   }
@@ -212,7 +240,8 @@ class Settling {
     const near: number[] = []
     for (let i = 0; i < n - (s.closed ? 0 : 1); i++) {
       const [a, b] = [s.points[i], s.points[(i + 1) % n]]
-      if (Math.max(a.x, b.x) > from.x - reach && Math.min(a.x, b.x) < x1 && Math.max(a.z, b.z) > from.z - reach && Math.min(a.z, b.z) < z1) near.push(i)
+      if (Math.max(a.x, b.x) > from.x - reach && Math.min(a.x, b.x) < x1 && Math.max(a.z, b.z) > from.z - reach && Math.min(a.z, b.z) < z1)
+        near.push(i)
     }
     if (!near.length) return
     // Distance to the whole street rather than to each piece, so that joints don't count twice.
@@ -223,7 +252,7 @@ class Settling {
       const [a, b] = [s.points[i], s.points[(i + 1) % n]]
       this.each((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + reach, (k, x, z) => {
         const t = along(a.x, a.z, b.x, b.z, x, z)
-        const d = Math.hypot(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
+        const d = gap(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
         if (d >= best[k] || d > reach) return
         best[k] = d
         height[k] = lerp(a.y, b.y, t)
@@ -236,7 +265,7 @@ class Settling {
       const d = best[k] - s.width / 2
       const [x, z] = [from.x + (k % side) * cell, from.z + Math.floor(k / side) * cell]
       this.lean(k, height[k], 1 - smoothstep(0.2, 5.6, d))
-      if (d < rough * ragged(x, z)) this.paint(k, kind)
+      if (inside(d, rough, x, z)) this.paint(k, kind)
       if (d < 1.4) this.out.trees[k] = 0
     }
   }
@@ -250,7 +279,7 @@ class Settling {
       const [a, b] = [w.ring[i], w.ring[(i + 1) % n]]
       this.each((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + wide, (k, x, z) => {
         const t = along(a.x, a.z, b.x, b.z, x, z)
-        const d = Math.hypot(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
+        const d = gap(lerp(a.x, b.x, t) - x, lerp(a.z, b.z, t) - z)
         if (d > wide) return
         out.trees[k] = 0
         if (w.kind !== 'earth' && w.kind !== 'moat') return
@@ -263,5 +292,6 @@ class Settling {
   }
 }
 
-/** Uneven edges, -1 to 1. */
-const ragged = (x: number, z: number) => 0.6 * simplex2(x / 2.6, z / 2.6, 11) + 0.4 * simplex2(x / 0.9, z / 0.9, 12)
+/** Is a place `d` meters outside an edge that wanders in and out by `rough` meters inside after all? */
+const inside = (d: number, rough: number, x: number, z: number) =>
+  d < -rough || (d < rough && d < rough * (0.6 * simplex2(x / 2.6, z / 2.6, 11) + 0.4 * simplex2(x / 0.9, z / 0.9, 12)))

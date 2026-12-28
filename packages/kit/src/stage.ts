@@ -3,7 +3,7 @@ import { lookFrom, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
 import type { Bodies } from './bodies.ts'
-import { clearView, fitFov, framings, type Setup, sittingFor } from './framing.ts'
+import { clearView, coverOf, fitFov, framings, openShot, type Setup, sittingFor } from './framing.ts'
 import type { Sky } from './sky.ts'
 import { entityOf, groundAt } from './who.ts'
 
@@ -162,7 +162,13 @@ export class Stage {
   private shoot(name: string, subject: Entity | Vector3, other: Entity | null, seed: string, seconds: number) {
     const framing = framings.get(name) ?? framings.get('wide')
     if (!framing) return
-    const setup = framing(sittingFor(this.game, subject, other, seed))
+    const sitting = sittingFor(this.game, subject, other, seed)
+    let setup = framing(sitting)
+    if (coverOf(this.game, setup.from, setup.look, setup.fov) > 0.2) {
+      // The other side of the line between them may be free. If not, look for any angle that is.
+      const across = framing({ ...sitting, side: sitting.side === 1 ? -1 : 1 })
+      setup = coverOf(this.game, across.from, across.look, across.fov) <= 0.2 ? across : openShot(this.game, setup)
+    }
     clearView(this.game, setup.from, setup.look)
     this.film.cut(setup, seconds)
     this.take()
@@ -195,9 +201,9 @@ export class Stage {
           const lift = who !== undefined ? 1.4 : 0.8
           const from = at.clone().add(new Vector3(...c.from))
           const to = c.to ? at.clone().add(new Vector3(...c.to)) : undefined
-          const look = at.clone().setY(at.y + lift)
-          clearView(game, from, look)
-          this.film.cut({ from, to, look, fov: c.fov ?? 40 }, c.seconds || 4)
+          const setup = openShot(game, { from, to, look: at.clone().setY(at.y + lift), fov: c.fov ?? 40 })
+          clearView(game, setup.from, setup.look)
+          this.film.cut(setup, c.seconds || 4)
           this.take()
         } else {
           this.shoot(c.shot, who ?? at, null, c.shot, c.seconds || 4)

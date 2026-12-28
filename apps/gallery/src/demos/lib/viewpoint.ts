@@ -14,6 +14,8 @@ export interface Viewpoint {
 
 export const params = new URLSearchParams(location.search)
 export const num = (key: string, or: number) => Number(params.get(key) ?? or)
+/** What to wait for: all of it for a picture, or enough to look around while the rest fades in. */
+export const enough = { everything: params.has('shot') }
 
 /** Load a spot and look out from it. The land module must be installed. Returns where the camera stands. */
 export async function lookFrom(

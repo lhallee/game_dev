@@ -23,9 +23,10 @@ import {
   positionGeometry,
   positionWorld,
   smoothstep,
+  storage,
   texture,
   transformNormalToView,
-  uniform,
+  uniformTexture,
   unpackSnorm4x8,
   unpackUnorm4x8,
   uv,
@@ -37,14 +38,8 @@ import {
 import * as THREE from 'three/webgpu'
 import { foliagePage } from './atlas.ts'
 import { barkTexture } from './bark.ts'
-import { PlantLook } from './look.ts'
-import { LEAF_CUTOFF } from './paint.ts'
-
-const plain = new PlantLook()
-const lookOf = (o: any): PlantLook => o?.userData?.look ?? plain
-const lookMatrix = (key: 'leafA' | 'leafB' | 'wood'): N =>
-  uniform(new THREE.Matrix4()).onObjectUpdate(({ object }: any) => lookOf(object)[key])
-const lookMotion = (): N => uniform(new THREE.Vector4()).onObjectUpdate(({ object }: any) => lookOf(object).motion)
+import { LOOK_ROWS, LookTable } from './look-table.ts'
+import { foliageTexture, LEAF_CUTOFF } from './paint.ts'
 
 const SNOW = vec3(0.74, 0.79, 0.86)
 const TAU = Math.PI * 2
@@ -81,31 +76,51 @@ export function plantWind(env: Environment, i: InstanceContext, flex: N, motion:
   )
 }
 
+/** The number of the look a triangle wears. */
+const wears: N = varyingProperty('uint', 'gfWears')
+/** The first of a look's rows for each part of it. */
+const LEAF_A = 0
+const LEAF_B = 4
+const WOOD = 8
+const MOTION = 12
+
+/** Returns a function that reads one row of a look, in either stage. */
+function lookReader(env: Environment) {
+  const table = looksOf(env)
+  const rows: N = (storage(table.buffer, 'vec4').toReadOnly() as N).setPBO(true).onFrameUpdate(() => {
+    table.sync()
+  })
+  return (look: N, row: number): N => rows.element(look.mul(LOOK_ROWS).add(row)).toVar()
+}
+
 const leafShade: N = varyingProperty('vec4', 'gfLeafShade')
 const plantUp: N = varyingProperty('vec3', 'gfPlantUp')
 
 const placeWood =
-  (env: Environment): PlaceVertex =>
+  (env: Environment, read: ReturnType<typeof lookReader>): PlaceVertex =>
   (i) => {
     const flex = attribute('gfFlex', 'vec4')
+    const look = attribute('gfLook', 'uint')
+    wears.assign(look)
     const n = i.turn(normalGeometry).toVar()
     plantUp.assign(vec3(n.y, positionGeometry.y, flex.w))
     return {
       position: i
         .turn(positionGeometry)
         .mul(i.scale)
-        .add(plantWind(env, i, flex, lookMotion()).mul(i.scale)),
+        .add(plantWind(env, i, flex, read(look, MOTION)).mul(i.scale)),
       normal: n,
     }
   }
 
 const placeLeaves =
-  (env: Environment): PlaceVertex =>
+  (env: Environment, read: ReturnType<typeof lookReader>): PlaceVertex =>
   (i) => {
     const flex = attribute('gfFlex', 'vec4')
     const card = attribute('gfCard', 'vec4')
-    const bits = attribute('gfBits', 'uvec2')
-    const motion = lookMotion()
+    const bits = attribute('gfBits', 'uvec3')
+    wears.assign(bits.z)
+    const motion = read(bits.z, MOTION)
     const n = i.turn(normalGeometry).toVar()
     const center = i.turn(positionGeometry).mul(i.scale).toVar()
     const lock = unpackSnorm4x8(bits.x).toVar()
@@ -145,25 +160,32 @@ const placeLeaves =
     }
   }
 
-interface Shared {
-  wood: SurfaceMaterial
-  leaves: SurfaceMaterial[]
-}
-const shared = new WeakMap<Environment, Shared>()
+const shared = new WeakMap<Environment, { wood?: SurfaceMaterial; leaves?: SurfaceMaterial; looks?: LookTable }>()
 const sharedFor = (env: Environment) => {
   let s = shared.get(env)
-  if (!s) shared.set(env, (s = { wood: makeWood(env), leaves: [] }))
+  if (!s) shared.set(env, (s = {}))
   return s
 }
 
-/** Bark for every trunk, log, and stump. Reads its colors from `mesh.userData.look`. */
-export const woodMaterial = (env: Environment): SurfaceMaterial => sharedFor(env).wood
-
-/** Foliage for every plant whose paintings are on this atlas page. */
-export function leafMaterial(env: Environment, page: number): SurfaceMaterial {
+/** The colors of every plant drawn in an environment. */
+export function looksOf(env: Environment): LookTable {
   const s = sharedFor(env)
-  s.leaves[page] ??= makeLeaves(env, page)
-  return s.leaves[page]
+  s.looks ??= new LookTable()
+  return s.looks
+}
+
+/** Bark for every trunk, log, and stump. The vertex attribute `gfLook` says which row of `looksOf` colors it. */
+export function woodMaterial(env: Environment): SurfaceMaterial {
+  const s = sharedFor(env)
+  s.wood ??= makeWood(env)
+  return s.wood
+}
+
+/** Foliage for every plant. The last number of the vertex attribute `gfBits` says which row of `looksOf` colors it, and `mesh.userData.foliage` which page it's painted on. */
+export function leafMaterial(env: Environment): SurfaceMaterial {
+  const s = sharedFor(env)
+  s.leaves ??= makeLeaves(env)
+  return s.leaves
 }
 
 /** Fire: a plant's `state` from 0 to 1 burns it away from the leaves in, leaving charcoal. Returns how charred a spot is and its ember glow. */
@@ -179,11 +201,8 @@ function burning(state: N, spread: N): { char: N; glow: N } {
 function makeWood(env: Environment): SurfaceMaterial {
   const m = new SurfaceMaterial({ roughness: 0.92, traits: { rim: 0.2, wrap: 0.12 } }) as any
   m.name = 'flora wood'
-  const look = lookMatrix('wood')
-  const dark = look.element(0)
-  const light = look.element(1)
-  const moss = look.element(2)
-  const cut = look.element(3)
+  const read = lookReader(env)
+  const [dark, light, moss, cut] = [0, 1, 2, 3].map((k) => read(wears, WOOD + k))
   const at = uv()
   const isCut = at.x.greaterThan(50).select(1, 0).toVar()
   const bark = texture(barkTexture(), at).depth(dark.w).toVar()
@@ -241,28 +260,31 @@ function makeWood(env: Environment): SurfaceMaterial {
   const scale = max(g.dot(g), b.dot(b)).add(1e-12).inverseSqrt()
   const world = g.mul(nxy.x).add(b.mul(nxy.y)).mul(scale)
   m.normalNode = n.add(transformNormalToView(world.add(vec3(0, 1e-6, 0))).mul(world.length())).normalize()
-  m.userData.place = placeWood(env)
+  m.userData.place = placeWood(env, read)
   return m
 }
 
-function makeLeaves(env: Environment, page: number): SurfaceMaterial {
-  const A = lookMatrix('leafA')
-  const B = lookMatrix('leafB')
-  const tex = texture(foliagePage(page).texture, uv()).toVar()
+/** Stands in for a page while the shader is built. Only its format matters. */
+const blank = foliageTexture([{ data: new Uint8Array(4), width: 1, height: 1 }])
+
+function makeLeaves(env: Environment): SurfaceMaterial {
+  const read = lookReader(env)
+  const A = [0, 1, 2, 3].map((k) => read(wears, LEAF_A + k))
+  const B = [0, 1, 2, 3].map((k) => read(wears, LEAF_B + k))
+  const page: N = uniformTexture(blank).onObjectUpdate(({ object }: any) => foliagePage(object.userData.foliage ?? 0).texture)
+  const tex = page.sample(uv()).toVar()
   const seed = instanceInfo.z
   const light = leafShade.x
   const hue = leafShade.y
-  const extra = B.element(3)
+  const extra = B[3]
 
   // Where between the plant's two palettes this clump falls.
   const v = seed.mul(1.15).add(hue.sub(0.5).mul(0.5)).sub(0.08).clamp(0, 1).toVar()
-  const shade = mix(A.element(0).rgb, B.element(0).rgb, v)
-  const base = mix(A.element(1).rgb, B.element(1).rgb, v)
-  const bright = mix(A.element(2).rgb, B.element(2).rgb, v)
+  const [shade, base, bright] = [0, 1, 2].map((k): N => mix(A[k].rgb, B[k].rgb, v))
   const value = light.mul(0.72).add(tex.x.sub(0.5).mul(0.62)).add(0.14).toVar()
   let c = mix(mix(shade, base, smoothstep(0, 0.52, value)), bright, smoothstep(0.46, 1, value))
   // On plants with petals, an instance's tint colors those and leaves the green alone.
-  const petals = A.element(3)
+  const petals = A[3]
   const onPetal = smoothstep(0.3, 0.7, tex.z.mul(extra.z.oneMinus())).toVar()
   const petal = petals.rgb.mul(mix(vec3(1), instanceTint.rgb, petals.w)).toVar()
   const tint = mix(instanceTint.rgb, vec3(1), petals.w)
@@ -289,7 +311,7 @@ function makeLeaves(env: Environment, page: number): SurfaceMaterial {
     alphaTest: LEAF_CUTOFF,
     traits: { rim: 0.12, wrap: 0.42, translucency: mix(bright, petal, onPetal.mul(petals.w)).mul(thin).mul(1.15) },
   }) as any
-  m.name = `flora leaves ${page}`
+  m.name = 'flora leaves'
   // Burning strips a tree clump by clump.
   const left = instanceTint.w.mul(1.35).sub(0.25)
   const gone = hue.mul(0.55).add(tex.x.mul(0.45)).lessThan(left)
@@ -301,6 +323,6 @@ function makeLeaves(env: Environment, page: number): SurfaceMaterial {
   m.normalNode = normalViewGeometry
   // Judge shadows from slightly nearer the sun, so a leaf isn't speckled by its own neighbors and only big masses cast.
   m.receivedShadowPositionNode = positionWorld.add(env.u.keyDir.mul(0.55))
-  m.userData.place = placeLeaves(env)
+  m.userData.place = placeLeaves(env, read)
   return m
 }

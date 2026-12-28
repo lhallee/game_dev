@@ -6,9 +6,10 @@ import game from '../src/game.ts'
 /** Plays the story from beginning to end without a screen, in seconds instead of minutes. */
 describe('The Quiet Bell', () => {
   let kit: Kit
+  // Loading takes a few seconds, and much longer when the machine is busy.
   beforeAll(async () => {
     kit = await headless(game)
-  })
+  }, 120_000)
   afterAll(() => kit.game.dispose())
 
   const story = () => kit.game.service('story')

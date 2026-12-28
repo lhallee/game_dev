@@ -3,12 +3,12 @@ import type { Collider } from '@gf/procgen'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { GroundKind } from '../types.ts'
 import type { YardProp } from './customs.ts'
-import type { Layout } from './layout.ts'
+import { fieldsOf, type Layout } from './layout.ts'
 import { Bins, Line, nearestIn, outside, type Rect, rect, rectOf, segmentToRect, touching, turned } from './shapes.ts'
 import { type Sketch, sectionOf, sketch, sketchProp } from './sketch.ts'
 import type { Lot, Plot, Spot, TownProp } from './types.ts'
 
-/** Different models of one prop. */
+/** Different models of one fence, so that a long run of it doesn't show a pattern. Everything else has one, turned this way and that. */
 const SEEDS = 2
 /** Ground that says nothing about what grows in the open. */
 const covered = new Set<GroundKind>(['forest', 'needles', 'moss', 'crops', 'dirt', 'mud', 'road', 'cobble', 'reed', 'marsh', 'ice'])
@@ -44,9 +44,14 @@ export class Dressing {
   // --- standing things up ---
 
   /** Stand a prop somewhere, unless something is in the way. */
-  private put(p: { prop: string; variant?: string }, at: Spot, yaw: number, o: { own?: Rect | null; kerb?: number; gap?: number; seed?: number } = {}): boolean {
+  private put(
+    p: { prop: string; variant?: string },
+    at: Spot,
+    yaw: number,
+    o: { own?: Rect | null; kerb?: number; gap?: number; seed?: number } = {},
+  ): boolean {
     const { t } = this
-    const prop: TownProp = { prop: p.prop, variant: p.variant, x: at.x, z: at.z, yaw, seed: o.seed ?? 1 + (Math.abs(Math.round(at.x * 7 + at.z * 13)) % SEEDS) }
+    const prop: TownProp = { prop: p.prop, variant: p.variant, x: at.x, z: at.z, yaw, seed: o.seed ?? 1 }
     const r = rectOf(at.x, at.z, yaw, sketchProp(prop).box)
     const reach = Math.hypot(r.hw, r.hd) + 1
     if (t.wet(r.x, r.z, reach - 0.6)) return false
@@ -64,7 +69,10 @@ export class Dressing {
     const { kind } = t
     const list = t.customs.work?.[l.role] ?? t.customs.yard ?? []
     const form = sketch(l.model)
-    const own = [...t.solids.near(l.x, l.z, 2)].find((r) => Math.hypot(r.x - rectOf(l.x, l.z, l.yaw, l.box).x, r.z - rectOf(l.x, l.z, l.yaw, l.box).z) < 0.01) ?? null
+    const own =
+      [...t.solids.near(l.x, l.z, 2)].find(
+        (r) => Math.hypot(r.x - rectOf(l.x, l.z, l.yaw, l.box).x, r.z - rectOf(l.x, l.z, l.yaw, l.box).z) < 0.01,
+      ) ?? null
     for (const y of rng.shuffle([...list])) {
       if ((y.kinds && !y.kinds.includes(kind)) || !rng.chance(y.chance)) continue
       const n = y.count ? rng.int(...y.count) : 1
@@ -92,7 +100,14 @@ export class Dressing {
           const wall = reachOf(form.colliders, side, s, wide)
           if (wall === null) break
           const off = wall + (side === 'left' || side === 'front' ? -1 : 1) * (back + 0.06)
-          const [lx, lz, facing] = side === 'front' ? [s, off, 0] : side === 'back' ? [s, off, Math.PI] : side === 'left' ? [off, s, Math.PI / 2] : [off, s, -Math.PI / 2]
+          const [lx, lz, facing] =
+            side === 'front'
+              ? [s, off, 0]
+              : side === 'back'
+                ? [s, off, Math.PI]
+                : side === 'left'
+                  ? [off, s, Math.PI / 2]
+                  : [off, s, -Math.PI / 2]
           if (!this.put(y, turned(l.x, l.z, l.yaw, lx, lz), l.yaw + facing + turn, { own })) break
           stood++
         }
@@ -110,7 +125,12 @@ export class Dressing {
       for (let i = 0; i < n; i++) {
         const lx = flip * (box[2] + 2.4 + Math.floor(i / cols) * 2.9)
         const lz = lerp(box[1], box[3], 0.55) + ((i % cols) - (cols - 1) / 2) * gap
-        this.put(y, turned(l.x, l.z, l.yaw, lx + rng.range(-0.15, 0.15), lz + rng.range(-0.15, 0.15)), l.yaw + (flip * Math.PI) / 2 + rng.range(-0.09, 0.09), { seed: 1 + (i % 3) })
+        this.put(
+          y,
+          turned(l.x, l.z, l.yaw, lx + rng.range(-0.15, 0.15), lz + rng.range(-0.15, 0.15)),
+          l.yaw + (flip * Math.PI) / 2 + rng.range(-0.09, 0.09),
+          { seed: 1 + (i % 3) },
+        )
       }
       return
     }
@@ -119,7 +139,10 @@ export class Dressing {
         const behind = rng.chance(0.65)
         const lx = behind ? rng.range(box[0] - 1, box[2] + 1) : rng.sign() * rng.range(box[2] + 1.4, box[2] + 4.5)
         const lz = behind ? rng.range(box[3] + 1.8, box[3] + 6) : rng.range(box[1] + 1, box[3] + 2)
-        const facing = y.turn === undefined ? rng.range(-0.5, 0.5) + (behind ? Math.PI : lx > 0 ? -Math.PI / 2 : Math.PI / 2) : (y.turn * Math.PI) / 180 + rng.range(-0.4, 0.4)
+        const facing =
+          y.turn === undefined
+            ? rng.range(-0.5, 0.5) + (behind ? Math.PI : lx > 0 ? -Math.PI / 2 : Math.PI / 2)
+            : (y.turn * Math.PI) / 180 + rng.range(-0.4, 0.4)
         if (this.put(y, turned(l.x, l.z, l.yaw, lx, lz), l.yaw + facing, { gap: 0.5 })) break
       }
   }
@@ -153,7 +176,15 @@ export class Dressing {
       this.section(prop, variant, lerp(a.x, b.x, k), lerp(a.z, b.z, k), yaw, length / n, skip)
     }
   }
-  private section(prop: string, variant: string | undefined, x: number, z: number, yaw: number, length: number, skip: (x: number, z: number) => boolean) {
+  private section(
+    prop: string,
+    variant: string | undefined,
+    x: number,
+    z: number,
+    yaw: number,
+    length: number,
+    skip: (x: number, z: number) => boolean,
+  ) {
     const { t } = this
     const r = rect(x, z, yaw, length, 0.3)
     if (skip(x, z) || t.wet(x, z)) return
@@ -228,7 +259,15 @@ export class Dressing {
             ;[lx, lz] = side === 0 ? [rng.range(-w, w), d] : [side === 1 ? -w : w, rng.range(-d, d)]
             facing = side === 0 ? 0 : side === 1 ? -Math.PI / 2 : Math.PI / 2
           }
-          if (!this.put(c, turned(s.x, s.z, s.yaw, lx, lz), s.yaw + facing + (c.where === 'middle' && middle === 0 ? 0 : rng.range(-0.25, 0.25)), { gap: 0.3 })) continue
+          if (
+            !this.put(
+              c,
+              turned(s.x, s.z, s.yaw, lx, lz),
+              s.yaw + facing + (c.where === 'middle' && middle === 0 ? 0 : rng.range(-0.25, 0.25)),
+              { gap: 0.3 },
+            )
+          )
+            continue
           if (c.where === 'middle') middle++
           break
         }
@@ -259,7 +298,10 @@ export class Dressing {
     const main = t.ways.find((w) => w.rank === 0)
     if (!main || t.kind === 'farm') return
     for (const e of t.customs.ends ?? [])
-      for (const [k, back] of [[0, 1], [1, -1]] as const) {
+      for (const [k, back] of [
+        [0, 1],
+        [1, -1],
+      ] as const) {
         let d = k * main.line.length
         // Just past the last house.
         const last = Math.max(20, ...t.lots.map((l) => t.away(l.way.x, l.way.z)))
@@ -315,7 +357,15 @@ export class Dressing {
         let yaw = Math.atan2(b.z - a.z, a.x - b.x)
         // Its face is the outside.
         if (-Math.sin(yaw) * (x - t.middle.x) - Math.cos(yaw) * (z - t.middle.z) < 0) yaw += Math.PI
-        this.props.push({ prop, variant: w.kind === 'brick' ? 'brick' : undefined, x, z, yaw, seed: 1 + (i % SEEDS), length: Math.hypot(b.x - a.x, b.z - a.z) })
+        this.props.push({
+          prop,
+          variant: w.kind === 'brick' ? 'brick' : undefined,
+          x,
+          z,
+          yaw,
+          seed: 1 + (i % SEEDS),
+          length: Math.hypot(b.x - a.x, b.z - a.z),
+        })
       }
     }
   }
@@ -326,7 +376,7 @@ export class Dressing {
   private layFields() {
     const { t } = this
     const custom = t.customs.fields
-    const reach = t.site.fields ?? (custom ? t.radius * 2.2 + 40 : 0)
+    const reach = fieldsOf(t.site, t.radius)
     if (!custom || reach <= t.radius || t.kind === 'castle' || t.kind === 'camp' || t.kind === 'ruin') return
     const rng = this.rng.fork('fields')
     const wall = t.walls[0] ? Math.max(...t.walls[0].ring.map((p) => t.away(p.x, p.z))) : 0
@@ -364,12 +414,19 @@ export class Dressing {
         left--
         if (custom.fence && ground === 'meadow') {
           const [w, d] = [wide / 2 + 0.3, long / 2 + 0.3]
-          const c = [turned(at.x, at.z, yaw, -w, -d), turned(at.x, at.z, yaw, w, -d), turned(at.x, at.z, yaw, w, d), turned(at.x, at.z, yaw, -w, d)]
+          const c = [
+            turned(at.x, at.z, yaw, -w, -d),
+            turned(at.x, at.z, yaw, w, -d),
+            turned(at.x, at.z, yaw, w, d),
+            turned(at.x, at.z, yaw, -w, d),
+          ]
           const gap = rng.pick(c)
-          for (let e = 0; e < 4; e++) this.fence(custom.fence, undefined, c[e], c[(e + 1) % 4], (px, pz) => Math.hypot(px - gap.x, pz - gap.z) < 3)
+          for (let e = 0; e < 4; e++)
+            this.fence(custom.fence, undefined, c[e], c[(e + 1) % 4], (px, pz) => Math.hypot(px - gap.x, pz - gap.z) < 3)
         }
         if (custom.stacks && ground !== 'crops' && rng.chance(0.6))
-          for (let j = rng.int(1, 4); j > 0; j--) this.put(custom.stacks, turned(at.x, at.z, yaw, rng.range(-0.3, 0.3) * wide, rng.range(-0.42, 0.42) * long), rng.range(0, 6.3))
+          for (let j = rng.int(1, 4); j > 0; j--)
+            this.put(custom.stacks, turned(at.x, at.z, yaw, rng.range(-0.3, 0.3) * wide, rng.range(-0.42, 0.42) * long), rng.range(0, 6.3))
       }
     }
   }
@@ -414,9 +471,17 @@ export function spanOf(c: Collider): number[] {
   s = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
   const { shape } = c
   const points: number[][] = []
-  if (shape.kind === 'hull') for (let i = 0; i < shape.points.length; i += 3) points.push([shape.points[i], shape.points[i + 1], shape.points[i + 2]])
+  if (shape.kind === 'hull')
+    for (let i = 0; i < shape.points.length; i += 3) points.push([shape.points[i], shape.points[i + 1], shape.points[i + 2]])
   else {
-    const h = shape.kind === 'box' ? shape.half : shape.kind === 'cylinder' ? [shape.radius, shape.halfHeight, shape.radius] : shape.kind === 'capsule' ? [shape.radius, shape.halfHeight + shape.radius, shape.radius] : [0.5, 0.5, 0.5]
+    const h =
+      shape.kind === 'box'
+        ? shape.half
+        : shape.kind === 'cylinder'
+          ? [shape.radius, shape.halfHeight, shape.radius]
+          : shape.kind === 'capsule'
+            ? [shape.radius, shape.halfHeight + shape.radius, shape.radius]
+            : [0.5, 0.5, 0.5]
     for (let i = 0; i < 8; i++) points.push([i & 1 ? h[0] : -h[0], i & 2 ? h[1] : -h[1], i & 4 ? h[2] : -h[2]])
   }
   for (const p of points) {

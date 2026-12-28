@@ -41,7 +41,7 @@ export interface LandGrass extends GrassGround {
   /** The ground or its cover changed here: look again. */
   refresh(minX: number, minZ: number, maxX: number, maxZ: number): void
   /** Fill everything around a point now. For loading screens. */
-  settle(x: number, z: number): void
+  settle(x: number, z: number, wanted?: (x: number, z: number, size: number) => boolean): void
   dispose(): void
 }
 
@@ -113,7 +113,7 @@ export function landGrass(render: RenderService, land: LandService, o: LandGrass
     sample: (xz) => map.sample(xz),
     update: (x, z) => map.update(x, z),
     refresh: (...box) => map.refresh(...box),
-    settle: (x, z) => map.settle(x, z),
+    settle: (x, z, wanted) => map.settle(x, z, wanted),
     dispose() {
       on = false
       map.dispose()

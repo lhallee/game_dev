@@ -19,6 +19,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "shot": "node tools/shot.ts",
+    "story": "node tools/story.ts",
     "playtest": "node tools/playtest.ts",
     "new-game": "node tools/new-game.ts",
     "world": "node tools/world.ts",

@@ -1,5 +1,6 @@
 import { clamp, hash01, lerp, smoothstep } from '@gf/core'
-import * as THREE from 'three/webgpu'
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
+import type { FloraWork } from './work.ts'
 
 /** Bark patterns, in the order their layers are stored. */
 export const BARKS = ['ridged', 'plates', 'smooth', 'birch', 'flaky', 'fibrous', 'rings', 'culm', 'waxy'] as const
@@ -134,11 +135,8 @@ const patterns: Record<BarkStyle, (u: number, v: number) => [number, number]> = 
   },
 }
 
-let cache: THREE.DataArrayTexture | null = null
-
-/** All barks as one texture array. R tone, G and B the surface normal, A height. */
-export function barkTexture(): THREE.DataArrayTexture {
-  if (cache) return cache
+/** The pixels of every bark, one layer after another. R tone, G and B the surface normal, A height. */
+export function paintBark(): Uint8Array<ArrayBuffer> {
   const n = SIZE
   const data = new Uint8Array(new ArrayBuffer(n * n * 4 * BARKS.length))
   const h = new Float32Array(n * n)
@@ -162,16 +160,33 @@ export function barkTexture(): THREE.DataArrayTexture {
         data[at + (y * n + x) * 4 + 2] = ((-dy * k * 0.5) / l + 0.5) * 255
       }
   })
-  const t = new THREE.DataArrayTexture(data, n, n, BARKS.length)
-  t.format = THREE.RGBAFormat
-  t.type = THREE.UnsignedByteType
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.magFilter = THREE.LinearFilter
-  t.minFilter = THREE.LinearMipmapLinearFilter
+  return data
+}
+
+let cache: DataArrayTexture | null = null
+
+/** All barks as one texture array. Paints them on the spot if they aren't ready, which takes half a second. */
+export function barkTexture(): DataArrayTexture {
+  cache ??= textureOf(paintBark())
+  return cache
+}
+
+/** Have the barks painted elsewhere, so that `barkTexture` finds them ready. */
+export async function readyBark(work: FloraWork): Promise<void> {
+  const bytes = cache ? null : await work.bark()
+  if (bytes) cache ??= textureOf(bytes)
+}
+
+function textureOf(data: Uint8Array<ArrayBuffer>): DataArrayTexture {
+  const t = new DataArrayTexture(data, SIZE, SIZE, BARKS.length)
+  t.format = RGBAFormat
+  t.type = UnsignedByteType
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.magFilter = LinearFilter
+  t.minFilter = LinearMipmapLinearFilter
   t.generateMipmaps = true
   t.anisotropy = 4
-  t.colorSpace = THREE.NoColorSpace
+  t.colorSpace = NoColorSpace
   t.needsUpdate = true
-  cache = t
   return t
 }

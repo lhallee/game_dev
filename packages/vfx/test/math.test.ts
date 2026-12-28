@@ -5,6 +5,7 @@ import { defineParticles } from '../src/index.ts'
 import { hitTime, motionAt, RECORD } from '../src/motion.ts'
 import { PaletteTable } from '../src/palette.ts'
 import { type EmitFrame, launch, maxLife, ParticleRing } from '../src/particles.ts'
+import { packSprites, spriteNames } from '../src/sprites.ts'
 import { at, scaled, tracks } from '../src/track.ts'
 
 describe('tracks', () => {
@@ -49,6 +50,18 @@ const frame = (o: Partial<EmitFrame> = {}): EmitFrame => ({
   ...o,
 })
 const context = (seed = 1) => ({ now: 0, origin: new Vector3(), wind: new Vector3(), palettes: new PaletteTable(), rng: new Rng(seed) })
+
+describe('sprites', () => {
+  it('packs any four so that a shader can take them apart', () => {
+    const list = ['snowflake', 'flake', 'star', 'rune4'] as const
+    const packed = packSprites(list)
+    // What `pickSprite` does on the GPU, where numbers are 32-bit floats.
+    expect(Math.fround(packed)).toBe(packed)
+    expect(list.map((_, i) => spriteNames[Math.floor(packed / 64 ** i) % 64])).toEqual(list)
+    expect(spriteNames.length).toBeLessThanOrEqual(64)
+    expect(() => packSprites(['glow', 'ember', 'spark', 'star', 'puff'])).toThrow(/at most four/)
+  })
+})
 
 describe('particle motion', () => {
   const stone = defineParticles({

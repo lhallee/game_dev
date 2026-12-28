@@ -116,7 +116,7 @@ function skin(
       .sub(fine.sub(0.5).mul(0.12)),
   )
   // Light soaks through smoke, so its shaded side stays soft and its edges glow a little.
-  const smoke = shade.lit(albedo, n, 0.7, o.position).mul(facing.oneMinus().pow(2).mul(0.35).add(1)).mul(lobe.mul(0.3).add(0.8))
+  const smoke = shade.lit(albedo, n, 0.7, o.position, 0.35).mul(facing.oneMinus().pow(2).mul(0.35).add(1)).mul(lobe.mul(0.3).add(0.8))
   const fire = shade.glow(f.row, t.oneMinus().clamp(0, 0.92)).mul(f.glow)
   // Fire has a drawn edge. Smoke starts firm and opens up as it thins, so it ends as haze instead of scraps.
   const thin = smoothstep(0, 0.65, f.erode)

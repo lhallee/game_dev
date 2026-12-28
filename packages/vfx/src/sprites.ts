@@ -65,8 +65,8 @@ export const spriteShapes = {
     const d = saturate(1 - Math.abs(v) * 14 * (0.12 + Math.abs(u))) * saturate(1 - Math.abs(u) * 2)
     return saturate(Math.max(a, b, c * 0.7, d * 0.7) + saturate(1 - len(x, y) * 3.4) * 0.8)
   },
-  smoke: puff(3, 7, 0.55),
-  smoke2: puff(11, 6, 0.6),
+  smoke: puff(3, 7, 0.32),
+  smoke2: puff(11, 6, 0.36),
   puff: puff(5, 8, 0.25),
   /** A soft bank of fog, wispy at the ends and without lumps. */
   bank: (x, y) => {
@@ -78,7 +78,7 @@ export const spriteShapes = {
   dust: (x, y) => {
     const d = len(x, y)
     const n = fbm2(x * 2.2 + 9, y * 2.2 - 4, { octaves: 5 }) * 0.5 + 0.5
-    return saturate(saturate(1 - d * 1.02) * 1.3 * (0.35 + n))
+    return saturate(saturate(1 - d * 1.02) * 1.3 * (0.62 + 0.6 * n))
   },
   /** A lick of flame: round base, whipping tip. */
   flame: (x, y) => {
@@ -208,6 +208,14 @@ export const spriteShapes = {
 export type SpriteName = keyof typeof spriteShapes
 export const spriteNames = Object.keys(spriteShapes) as SpriteName[]
 export const spriteIndex = (name: SpriteName) => spriteNames.indexOf(name)
+
+/** Up to four sprites as one number, for `pickSprite` to choose from in a shader. */
+export function packSprites(list: SpriteName | readonly SpriteName[]): number {
+  const names = typeof list === 'string' ? [list] : list
+  if (names.length > 4)
+    throw new Error(`A particle can use at most four sprites, not ${names.length}: ${names.join(', ')}. Leave some out.`)
+  return names.reduce((sum, name, i) => sum + spriteIndex(name) * 64 ** i, 0)
+}
 
 /**
  * All sprites as one texture array. Red is height, green is fine noise for

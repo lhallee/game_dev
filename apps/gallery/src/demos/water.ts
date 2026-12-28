@@ -4,7 +4,7 @@ import { procgenModule, props } from '@gf/procgen'
 import { Floats, landModule, noiseSource } from '@gf/world'
 import type * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
-import { lookFrom, num } from './lib/viewpoint.ts'
+import { enough, lookFrom, num } from './lib/viewpoint.ts'
 
 /** Extra URL parameters: `hour`, `wind` in m/s, `ice` (0..1), `seed`, and those of `lib/viewpoint.ts`. */
 export default demo({
@@ -52,6 +52,6 @@ export default demo({
         mesh.position.set(0, lift, 0).applyQuaternion(t.viewQuaternion).add(t.viewPosition)
       }
     })
-    await land.settled()
+    await land.settled(enough)
   },
 })

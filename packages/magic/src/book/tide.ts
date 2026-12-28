@@ -54,7 +54,14 @@ export const tidecall = defineSpell({
       depth: 3.4,
       carry: 0.85,
       hit: { hit: { damage: 46, knockback: 9, launch: 4, poise: 80, hitStop: 0.05, shake: 0.35 }, status: 90 },
-      trail: { mark: 0.85, markRadius: 2.6, impact: 9, radius: 2.6 },
+      trail: {
+        mark: 0.85,
+        markRadius: 2.6,
+        impact: 9,
+        radius: 2.6,
+        // The wave is the picture. An empty effect says so, or every spot would add a splash of its own, a hundred at once.
+        run: (c, l) => void c.fx({ at: l.at, scale: 2.6, seconds: 0.05 }),
+      },
       from: (c) => c.feet().addScaledVector(new Vector3(c.direction.x, 0, c.direction.z).normalize(), 1.2),
       look: roll,
     },
@@ -106,11 +113,12 @@ function roll(w: Wave) {
       size: 2,
       speed: 0.8,
     })
+    // In the hollow under the crest, well clear of the water. Closer in, wet surfaces reflect more light than a pixel can hold.
     .light({
-      at: [0, 3, 0],
+      at: [0, HEIGHT * 0.4, -HEIGHT * 0.6],
       bright: [
         [0, 0],
-        [0.5, 0.5],
+        [0.5, 0.6],
         [1, 0],
       ],
       reach: 18,
