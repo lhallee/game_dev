@@ -15,7 +15,7 @@ export default demo({
   about: 'The same jump, dash, landing, and blow, stiff on the left and alive on the right.',
   techniques: ['squash-stretch'],
   // Just after the sword connects.
-  shotAt: 3.02,
+  shotAt: 3.07,
   async setup(ctx) {
     const { game, look } = ctx
     await meadowStage(ctx, {
@@ -44,7 +44,7 @@ export default demo({
         { x: -HALF, squash: 0 },
         { x: HALF, squash: 1 },
       ],
-      () => surfaces.mesh(weapons.make({ type: 'greatsword', length: 1.75, seed: 4 })),
+      () => surfaces.mesh(weapons.make({ type: 'claymore', length: 1.6, seed: 4 })),
     )
     look([0.25, 1.95, 10.6], [0.25, 1.52, 0], 30)
 

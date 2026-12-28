@@ -161,7 +161,7 @@ class Reacher {
     this.yaw += Math.sign(off) * Math.max(0, Math.abs(off) - 0.45) * Math.min(1, dt * 2.6)
     game.world.need(this.e, Transform).quaternion.setFromAxisAngle(UP, this.yaw)
     body.lookAt(to)
-    body.express('joy')
+    body.express('wonder')
     body.reach(this.side, this.goal)
     body.reach(this.side === 'left' ? 'right' : 'left', null)
   }

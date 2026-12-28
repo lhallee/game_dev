@@ -246,7 +246,8 @@ export class Stepper {
         }
         // Leaves gently, crosses quickly, and is already slowing down when it lands.
         const e = t * t * (3 - 2 * t)
-        const h = now.lift * L * lerp(0.6, 1, Math.min(1, off * 2 + this.going))
+        // Higher when there is a step to clear.
+        const h = now.lift * L * lerp(0.6, 1, Math.min(1, off * 2 + this.going)) + Math.max(0, f.floor - f.from.y) * 0.55
         f.at.set(lerp(f.from.x, goal.x, e), lerp(f.from.y, f.floor, e) + Math.sin(Math.PI * t ** 0.8) * h, lerp(f.from.z, goal.z, e))
         f.fold = Math.sin(Math.PI * t ** 0.85) * lerp(0.35, 1, Math.min(1, this.pace))
         if (t >= 1) {

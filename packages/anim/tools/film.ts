@@ -4,9 +4,11 @@
  *
  *   node packages/anim/tools/film.ts out.png <scene> [from] [to] [frames] [view degrees] [distance]
  *
- * Scenes: the name of any enemy ('raider', 'pale-stalker'), or one of the
- * scripted ones below. `SIZE=260` sets the height of a frame. Good for judging
- * poses, timing, and contact. Judge materials and faces with `pnpm shot`.
+ * Scenes: the name of any enemy ('raider', 'pale-stalker'), of any look, or one
+ * of the scripted ones below. `HERO=hunter` picks who fights them, and
+ * `SIZE=260` sets the height of a frame. Good for judging poses, timing, and
+ * contact. Judge materials and faces with `pnpm shot`. For a game's own looks
+ * and enemies, put `--import ./games/my-game/src/looks.ts` after `node`.
  */
 import { writeFileSync } from 'node:fs'
 import { type Entity, Player, Transform } from '@gf/core'
@@ -17,8 +19,11 @@ import '../../ai/src/enemies/samples.ts'
 import '../../ai/src/life/samples.ts'
 import { Arena } from '../../ai/src/lab/arena.ts'
 import { Bot, skills } from '../../ai/src/lab/bot.ts'
+import { creatureAsset } from '../src/creature/asset.ts'
+import { isCreature, looks } from '../src/looks.ts'
 import { type AnimService, animModule } from '../src/module.ts'
 import { Look } from '../src/stage/look.ts'
+import { creatures, people } from './names.ts'
 import { Raster } from './raster.ts'
 import { floorTiles, meshes } from './skinned.ts'
 
@@ -64,7 +69,9 @@ export const scenes: Record<string, { set?: Parameters<typeof openSet>[0]; run: 
 if (import.meta.main) {
   const [out = 'film.png', name = 'raider', from = '0', to = '4', count = '12', view = '70', far = '8'] = process.argv.slice(2)
   const scene = scenes[name]
-  const set = await openSet(scene?.set)
+  const { HERO } = process.env
+  if (HERO && !looks.has(HERO)) throw new Error(`Nobody is called "${HERO}". There are: ${people().join(', ')}`)
+  const set = await openSet({ ...(HERO && { hero: HERO }), ...scene?.set })
   const { a, anim, render, hero } = set
   const { game } = a
   const { world } = game
@@ -72,10 +79,18 @@ if (import.meta.main) {
   let foe: Entity = -1
   if (!scene) {
     const { enemies } = await import('../../ai/src/enemies/define.ts')
-    const def = enemies.get(name)
-    if (!def) throw new Error(`No scene or enemy called "${name}". Enemies: ${[...enemies.keys()].join(', ')}`)
-    foe = a.ai.spawn(name, new THREE.Vector3(0, 0, -3), { target: hero } as never)
-    anim.dress(foe, anim.has(def.look ?? '') ? (def.look as string) : 'swordsman', { scale: def.scale ?? 1 })
+    const look = looks.get(name)
+    const body = look && isCreature(look) ? creatureAsset(look) : null
+    // A look that no enemy wears yet borrows the mind of one that moves the same way.
+    const mind = body?.kind !== 'beast' ? 'raider' : body.plan.wings.length ? 'dusk-wing' : 'ridge-wolf'
+    const def = enemies.get(name) ?? (look && enemies.get(mind))
+    if (!def)
+      throw new Error(
+        `No scene, enemy, or look called "${name}". Enemies: ${[...enemies.keys()].join(', ')}. Looks: ${[...people(), ...creatures()].join(', ')}`,
+      )
+    foe = a.ai.spawn(def.id, new THREE.Vector3(0, 0, -3), { target: hero } as never)
+    const worn = def.id === name ? (def.look ?? '') : name
+    anim.dress(foe, anim.has(worn) ? worn : 'swordsman', { scale: def.scale ?? 1 })
   }
   const bot = scene ? null : new Bot(game, hero, skills.expert, { flasks: 0, seed: 5 })
   const log: string[] = []

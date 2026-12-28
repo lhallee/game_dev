@@ -5,9 +5,9 @@
  *   node packages/anim/tools/pops.ts [names]
  */
 import { type Clip, clips } from '../src/clip/clip.ts'
-import '../src/clips/index.ts'
 import { BODY_BONES, HUMAN_BONES } from '../src/bones.ts'
-import { POSE_SIZE, restPose } from '../src/rig/pose.ts'
+import { restPose } from '../src/rig/pose.ts'
+import { motion } from './names.ts'
 
 /** Frames where a bone turns much farther than just before and just after. */
 export function pops(c: Clip, limit = 40): string[] {
@@ -27,7 +27,6 @@ export function pops(c: Clip, limit = 40): string[] {
         out.push(`${HUMAN_BONES[b]} turns ${v.toFixed(0)} deg at frame ${i + 1}/${n} (neighbors ${near.toFixed(0)})`)
     })
   }
-  void POSE_SIZE
   return out
 }
 
@@ -35,9 +34,7 @@ if (import.meta.main) {
   const names = process.argv[2]?.split(',') ?? [...clips.keys()]
   let bad = 0
   for (const name of names) {
-    const c = clips.get(name)
-    if (!c) throw new Error(`No clip "${name}"`)
-    const p = pops(c)
+    const p = pops(motion(name))
     if (p.length) {
       bad++
       console.log(`${name}: ${p.slice(0, 4).join('; ')}`)

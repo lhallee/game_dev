@@ -1,31 +1,36 @@
 import { clamp, tune } from '@gf/core'
-import { type Matrix4, Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import { Follow } from '../rig/smooth.ts'
 
 export const stretchTuning = tune('anim.stretch', {
   /** Share of its height a body loses for each m/s it lands or is hit with, and the most it can lose. */
-  impact: 0.013,
-  impactMost: 0.19,
+  impact: 0.018,
+  impactMost: 0.22,
   /** Share it gains for each m/s it leaves the ground with. */
-  leap: 0.012,
-  leapMost: 0.13,
+  leap: 0.017,
+  leapMost: 0.17,
   /** How fast it springs back, in swings per second, and how soon that dies down: 1 is without a bounce. */
   rate: 4.2,
   damping: 0.42,
   /** Drawn out along its path in the air: from this speed in m/s, by this share for each m/s more. */
   fast: 7,
-  pull: 0.011,
-  pullMost: 0.17,
+  pull: 0.015,
+  pullMost: 0.2,
 })
 const T = stretchTuning
 
 const d = new Vector3()
+const about = new Vector3()
+const dent = new Matrix4()
 /** The speed that carries the spring exactly as far as `peak`. */
 const kickFor = (peak: number) => {
   const z = Math.min(0.99, T.damping)
   const q = Math.sqrt(1 - z * z)
   return peak * T.rate * 2 * Math.PI * Math.exp((z / q) * Math.atan(q / z))
 }
+
+/** How hard each reaction flattens a body, as the speed of a blow in m/s. */
+export const BLOWS: Partial<Record<string, number>> = { flinch: 5, parried: 6, guardbreak: 7, stagger: 9, airborne: 12, wallsplat: 12 }
 
 /**
  * Squash and stretch that keeps volume: what the body loses in height it gains
@@ -38,6 +43,9 @@ export class Stretch {
   private readonly tall = new Follow()
   private readonly along = new Vector3(0, 1, 0)
   private pull = 0
+  /** Extra length along the way a blow went, and that way. */
+  private readonly dented = new Follow()
+  private readonly blow = new Vector3(0, 0, 1)
 
   constructor(amount = 1) {
     this.amount = amount
@@ -46,6 +54,12 @@ export class Stretch {
   /** Flatten on impact. `speed` is how fast it hit, in m/s. */
   impact(speed: number) {
     this.tall.kick(-kickFor(clamp(speed * T.impact, 0, T.impactMost)))
+  }
+  /** Flatten along the way of a blow, in character space. It is flattest at once, so a held frame shows it. */
+  hit(direction: Vector3, speed: number) {
+    if (direction.lengthSq() < 1e-6) return this.impact(speed)
+    this.blow.copy(direction).normalize()
+    this.dented.snap(-clamp(speed * T.impact, 0, T.impactMost))
   }
   /** Shoot upward: a jump, a launch. */
   spring(speed: number) {
@@ -58,6 +72,7 @@ export class Stretch {
   }
   reset() {
     this.tall.snap(0)
+    this.dented.snap(0)
     this.pull = 0
   }
   /** Current stretch along the height, for tests and tuning. */
@@ -66,17 +81,20 @@ export class Stretch {
   }
 
   /**
-   * Work out this frame's shape. `velocity` is in character space. The result
-   * scales about the feet, or about `center` for bodies in the air.
+   * Work out this frame's shape. `velocity` is in character space. `loose` is
+   * how freely the body draws out along its path, 0..1: falling, leaping, and
+   * dashing bodies do, running ones don't. It scales about a point `pivot`
+   * meters up: the feet when they stand on something.
    */
-  update(dt: number, velocity: Vector3, airborne: number, center: number, out: Matrix4) {
+  update(dt: number, velocity: Vector3, loose: number, pivot: number, out: Matrix4) {
     const tall = this.tall.to(0, T.rate, T.damping, dt)
     const speed = velocity.length()
-    // Falling and leaping bodies draw out along their path. Running ones hardly at all.
-    const want = clamp((speed - T.fast) * T.pull, 0, T.pullMost) * airborne
+    const want = clamp((speed - T.fast) * T.pull, 0, T.pullMost) * loose
     this.pull += (want - this.pull) * (1 - 0.5 ** (dt / 0.05))
     if (speed > 1) this.along.lerp(d.copy(velocity).multiplyScalar(1 / speed), 1 - 0.5 ** (dt / 0.04)).normalize()
-    shape(out, clamp(tall * this.amount, -0.42, 0.4), this.pull * this.amount, this.along, airborne > 0.5 ? center : 0)
+    shape(out, clamp(tall * this.amount, -0.42, 0.4), this.pull * this.amount, this.along, pivot)
+    const flat = clamp(this.dented.to(0, T.rate, T.damping, dt) * this.amount, -0.42, 0.4)
+    if (Math.abs(flat) > 1e-4) out.multiply(smear(dent, this.blow, 1 + flat, about.set(0, pivot, 0)))
   }
 }
 

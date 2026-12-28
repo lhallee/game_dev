@@ -12,6 +12,7 @@ import type { Ending, Performer, Surroundings } from '../play/performer.ts'
 import { Armory, type Arms } from './armory.ts'
 import { Look, type LookData } from './look.ts'
 import { buildAll, findLook, isBuilt, perform } from './make.ts'
+import { Trip } from './trip.ts'
 
 /** How much is spent on bodies, by how far away they are. Distances in meters. */
 export const detail = tune('anim.detail', {
@@ -53,6 +54,8 @@ export interface Body {
   fresh: boolean
   hidden: boolean
   distance: number
+  /** On its way with a clip that goes somewhere. */
+  trip: Trip | null
 
   /** Seconds since it last fought. */
   fought: number
@@ -131,6 +134,7 @@ export class Stage {
       fresh: true,
       hidden: false,
       distance: 0,
+      trip: null,
       fought: Number.POSITIVE_INFINITY,
       foe: null,
       locked: null,
@@ -160,6 +164,7 @@ export class Stage {
     b.performer?.object.removeFromParent()
     b.performer?.dispose()
     b.performer = null
+    b.trip = null
   }
 
   /** Make the body now. */
@@ -189,7 +194,7 @@ export class Stage {
     return p
   }
   private nameOf(l: LookData) {
-    return `${l.id}|${l.scale}|${l.squash}`
+    return `${l.id}|${l.scale}`
   }
 
   /** Bodies wait their turn, so that a crowd arriving never stops the game. */
@@ -377,6 +382,7 @@ export class Stage {
 
       const level = hidden || b.distance >= cut ? 1 : b.distance < detail.near ? 0 : b.distance < detail.far ? 1 : 2
       p.setLevel(level)
+      p.squash = b.look.squash
       b.owed += dt
       let every = b.distance < detail.half || player ? 1 : b.distance < detail.quarter ? 2 : b.distance < detail.eighth ? 4 : 8
       if (!hidden && b.distance > 7) {
@@ -396,9 +402,20 @@ export class Stage {
       around.ground = level === 0 ? this.ray : level === 1 ? this.terrain : null
       around.wind = this.wind
       p.update(b.owed, around)
+      if (p.trip === (b.trip?.playing ?? null)) b.trip?.posed(b.owed)
+      else b.trip = p.trip && new Trip(p.trip, p.stride, t.position, m?.yaw ?? p.yaw)
       b.owed = 0
     }
     this.cost = performance.now() - t0
+  }
+
+  /** Before each step of movement: some clips take their body along. */
+  carry(dt: number) {
+    const { world } = this.game
+    for (const { trip, entity } of this.bodies.values()) {
+      const t = trip && world.get(entity, Transform)
+      if (t) trip.step(dt, t, world.get(entity, Motor))
+    }
   }
 
   /** Work out how something moves from where it has been. */

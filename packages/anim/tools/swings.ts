@@ -5,7 +5,8 @@
  *   node packages/anim/tools/swings.ts out.png longsword [moves] [cast] [view]
  *
  * Columns run from the windup to the recovery. The red line is where the hit
- * test puts the weapon at that moment.
+ * test puts the weapon at that moment. For a game's own movesets and people,
+ * put `--import ./games/my-game/src/looks.ts` after `node`.
  */
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'

@@ -1,11 +1,15 @@
 import { clamp } from '@gf/core'
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { type Clip, findClip } from '../clip/clip.ts'
 import { swingClip } from '../clip/swing.ts'
 import { drawnOut, findAct, phasesFor, REST_OF } from './acts.ts'
 import type { Playing } from './animator.ts'
 import type { AttackCue, CastCue, Ending, Entrance, Performer, ReactionKind, Surroundings } from './performer.ts'
 import { Puppet } from './puppet.ts'
+import { BLOWS } from './stretch.ts'
+
+const UP = new Vector3(0, 1, 0)
+const h = new Vector3()
 
 /** Swings made from hit volumes, shared by everyone who fights the same way. */
 const swings = new Map<string, Clip>()
@@ -93,6 +97,10 @@ export class Actor extends Puppet implements Performer {
     if (c.markers.hit === undefined && !c.markers.jump) this.loose.add(p)
     return p
   }
+  get trip() {
+    const p = this.doing
+    return p?.clip.def.travel && !p.ended && (p.loop || p.time < p.clip.length) && this.clips.on('full') === p ? p : null
+  }
 
   private end(p: Playing, fade: number) {
     if (!p.ended && this.clips.on(p.layer) === p) this.clips.stop(p.layer, fade)
@@ -148,6 +156,7 @@ export class Actor extends Puppet implements Performer {
     const play = (name: string, o: Parameters<Puppet['play']>[1] = {}) => {
       this.reacting = this.play(name, { fade: 0.04, ...o })
     }
+    if (direction && BLOWS[kind]) this.stretch.hit(h.copy(direction).applyAxisAngle(UP, -this.yaw), BLOWS[kind])
     switch (kind) {
       case 'flinch':
         if (seconds > 0.45) play('hit-heavy', { seconds: Math.max(0.5, seconds * 1.1) })
@@ -381,10 +390,11 @@ export class Actor extends Puppet implements Performer {
     if (this.sunk > 0) this.sunk = Math.max(0, this.sunk - this.rising * dt)
     // A parry or a flinch interrupts a guard that is still up.
     if (this.guarding && !this.dead && (!this.raised || this.raised.ended) && !this.busy) this.raise(0.12)
-    // Legs take over from gestures as soon as there is somewhere to go.
+    // Legs take over from gestures as soon as there is somewhere to go, unless the clip itself does the walking.
+    const { trip } = this
     for (const p of this.loose) {
       if (p.ended) this.loose.delete(p)
-      else this.clips.move(p, this.travelling ? 'upper' : 'full')
+      else if (p !== trip) this.clips.move(p, this.travelling ? 'upper' : 'full')
     }
     super.update(dt, around)
   }

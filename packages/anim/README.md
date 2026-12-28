@@ -14,7 +14,7 @@ acts out `ai:act`, and shows moods by itself. Without a renderer it still loads 
 
 | `game.service('anim')` | |
 | --- | --- |
-| `of(e)` | The `Performer` drawing an entity: `act`, `play`, `express`, `say`, `lookAt`, `attach`, `socket`, `fade`... Undefined without a body |
+| `of(e)` | The `Performer` drawing an entity: `act`, `play`, `express`, `say`, `lookAt`, `reach`, `attach`, `socket`, `fade`... Undefined without a body |
 | `dress(e, look, { scale, death })` | Change or give a body, by id or by definition |
 | `wield(e, moveset, ...objects)` | Take a weapon in hand. Without objects, a fighter gets one that fits its moves |
 | `express(e, mood, seconds)`, `say(e, text)` | Faces. A mood nobody has drawn looks neutral |
@@ -73,7 +73,56 @@ defineClip({
 
 A pose gives places in meters for a person 1.7 m tall, as [right, up, forward], and angles in degrees. `src/clips` has plenty to copy from.
 
+What happens on top of the clips can be watched and switched off, body by body:
+
+| `Performer` | |
+| --- | --- |
+| `planted`, `footing` | Feet find steps, slopes, and rubble, and stay put. Where each one rests and how the ground slopes there |
+| `reach(side, { at, turn, weight })` | Keep a hand on something in the world, moving or not. Null lets go |
+| `squash` | How far jumps, landings, dashes, and blows bend the body: 0 not at all, 1 as drawn, 2 like rubber |
+| `swinging`, `strands(draw)` | Hair, cloth, ears, and tails. Gives the lines of points they are made of |
+
 Feel is in the tunables `anim.stretch`, `anim.detail`, and `anim.nerves`.
+
+## Motion capture
+
+`loadBvh(text, options)` turns a BVH file into a clip. It takes any names for the bones, any unit, and any axis up, and
+finds its way by the shape of the skeleton where names don't help.
+
+```ts
+const text = await (await fetch('captures/stroll.bvh')).text()
+loadBvh(text, { name: 'stroll', from: 1.2, to: 4.8, loop: true })
+game.service('anim').of(e)?.act('stroll')
+```
+
+| Option | |
+| --- | --- |
+| `from`, `to` | The part to keep, in seconds |
+| `loop` | Repeats without a seam. Finds the best place for it between `from` and `to` |
+| `feet` | Standing feet stay still and level. Default true |
+| `smooth` | How much tremble to take out, 0 to 1. Quick moves stay quick. Default 0.3 |
+| `travel` | False keeps the motion on the spot. Otherwise whoever acts it out is taken along, as far as walls allow |
+| `face` | Expression to wear |
+| `bones`, `up` | For files that are read wrong: `{ leftHand: 'Bone_12' }`, and the axis that points up |
+
+`new Recording(text)` cuts several clips from one file and gives its bare skeleton for drawing. `writeBvh(clip)` goes the
+other way, for changing one of our clips in Blender.
+
+A webcam works too. Bring a pose model that gives 33 landmarks in MediaPipe's order, in meters from the hips
+(MediaPipe calls them world landmarks). Nothing is loaded for you:
+
+```ts
+const recorder = new Recorder({ mirror: true })
+const body = game.service('anim').of(hero)
+body?.play(recorder.live, { loop: true }) // follows you while you move
+
+// For every picture that your pose model has looked at:
+recorder.add(result.worldLandmarks[0], video.currentTime)
+
+const clip = recorder.clip({ name: 'my-dance', loop: true }) // and now anyone can do it
+```
+
+Only load recordings that you have the right to use, and keep them in the game that uses them.
 
 ## Look at it without a GPU
 
@@ -89,9 +138,20 @@ These draw in software within seconds:
 | `film.ts out.png raider` | A headless fight |
 | `crowd.ts 60` | What a crowd costs the processor |
 
-Judge materials with `pnpm shot rigged-characters --query who=hunter,elder`.
+Looks and motion that a game defines work as well, under their own names. Load the file that defines them first:
+
+```bash
+node --import ./games/my-game/src/looks.ts packages/anim/tools/preview.ts out.png miller
+```
+
+Judge materials in a real picture. The gallery loads a game's file with `with`:
+
+```bash
+pnpm shot rigged-characters --query "who=miller,ice-wolf&with=games/my-game/src/looks.ts"
+```
+
+`motion-capture?who=miller` puts a recording on them.
 
 ## Not here yet
 
-Motion capture import, glTF and VRM models, ragdolls, and a cheaper body for large crowds: distant people use a simpler
-model of the same kind.
+glTF and VRM models, ragdolls, and a cheaper body for large crowds: distant people use a simpler model of the same kind.

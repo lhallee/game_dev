@@ -78,6 +78,7 @@ export function animModule(o: AnimOptions = {}): GameModule {
       }
       game.provide('anim', service)
       bind(game, s)
+      game.system('fixed', Order.fixed.movement - 1, 'anim:trips', (dt) => s.carry(dt))
       game.system('update', Order.update.anim, 'anim', (dt) => s.update(dt))
     },
     dispose() {

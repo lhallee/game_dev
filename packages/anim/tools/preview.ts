@@ -1,19 +1,23 @@
 /**
  * Contact sheet of characters, drawn in software. Fast enough to run after every change:
  *
- *   node packages/anim/tools/preview.ts out.png                every member of the cast
+ *   node packages/anim/tools/preview.ts out.png                everybody
  *   node packages/anim/tools/preview.ts out.png hunter,elder   some of them
  *   node packages/anim/tools/preview.ts out.png elder heads    close-ups of heads
  *   node packages/anim/tools/preview.ts out.png elder backs    surfaces seen from behind in magenta, which a GPU would not draw
+ *
+ * For people that a game has defined, load its file first:
+ *
+ *   node --import ./games/my-game/src/looks.ts packages/anim/tools/preview.ts out.png miller
  */
 import { writeFileSync } from 'node:fs'
-import { CAST } from '../src/cast.ts'
 import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
 import { facePainter } from './face.ts'
+import { people, person } from './names.ts'
 import { debug, Raster, type RasterMesh } from './raster.ts'
 
 const [out = 'preview.png', list = '', mode = 'full', detail = '1'] = process.argv.slice(2)
-const names = list ? list.split(',') : Object.keys(CAST)
+const names = list ? list.split(',') : people()
 
 const meshes = (m: CharacterModel): RasterMesh[] =>
   [m.head, m.rest].map((b) => ({
@@ -34,8 +38,7 @@ const perRow = heads ? 1 : 5
 const rows = Math.ceil(names.length / perRow)
 const r = new Raster(cw * views * Math.min(perRow, names.length), ch * rows)
 names.forEach((name, i) => {
-  const def = (CAST as Record<string, Parameters<typeof buildCharacter>[0]>)[name]
-  if (!def) throw new Error(`No cast member "${name}". Try: ${Object.keys(CAST).join(', ')}`)
+  const def = person(name)
   const t0 = performance.now()
   const m = buildCharacter(def, Number(detail))
   const ms = performance.now() - t0

@@ -35,8 +35,11 @@ export interface ClipDef {
    * and this offset is most of what makes a motion flow. Default 0.05 for keys.
    */
   lead?: number
-  /** Movement of the whole body: [time, right, up, forward, turn left in degrees]. Handed to the game rather than drawn. */
-  travel?: readonly (readonly [number, number, number, number, number?])[]
+  /**
+   * Movement of the whole body: [time, right, up, forward, turn left in degrees], easing from one to the next, or a
+   * function that writes [right, up, forward, turn left in radians]. Handed to the game rather than drawn.
+   */
+  travel?: readonly (readonly [number, number, number, number, number?])[] | ((time: number, out: Travel) => void)
   /** Which hands stay on a two-handed weapon. */
   grip?: 'one' | 'two'
   /** How well the feet hold the ground, for clips where they slide on purpose. Default 1. */
@@ -48,6 +51,9 @@ export interface ClipDef {
   /** The arms follow a path that matters more than how fast they have to turn for it. */
   exact?: boolean
 }
+
+/** Right, up, and forward in meters, and turn to the left in radians. */
+export type Travel = [right: number, up: number, forward: number, turn: number]
 
 /** How early each part of the body moves, as a share of `lead`. */
 const LEAD = new Float32Array(BODY_BONES)
@@ -222,11 +228,17 @@ export class Clip {
   }
 
   /** Where the whole body has traveled to at a time: right, up, forward in meters, and turn in radians. */
-  travelAt(time: number, out: [number, number, number, number] = [0, 0, 0, 0]): [number, number, number, number] {
+  travelAt(time: number, out: Travel = [0, 0, 0, 0]): Travel {
     const keys = this.def.travel
     out[0] = out[1] = out[2] = out[3] = 0
     if (!keys?.length) return out
     const flip = this.source ? -1 : 1
+    if (typeof keys === 'function') {
+      keys(time, out)
+      out[0] *= flip
+      out[3] *= flip
+      return out
+    }
     let i = 0
     while (i < keys.length - 2 && keys[i + 1][0] <= time) i++
     const a = keys[i]

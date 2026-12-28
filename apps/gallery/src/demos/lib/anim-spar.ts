@@ -163,7 +163,7 @@ export class Spar {
     this.game.time.hitStop(0.09 / this.game.time.baseScale)
     hero?.freeze(0, 0.01)
     wolf?.freeze(0, 0.045)
-    wolf?.flash(1, 0.95, 0.85, 0.9, 0.12)
+    wolf?.flash(1, 0.95, 0.85, 0.5, 0.07)
     this.onBlow?.(p, wolf?.socket('chest', w) ?? w)
   }
 }

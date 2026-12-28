@@ -9,12 +9,12 @@
  */
 import { Game, MemoryStorage, Rng, Transform } from '@gf/core'
 import { Motor } from '@gf/movement'
-import { CAST } from '../src/cast.ts'
 import { animModule } from '../src/module.ts'
 import { Look } from '../src/stage/look.ts'
 import { fakeRender } from './film.ts'
+import { people } from './names.ts'
 
-const [count = '60', names = Object.keys(CAST).join(',')] = process.argv.slice(2)
+const [count = '60', names = people().join(',')] = process.argv.slice(2)
 const looks = names.split(',')
 const game = new Game({ id: 'crowd', storage: new MemoryStorage() })
 game.provide('render' as never, fakeRender() as never)

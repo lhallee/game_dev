@@ -45,7 +45,7 @@ export class Windy {
     const { world } = game
     this.runner = world.spawn(at(ENDS[0], 0, 0.35), Motor({ profile: 'hero', yaw: -Math.PI / 2 }), Look({ id: 'traveler' }))
     this.dog = world.spawn(
-      at(ENDS[0] - 0.6, 0, 1.15),
+      at(ENDS[0] - 0.6, 0, -0.45),
       Motor({ profile: 'beast', yaw: -Math.PI / 2, radius: 0.24, height: 0.9 }),
       Look({ id: 'hound' }),
     )
@@ -66,11 +66,11 @@ export class Windy {
     const way = lap % 2 === 0 ? 1 : -1
     // Off at a run, a hard stop, a quick look back over the shoulder, and a turn to face us.
     this.run(this.runner, ENDS[way > 0 ? 1 : 0], 0.35, way, t < 1.7, t < 2.35 ? -way * 90 : t < 3.1 ? way * 120 : -way * 150)
-    this.run(this.dog, ENDS[way > 0 ? 1 : 0] - way * 1.2, 0.8, way, t > 0.25 && t < 1.9, -way * 118)
-    // The captain turns into the wind, and away again.
+    this.run(this.dog, ENDS[way > 0 ? 1 : 0] - way * 1.2, -0.45, way, t > 0.25 && t < 1.9, -way * 118)
+    // The captain turns away from the wind, and into it as the runner comes back.
     const m = this.motor(this.captain)
     m.intent.move.set(0, 0, 0)
-    m.intent.face = (Math.floor((this.time + 1.4) / 3.6) % 2 === 0 ? 118 : -128) * DEG
+    m.intent.face = (Math.floor((this.time - 0.12) / LAP) % 2 === 0 ? -128 : 118) * DEG
     if (lap !== this.shook && t > 2.7) {
       this.shook = lap
       this.game.service('anim').of(this.dog)?.play('shake')

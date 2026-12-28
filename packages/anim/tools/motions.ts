@@ -5,14 +5,16 @@
  *   node packages/anim/tools/motions.ts out.png wolf,boar walk,run,bite,death 8
  *
  * `idle`, `walk`, `trot`, `run`, and `fly` move the body along; every other
- * name is an act from `creature/acts.ts`. `SIZE=140` sets the height of a
- * frame and `VIEW=90` where the camera stands (90 is the left side, 0 the front).
+ * name is an act: one of `motions`, or a word that gameplay has for it.
+ * `SIZE=140` sets the height of a frame and `VIEW=90` where the camera stands
+ * (90 is the left side, 0 the front). For a game's own creatures and motions,
+ * put `--import ./games/my-game/src/looks.ts` after `node`.
  */
 import { writeFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { creatureAsset } from '../src/creature/asset.ts'
-import { PRESETS } from '../src/creature/presets.ts'
 import { Beast } from '../src/play/beast.ts'
+import { creature, noMotion } from './names.ts'
 import { Raster } from './raster.ts'
 import { floorTiles, meshes } from './skinned.ts'
 
@@ -26,8 +28,8 @@ const view = (Number(process.env.VIEW ?? 90) * Math.PI) / 180
 const r = new Raster(cw * n, size * acts.length * names.length)
 let row = 0
 for (const name of names) {
-  const asset = creatureAsset(PRESETS[name])
-  if (asset.kind !== 'beast') throw new Error(`${name} is a person inside. Use tools/film.ts for it.`)
+  const asset = creatureAsset(creature(name))
+  if (asset.kind !== 'beast') throw new Error(`"${name}" moves like a person. Use tools/strip.ts or tools/film.ts for it.`)
   for (const act of acts) {
     const b = new Beast(asset, { seed: 3 })
     const m = b.state
@@ -48,7 +50,7 @@ for (const name of names) {
     // Settle into the gait first.
     for (let i = 0; i < 100; i++) step()
     const p = pace === undefined && act !== 'hover' ? b.act(act) : null
-    if (pace === undefined && act !== 'hover' && !p) console.log(`${name} has no motion for "${act}"`)
+    if (pace === undefined && act !== 'hover' && !p) throw noMotion(name, act)
     const long = p
       ? p.clip.loop
         ? p.clip.length

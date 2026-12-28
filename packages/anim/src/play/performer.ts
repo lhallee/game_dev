@@ -1,10 +1,20 @@
 import type { Object3D, Quaternion, Vector3 } from 'three'
+import type { Side } from '../bones.ts'
 import type { Clip } from '../clip/clip.ts'
 import type { SwingShape } from '../clip/swing.ts'
 import type { WindAt } from '../rig/cloth.ts'
-import type { GroundAt } from '../rig/ik.ts'
+import type { Footing, GroundAt } from '../rig/ik.ts'
 import type { Playing, PlayOptions } from './animator.ts'
 import type { MoveState } from './locomotion.ts'
+
+/** Where a hand should be, in world coordinates. */
+export interface HandGoal {
+  at: Vector3
+  /** A handle's direction, with the grip running along its +Y. Without it, the open hand reaches until its fingertips touch `at`. */
+  turn?: Quaternion | null
+  /** 0..1 */
+  weight: number
+}
 
 /** What surrounds a body this frame. */
 export interface Surroundings {
@@ -61,6 +71,16 @@ export interface Performer {
   readonly state: MoveState
   /** Ready to fight: weapon up, or head low. */
   alert: boolean
+  /** Liveliness of squash and stretch: 0 is realistic, 1 is an anime hero, 2 is rubber. */
+  squash: number
+  /** Feet find the ground under them. Off, they stay where the animation puts them. */
+  planted: boolean
+  /** Hair, cloth, ears, and tails swing. Off, they keep their resting shape. */
+  swinging: boolean
+  /** Lines of points through everything that swings, root to tip, in the world. For drawing how it works. */
+  strands(draw: (points: Vector3[], kind: string) => void): void
+  /** Where its feet rest: left and right, or one for each leg. */
+  readonly footing: readonly Footing[]
   /** Hears about footfalls, `hit`, and other named moments of the clips it plays. */
   onEvent: ((name: string, playing: Playing | null) => void) | null
 
@@ -72,6 +92,10 @@ export interface Performer {
    */
   act(name: string | null, seconds?: number): Playing | null
   stop(fade?: number): void
+  /** An act under way that goes somewhere, such as a recorded walk. `clip.travelAt(time)` says where, and the stage takes the body along. */
+  readonly trip: Playing | null
+  /** How far it gets with a step, next to the 1.7 m adult that clips are made for. */
+  readonly stride: number
 
   attack(a: AttackCue): Playing | null
   /** Combat has reached this phase of the attack. Keeps the motion exactly in step. */
@@ -104,6 +128,8 @@ export interface Performer {
   /** Turn the chest or head so an attack or spell points this way. A world direction, or null. */
   aimAt(direction: Vector3 | null): void
 
+  /** Keep a hand on something in the world: a lever, a railing, a moving light. Null lets go. Bodies without hands ignore it. */
+  reach(side: Side, goal: HandGoal | null): void
   /** Take a weapon in hand. `kind` is a key of `holds`. Bodies without hands ignore it. */
   wield(kind: string, ...objects: (Object3D | null)[]): void
   /** Fix something to the body. Sockets are `handR`, `handL`, `back`, `hip`, `head`, and whatever else it has. Gives a function that takes it off. */

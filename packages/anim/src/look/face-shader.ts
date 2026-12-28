@@ -150,7 +150,11 @@ export function drawFace(f: FaceNodes, pos: N, skin: N): { color: N; rough: N; g
   const r = length(q).toVar()
   const up = q.y.mul(0.5).add(0.5)
   const topShade = smoothstep(-0.62, 0.04, ey.sub(U))
-  const white = mix(vec3(0.93, 0.93, 0.95), vec3(0.5, 0.53, 0.68), topShade.mul(0.72)).mul(mix(1, 0.86, smoothstep(0.55, 1, abs(ex))))
+  // Beside dark skin, the same white looks like a lamp.
+  const calm = mix(0.7, 1, smoothstep(0.05, 0.42, dot(skin, vec3(0.3, 0.59, 0.11))))
+  const white = mix(vec3(0.93, 0.93, 0.95), vec3(0.5, 0.53, 0.68), topShade.mul(0.72))
+    .mul(mix(1, 0.86, smoothstep(0.55, 1, abs(ex))))
+    .mul(calm)
   const spoke = sin(
     atan(q.y, q.x)
       .mul(17)

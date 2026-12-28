@@ -1,5 +1,5 @@
 import { clamp, lerp, smoothstep } from '@gf/core'
-import { Quaternion, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES, type Side, sideSign } from '../bones.ts'
 import { PLANT, type Pose } from './pose.ts'
 import { qAxis, qBetween, qLerp, qMul, qRot } from './quat.ts'
@@ -20,6 +20,7 @@ const bc = new Vector3()
 const at = new Vector3()
 const axis = new Vector3()
 const side = new Vector3()
+const back = new Vector3()
 const r0 = new Float32Array(4)
 const r1 = new Float32Array(4)
 const r2 = new Float32Array(4)
@@ -122,6 +123,7 @@ export const reachLeg = (rig: Rig, s: Side, target: Vector3, o?: LimbOptions) =>
 const p1 = new Vector3()
 const q1 = new Quaternion()
 const q2 = new Quaternion()
+const basis = new Matrix4()
 
 /**
  * Put a hand around something: the handle's center at `target`, running along
@@ -135,6 +137,73 @@ export function gripHand(rig: Rig, s: Side, target: Vector3, turn: Quaternion | 
   else rig.rotation(hand, q1)
   p1.copy(socket.at).applyQuaternion(q1)
   return reachArm(rig, s, p1.multiplyScalar(-1).add(target), { weight, turn: turn ? q1 : null })
+}
+
+/** How far an open hand can reach, from the shoulder to the fingertips. */
+const armLength = (rig: Rig, s: Side) => {
+  const { offset } = rig.shape
+  const long = (b: number) => Math.hypot(offset[b * 3], offset[b * 3 + 1], offset[b * 3 + 2])
+  return long(bone(s, 'LowerArm')) + long(bone(s, 'Hand')) + HAND * rig.shape.height
+}
+/** From the wrist to the fingertips, as a share of the body's height. */
+const HAND = 0.098
+
+/** Turn and bend the chest to help a hand get to `target`. Call it before the head looks anywhere. */
+export function leanTo(rig: Rig, s: Side, target: Vector3, weight = 1) {
+  if (weight <= 0) return
+  rig.position(bone(s, 'UpperArm'), a)
+  b.subVectors(target, a)
+  const flat = Math.hypot(b.x, b.z)
+  // Nothing within easy reach needs the whole body.
+  const strain = smoothstep(0.55, 1.15, b.length() / armLength(rig, s)) * weight
+  if (strain <= 0) return
+  qRot(r0, 0, rig.q, B.upperChest * 4, 0, 0, -1)
+  let yaw = Math.atan2(-b.x, -b.z) - Math.atan2(-r0[0], -r0[2])
+  yaw -= Math.round(yaw / (2 * Math.PI)) * 2 * Math.PI
+  // The reaching shoulder goes first, so even straight ahead there is some turn.
+  yaw = clamp(yaw * 0.3 - sideSign(s) * -0.16, -0.62, 0.62)
+  const down = Math.atan2(-b.y, flat + 0.25 * rig.shape.height)
+  aimSpine(rig, clamp(-down * 0.85 - 0.07, -0.75, 0.16) * strain, yaw * strain)
+}
+
+/** Reach out with an open hand, so its fingertips arrive at `target`. Gives the distance left over in meters. */
+export function reachOut(rig: Rig, s: Side, target: Vector3, weight = 1): number {
+  if (weight <= 0) return 0
+  const upper = bone(s, 'UpperArm')
+  const collar = bone(s, 'Shoulder')
+  const k = rig.shape.height
+  rig.position(upper, a)
+  at.subVectors(target, a)
+  // The shoulder rises toward whatever is almost out of reach.
+  const strain = smoothstep(0.75, 1.1, at.length() / armLength(rig, s)) * weight
+  at.normalize()
+  if (strain > 0) {
+    rig.position(collar, b)
+    ab.subVectors(a, b).normalize()
+    bc.copy(ab)
+      .addScaledVector(at, 0.4 * strain)
+      .normalize()
+    qBetween(r0, 0, ab.x, ab.y, ab.z, bc.x, bc.y, bc.z)
+    qMul(r1, 0, r0, 0, rig.q, collar * 4)
+    rig.setRotation(collar, r1)
+    rig.position(upper, a)
+    at.subVectors(target, a).normalize()
+  }
+  // Fingers point at it, with the palm down and a little inward, and the wrist bent back.
+  const out = sideSign(s)
+  axis.set(-out * 0.45, -0.9, 0.1).addScaledVector(at, 0.35)
+  axis.addScaledVector(at, -axis.dot(at)).normalize()
+  bc.copy(at).addScaledVector(axis, -0.16).normalize()
+  side.copy(axis).addScaledVector(bc, -axis.dot(bc)).normalize()
+  p1.copy(bc).multiplyScalar(out)
+  const up = side.negate()
+  basis.makeBasis(p1, up, t.crossVectors(p1, up))
+  q1.setFromRotationMatrix(basis)
+  // The elbow hangs under the arm.
+  axis.set(out * 0.35, -1, 0.35)
+  c.copy(target).addScaledVector(bc, -HAND * k)
+  p1.copy(c)
+  return reachArm(rig, s, p1, { weight, turn: q1, pole: axis.clone() })
 }
 
 /**
@@ -321,6 +390,22 @@ interface Foot {
   offYaw: number
   /** Extra lift while hurrying to a new spot. */
   hop: number
+  /** Height of the ground when it was last looked at, to tell a moving floor from a new step. */
+  floor: number
+  /** Where the animation wanted the foot last frame, in the world. */
+  wasX: number
+  wasZ: number
+  readonly contact: Footing
+}
+
+/** Where a foot meets the ground: for dust, prints, and debug drawings. */
+export interface Footing {
+  /** Under the ball of the foot, in the world. */
+  readonly at: Vector3
+  /** Which way the ground faces there. */
+  readonly normal: Vector3
+  /** Standing, rather than on its way to the next spot. */
+  down: boolean
 }
 
 export interface FeetOptions {
@@ -354,15 +439,26 @@ export class Feet {
     offZ: 0,
     offYaw: 0,
     hop: 0,
+    floor: Number.NaN,
+    wasX: 0,
+    wasZ: 0,
+    contact: { at: new Vector3(), normal: new Vector3(0, 1, 0), down: false },
   }))
   private readonly ankle = [new Vector3(), new Vector3()]
   private readonly turn = [new Quaternion(), new Quaternion()]
   private fresh = true
+  /** Height of the character's own ground last frame. */
+  private wasY = 0
 
   /** Forget where the feet were, after a teleport. */
   reset() {
     this.fresh = true
   }
+  /** Left and right, as of the last frame. */
+  get footing(): readonly Footing[] {
+    return this.contacts
+  }
+  private readonly contacts = this.feet.map((f) => f.contact)
 
   /** Remember where the animation put the feet. Call it before anything leans or shifts the body. */
   capture(rig: Rig) {
@@ -370,6 +466,22 @@ export class Feet {
       rig.position(bone(s, 'Foot'), this.ankle[i])
       rig.rotation(bone(s, 'Foot'), this.turn[i])
     })
+  }
+
+  /** How far back a foot has to land for its toes to clear the next step. Leaves the way there in `back`. */
+  private toeRoom(i: number, x: number, z: number, y: number, k: number, cos: number, sin: number, ground: GroundAt) {
+    if (!ground(x, y + 0.5 * k, z, hit)) return
+    const floor = hit.y
+    side.set(0, 0, -1).applyQuaternion(this.turn[i])
+    const l = Math.hypot(side.x, side.z) || 1
+    const dx = (side.x * cos + side.z * sin) / l
+    const dz = (side.z * cos - side.x * sin) / l
+    for (let by = 0; by <= 0.12; by += 0.03) {
+      const reach = (TOES - by) * k
+      if (ground(x + dx * reach, y + 0.5 * k, z + dz * reach, hit) && hit.y - floor > 0.05 * k && hit.y - floor < 0.5 * k) continue
+      back.set(-dx * by * k, 0, -dz * by * k)
+      return
+    }
   }
 
   /** `at` and `yaw` place the character in the world. */
@@ -382,6 +494,11 @@ export class Feet {
     const soles = SIDES.map((s) => rig.shape.bindP[bone(s, 'Foot') * 3 + 1])
     let lowest = Infinity
     let pull = 0
+    // Climbing a stair lifts the body in a moment. Feet and hips answer to the world, not to that.
+    const climbed = this.fresh ? 0 : (at.y - this.wasY) * level
+    this.wasY = at.y
+    let carried = 0
+    let standing = 0
     SIDES.forEach((_, i) => {
       const f = this.feet[i]
       const p = this.ankle[i]
@@ -416,15 +533,19 @@ export class Feet {
           f.hop = clamp(Math.hypot(dx, dz) * 0.5, 0.03, 0.09) * k
         }
       } else {
+        // About to land with its toes in the next step? Then come down a little farther back.
+        back.set(0, 0, 0)
+        if (ground && plant > 0.1 && lockStrength > 0 && !this.fresh) this.toeRoom(i, wx, wz, at.y, k, cos, sin, ground)
         const settle = 0.5 ** (dt / 0.035)
-        f.offX *= settle
-        f.offZ *= settle
+        f.offX = back.x + (f.offX - back.x) * settle
+        f.offZ = back.z + (f.offZ - back.z) * settle
         f.offYaw *= settle
-        if (down && Math.hypot(f.offX, f.offZ) < 0.02 * k && Math.abs(f.offYaw) < 0.1) {
+        if (down && Math.hypot(f.offX - back.x, f.offZ - back.z) < 0.02 * k && Math.abs(f.offYaw) < 0.1) {
           f.held = true
           f.x = wx + f.offX
           f.z = wz + f.offZ
           f.yaw = yaw + f.offYaw
+          f.floor = Number.NaN
         }
       }
       f.hop = toward(f.hop, 0, 0.05, dt)
@@ -435,6 +556,7 @@ export class Feet {
       let rise = 0
       let nx = 0
       let nz = 0
+      let moved = 0
       if (ground && level > 0 && ground(gx, at.y + 0.5 * k, gz, hit)) {
         const h = hit.y - at.y
         if (h > -0.75 * k && h < 0.65 * k) {
@@ -442,12 +564,33 @@ export class Feet {
           // To character space.
           nx = hit.nx * cos - hit.nz * sin
           nz = hit.nx * sin + hit.nz * cos
+          // The same spot at another height means the floor itself moved: a lift, a boat, a bridge.
+          if (f.held && Math.abs(hit.y - f.floor) < 0.2 * k) moved = hit.y - f.floor
+          f.floor = hit.y
+          // A foot on its way lifts over what is just ahead of it, and over the edge it is leaving.
+          const [dx, dz] = [wx - f.wasX, wz - f.wasZ]
+          const far = Math.hypot(dx, dz)
+          if (plant < 0.5 && !this.fresh && far > 0.2 * dt)
+            for (const reach of STRIDE) {
+              if (!ground(gx + (dx / far) * reach * k, at.y + 0.5 * k, gz + (dz / far) * reach * k, hit)) continue
+              const e = hit.y - at.y
+              if (e > rise && e < 0.5 * k) rise = e
+            }
         }
       }
+      f.wasX = wx
+      f.wasZ = wz
+      if (f.held) {
+        carried += moved
+        standing++
+      }
       const quick = this.fresh ? 0 : 1
-      f.rise = quick ? toward(f.rise, rise * level, plant > 0.5 ? 0.022 : 0.05, dt) : rise * level
+      f.rise = quick ? toward(f.rise - climbed + moved, rise * level, plant > 0.5 ? 0.022 : 0.04, dt) : rise * level
       f.nx = quick ? toward(f.nx, nx, 0.05, dt) : nx
       f.nz = quick ? toward(f.nz, nz, 0.05, dt) : nz
+      f.contact.at.set(gx, at.y + f.rise, gz)
+      f.contact.normal.set(f.nx * cos + f.nz * sin, Math.sqrt(Math.max(0, 1 - f.nx * f.nx - f.nz * f.nz)), f.nz * cos - f.nx * sin)
+      f.contact.down = plant > 0.5
       const heavy = 0.15 + plant
       pull += heavy
       // Hips go where the lower foot needs them, but a foot in the air gets less of a say.
@@ -458,7 +601,7 @@ export class Feet {
     // Stand a little into a slope rather than hanging from the higher foot.
     const higher = Math.max(this.feet[0].rise, this.feet[1].rise)
     const want = clamp(lerp(lowest, higher, 0.18), -limit, limit)
-    this.drop = this.fresh ? want : toward(this.drop, want, 0.055, dt)
+    this.drop = this.fresh ? want : toward(clamp(this.drop - climbed + carried / Math.max(1, standing), -limit, limit), want, 0.055, dt)
     this.fresh = false
     if (Math.abs(this.drop) > 1e-4) rig.shift(0, this.drop, 0)
 
@@ -466,6 +609,7 @@ export class Feet {
       const f = this.feet[i]
       const p = this.ankle[i]
       const plant = clamp(pose[PLANT + i], 0, 1) * level
+      if (level === 0 && Math.abs(f.rise) + Math.abs(f.offX) + Math.abs(f.offZ) < 1e-4 && Math.abs(this.drop) < 1e-4) return
       // Offsets back into character space.
       const ox = f.offX * cos - f.offZ * sin
       const oz = f.offX * sin + f.offZ * cos
@@ -496,6 +640,11 @@ export class Feet {
     })
   }
 }
+
+/** Meters ahead of and behind a moving foot to look for edges. */
+const STRIDE = [0.1, 0.2, -0.12]
+/** Meters from the ball of the foot to the tip of the boot. */
+const TOES = 0.105
 
 /** Where a hand's palm or a foot's sole rests, in character space. */
 export function tipOf(rig: Rig, s: Side, limb: 'hand' | 'foot', out = new Vector3()): Vector3 {

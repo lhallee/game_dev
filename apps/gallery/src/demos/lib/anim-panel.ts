@@ -15,6 +15,8 @@ export interface Panel {
   choice(options: Record<string, string>, picked: string, change: (id: string) => void): Control
   slider(label: string, o: { min: number; max: number; step?: number; value: number; unit?: string }, change: (v: number) => void): Control
   button(label: string, press: () => void): Control
+  /** Take a file from the visitor: dropped anywhere on the page, or chosen by hand. `ending` is like '.bvh'. */
+  file(label: string, ending: string, read: (text: string, name: string) => void): Control
   /** Start another row of controls. */
   row(): void
   /** A line of its own under the caption, for numbers that change. */
@@ -136,6 +138,35 @@ export function panel(title: string, caption: string): Panel {
       const b = press(label, false, line)
       b.addEventListener('click', act)
       return { set: (v) => void (b.textContent = String(v)), hide: (h) => void (b.style.display = h ? 'none' : '') }
+    },
+    file(label, ending, read) {
+      const zone = press(label, false, line)
+      zone.style.outline = '1.5px dashed rgba(255,255,255,.6)'
+      zone.style.outlineOffset = '-4px'
+      zone.style.padding = '12px 18px'
+      const input = make('input', 'display:none', '', line)
+      input.type = 'file'
+      input.accept = ending
+      const take = async (file: File | undefined) => {
+        if (file) read(await file.text(), file.name)
+      }
+      zone.addEventListener('click', () => input.click())
+      input.addEventListener('change', () => {
+        void take(input.files?.[0])
+        // So that choosing the same file again counts as a change.
+        input.value = ''
+      })
+      addEventListener('dragover', (e) => {
+        e.preventDefault()
+        light(zone, true)
+      })
+      addEventListener('dragleave', () => light(zone, false))
+      addEventListener('drop', (e) => {
+        e.preventDefault()
+        light(zone, false)
+        void take((e as DragEvent).dataTransfer?.files[0])
+      })
+      return { set: (v) => void (zone.textContent = String(v)), hide: (h) => void (zone.style.display = h ? 'none' : '') }
     },
   }
 }

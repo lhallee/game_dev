@@ -98,11 +98,11 @@ const L_UPPER = REFERENCE.offsets[B.rightLowerArm].length()
 const L_FORE = REFERENCE.offsets[B.rightHand].length()
 const L_THIGH = REFERENCE.offsets[B.rightLowerLeg].length()
 const L_SHIN = REFERENCE.offsets[B.rightFoot].length()
-const ANKLE = joint(B.rightFoot)
+export const ANKLE = joint(B.rightFoot)
 const STANCE = joint(B.rightUpperLeg).x
 /** Ball and heel relative to the ankle. */
-const BALL = new Vector3(0, -ANKLE.y, -0.105)
-const HEEL = new Vector3(0, -ANKLE.y, 0.045)
+export const BALL = new Vector3(0, -ANKLE.y, -0.105)
+export const HEEL = new Vector3(0, -ANKLE.y, 0.045)
 
 /** Standing easy. Anything a pose leaves out comes from here. */
 export const STAND = {
@@ -195,7 +195,7 @@ export function flipPose(d: PoseDef): PoseDef {
 }
 
 /** Rotation of a limb bone from its direction and its hinge axis. */
-function aimLimb(dir: Vector3, hinge: Vector3, side: number, out: Quaternion): Quaternion {
+export function aimLimb(dir: Vector3, hinge: Vector3, side: number, out: Quaternion): Quaternion {
   // In the zero pose the arm runs along side * X and its elbow turns about side * Y.
   ax.copy(dir).multiplyScalar(side)
   ay.copy(hinge).addScaledVector(dir, -hinge.dot(dir)).normalize().multiplyScalar(side)
@@ -225,6 +225,31 @@ export function bend(from: Vector3, to: Vector3, a: number, b: number, pole: Vec
   side.normalize()
   mid.copy(from).addScaledVector(d, x).addScaledVector(side, h)
   return from.clone().addScaledVector(d, len)
+}
+
+/** How a collarbone turns when its arm points along `dir`: it goes along with a raised or reaching arm. */
+export function collarbone(chest: Quaternion, dir: Vector3, side: number, shrug: ArmPose['shrug'], out = new Quaternion()): Quaternion {
+  const local = vC.copy(dir).applyQuaternion(qA.copy(chest).invert())
+  const up = smoothstep(-0.25, 1, local.y) * 26 + (shrug?.[0] ?? 0)
+  const fwd = clamp(-local.z, -0.6, 1) * 13 * smoothstep(-1.1, -0.2, local.y) + (shrug?.[1] ?? 0)
+  return out
+    .copy(chest)
+    .multiply(q1.setFromAxisAngle(Z, up * DEG * side))
+    .multiply(q1.setFromAxisAngle(Y, fwd * DEG * side))
+}
+
+/** Which way the elbow turns for an arm along `u` and then `f`. A straight arm has no bend to read, so its elbow is taken to point down and back. */
+export function elbowHinge(u: Vector3, f: Vector3, chest: Quaternion, side: number, out = new Vector3()): Vector3 {
+  out.crossVectors(u, f)
+  const straight = smoothstep(0.12, 0.02, out.length())
+  vA.set(0.3 * side, -0.3, 0.9).applyQuaternion(chest)
+  vA.addScaledVector(u, -vA.dot(u)).normalize()
+  vB.crossVectors(vA, u).normalize()
+  return out
+    .normalize()
+    .multiplyScalar(1 - straight)
+    .addScaledVector(vB, straight)
+    .normalize()
 }
 
 const vA = new Vector3()
@@ -287,14 +312,7 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
     const hinge = new Vector3()
 
     const shoulder = (dir: Vector3) => {
-      // The collarbone goes along with a raised or reaching arm.
-      const local = vC.copy(dir).applyQuaternion(qA.copy(chest).invert())
-      const up = smoothstep(-0.25, 1, local.y) * 26 + (a.shrug?.[0] ?? 0)
-      const fwd = clamp(-local.z, -0.6, 1) * 13 * smoothstep(-1.1, -0.2, local.y) + (a.shrug?.[1] ?? 0)
-      const g = chest
-        .clone()
-        .multiply(q1.setFromAxisAngle(Z, up * DEG * x))
-        .multiply(q1.setFromAxisAngle(Y, fwd * DEG * x))
+      const g = collarbone(chest, dir, x, a.shrug)
       put(ids[0], g, B.upperChest)
       return vA.copy(offset(ids[1], vD)).applyQuaternion(g).add(P[ids[0]]).clone()
     }
@@ -316,17 +334,7 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
         .applyQuaternion(chest)
       shoulder(u)
     }
-    hinge.crossVectors(u, f)
-    const straight = smoothstep(0.12, 0.02, hinge.length())
-    // A straight arm has no hinge to read, so assume the elbow points down and back.
-    vA.set(0.3 * x, -0.3, 0.9).applyQuaternion(chest)
-    vA.addScaledVector(u, -vA.dot(u)).normalize()
-    vB.crossVectors(vA, u).normalize()
-    hinge
-      .normalize()
-      .multiplyScalar(1 - straight)
-      .addScaledVector(vB, straight)
-      .normalize()
+    elbowHinge(u, f, chest, x, hinge)
 
     put(ids[1], aimLimb(u, hinge, x, new Quaternion()), ids[0])
     const fore = aimLimb(f, hinge, x, new Quaternion())
@@ -421,7 +429,7 @@ export function makePose(def: PoseDef, out: Pose = restPose()): Pose {
 }
 
 /** Rotation of a leg bone that points along `dir` with its front toward `knee`. */
-function legBasis(dir: Vector3, knee: Vector3, out: Quaternion): Quaternion {
+export function legBasis(dir: Vector3, knee: Vector3, out: Quaternion): Quaternion {
   ay.copy(dir).negate()
   az.copy(knee).addScaledVector(dir, -knee.dot(dir)).normalize().negate()
   ax.crossVectors(ay, az)

@@ -3,14 +3,15 @@
  *
  *   node packages/anim/tools/strip.ts out.png "walk,run" [cast] [frames] [view]
  *
+ * Clips and people that a game has defined work as well: put `--import ./games/my-game/src/looks.ts` after `node`.
  * `view` is front, side, back, or a number of degrees around the character.
  * Append `:0.2-0.6` to a clip name to look at part of it. `DETAIL=1` draws the full model and `SIZE=300` makes cells larger.
  */
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
-import { type Clip, clip } from '../src/clip/clip.ts'
-import '../src/clips/index.ts'
+import type { Clip } from '../src/clip/clip.ts'
 import { restPose } from '../src/rig/pose.ts'
+import { motion } from './names.ts'
 import { posed, puppet } from './pose.ts'
 import { Raster, type RasterMesh } from './raster.ts'
 
@@ -70,7 +71,7 @@ if (import.meta.main) {
   const range: [number, number][] = []
   const list = names.split(',').map((n) => {
     const [name, part] = n.split(':')
-    const c = clip(name)
+    const c = motion(name)
     range.push(part ? (part.split('-').map(Number) as [number, number]) : [0, c.length])
     return c
   })

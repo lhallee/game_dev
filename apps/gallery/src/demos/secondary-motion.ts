@@ -15,11 +15,11 @@ export default demo({
   title: 'Secondary motion',
   about: 'Hair, a scarf, coats, a cape, ears, and tails that follow the body a moment late and swing on when it stops.',
   techniques: ['secondary-motion'],
-  shotAt: 5.35,
+  shotAt: 5.1,
   async setup(ctx) {
     const { game, render, look } = ctx
     const { put } = await meadowStage(ctx, {
-      sun: [-0.8, 0.34, 0.36],
+      sun: [-0.72, 0.4, 0.56],
       hour: 17.6,
       wind: 8.5,
       clouds: 0.5,

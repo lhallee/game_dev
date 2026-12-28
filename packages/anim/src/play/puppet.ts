@@ -7,7 +7,7 @@ import { type Hold, holdOf, withShield } from '../clip/swing.ts'
 import { type CharacterAsset, makePerson, type PersonView } from '../look/person.ts'
 import { EXPRESSIONS, type ExpressionName } from '../model/face.ts'
 import { Cloth } from '../rig/cloth.ts'
-import { aimSpine, Feet, Gaze, type GroundAt, type GroundHit, gripHand, reachArm } from '../rig/ik.ts'
+import { aimSpine, Feet, Gaze, type GroundAt, type GroundHit, gripHand, leanTo, reachOut } from '../rig/ik.ts'
 import { qAxis, qMul, qRot } from '../rig/quat.ts'
 import type { Rig, SocketName } from '../rig/skeleton.ts'
 import { toward } from '../rig/smooth.ts'
@@ -15,7 +15,7 @@ import { findAct } from './acts.ts'
 import { Animator, type Playing, type PlayOptions, setHand } from './animator.ts'
 import { FaceDriver } from './expression.ts'
 import { Locomotion, type LocomotionOptions, type MoveState, moveState, readyClip, STANDING } from './locomotion.ts'
-import type { Surroundings } from './performer.ts'
+import type { HandGoal, Surroundings } from './performer.ts'
 import { Stretch, smear } from './stretch.ts'
 
 const DEG = Math.PI / 180
@@ -36,14 +36,6 @@ export interface ActorOptions extends LocomotionOptions {
   squash?: number
   /** Id of the look, so clips made for it (`<look>/<name>`) are found first. */
   look?: string
-}
-
-/** Where a hand should be, in world coordinates. */
-export interface HandGoal {
-  at: Vector3
-  /** The handle's direction: the grip runs along its +Y. */
-  turn?: Quaternion | null
-  weight: number
 }
 
 /**
@@ -74,6 +66,11 @@ export class Puppet {
   weapon = 'unarmed'
   /** Standing ready to fight. */
   alert = false
+  /** Feet find the ground under them. Off, they stay where the animation puts them. */
+  planted = true
+  private footed = 1
+  /** Hair and cloth swing. Off, they keep their resting shape. */
+  swinging = true
   /** Called for footfalls, `hit`, and other named moments. */
   onEvent: ((name: string, playing: Playing | null) => void) | null = null
   /** Level of detail in use. */
@@ -200,7 +197,22 @@ export class Puppet {
   aimAt(direction: Vector3 | null) {
     this.aim = direction
   }
-  /** Keep a hand on something in the world: a lever, a railing, another hand. Null lets go. */
+  get squash() {
+    return this.stretch.amount
+  }
+  set squash(amount: number) {
+    this.stretch.amount = amount
+  }
+  strands(draw: (points: Vector3[], kind: string) => void) {
+    this.cloth?.lines((points, kind) => {
+      for (const p of points) p.multiplyScalar(this.scale)
+      draw(points, kind)
+    })
+  }
+  get footing() {
+    return this.feet.footing
+  }
+  /** Keep a hand on something in the world: a lever, a railing, a moving light. Null lets go. */
   reach(side: Side, goal: HandGoal | null) {
     if (goal) this.goals[side] = goal
     else if (this.goals[side]) this.goals[side] = { ...(this.goals[side] as HandGoal), weight: 0 }
@@ -250,6 +262,9 @@ export class Puppet {
   }
   get shown() {
     return this.left.w
+  }
+  get stride() {
+    return this.size
   }
 
   teleported() {
@@ -309,15 +324,17 @@ export class Puppet {
     this.tilt(full)
     this.breathe(dt, full)
     this.aimBody(dt)
+    this.footed = toward(this.footed, this.planted ? 1 : 0, 0.05, dt)
     if (this.level < 2) {
       const k = 1 / scale
       v.copy(this.origin).multiplyScalar(k)
       const ground = around.ground ? this.groundScaled(around.ground) : null
       this.feet.solve(rig, pose, v, this.yaw, Math.max(step, 1e-4), ground, {
-        level: grounded,
+        level: grounded * this.footed,
         lock: full && (full.clip.def.plant ?? 1) < 0.5 ? 0 : 1,
         reach: this.seat > 0 ? 0 : undefined,
       })
+      if (scale !== 1) for (const f of this.footing) f.at.multiplyScalar(scale)
     }
 
     if (this.level < 2) {
@@ -340,12 +357,13 @@ export class Puppet {
     rig.write()
 
     turnQ.setFromAxisAngle(UP, this.yaw)
-    if (this.level === 0 && step > 0) {
+    const swings = this.level === 0 && this.swinging
+    if (swings && step > 0) {
       const k = 1 / scale
       v.copy(this.origin).multiplyScalar(k)
       const floor = m.grounded || m.mode === 'ground' ? v.y : v.y - 40
       this.cloth.step(rig, v, turnQ, step / Math.sqrt(scale), around.wind, floor)
-    } else if (this.level > 0) {
+    } else if (!swings) {
       v.copy(this.origin).multiplyScalar(1 / scale)
       this.cloth.rest(rig, v, turnQ)
     }
@@ -355,7 +373,8 @@ export class Puppet {
       .copy(m.velocity)
       .applyAxisAngle(UP, -this.yaw)
       .multiplyScalar(1 / Math.sqrt(this.size))
-    this.stretch.update(step, this.air, 1 - legs.grounded, this.center, rig.squash)
+    const aloft = 1 - legs.grounded
+    this.stretch.update(step, this.air, m.mode === 'dash' ? 1 : aloft, this.center * aloft, rig.squash)
     if (step > 0) this.smears(step, full)
     rig.deform()
 
@@ -429,7 +448,11 @@ export class Puppet {
   /** Fists close around whatever is held. */
   private grips(pose: Float32Array, full: Playing | null) {
     for (const h of this.held) setHand(pose, h.side, GRIP)
-    if (this.held.length === 0) return
+    for (const s of ['left', 'right'] as const) {
+      const g = this.goals[s]
+      if (g) setHand(pose, s, g.turn ? GRIP : REACH, this.eased[s])
+    }
+    if (this.held.length === 0 && !this.goals.left && !this.goals.right) return
     if (this.hold.grip === 'two' || (this.hold.grip === 'pole' && full)) setHand(pose, 'left', GRIP)
     this.rig.setPose(pose)
   }
@@ -496,6 +519,10 @@ export class Puppet {
     this.aimPitch = toward(this.aimPitch, clamp(pitch, -1, 1), 0.045, dt)
     this.aimYaw = toward(this.aimYaw, yaw, 0.045, dt)
     aimSpine(this.rig, this.aimPitch * 0.8, this.aimYaw * 0.8)
+    for (const s of ['left', 'right'] as const) {
+      const g = this.goals[s]
+      if (g) leanTo(this.rig, s, this.toBody(v.copy(g.at)), this.eased[s])
+    }
   }
 
   private shieldUp = 0
@@ -554,7 +581,7 @@ export class Puppet {
       if (g.turn) {
         q.copy(g.turn).premultiply(turnQ.setFromAxisAngle(UP, -this.yaw))
         gripHand(rig, s, v, q, this.eased[s])
-      } else reachArm(rig, s, v, { weight: this.eased[s] })
+      } else reachOut(rig, s, v, this.eased[s])
     }
   }
 
@@ -601,6 +628,7 @@ export class Puppet {
 const basis = new Matrix4()
 const rightward = new Vector3()
 const GRIP = [0.62, 0.78, 0.84, 0.88, 0.9, 0]
+const REACH = [0.12, 0.04, 0.12, 0.2, 0.26, 0.5]
 const smearM = new Matrix4()
 
 function premultiply(m: Float32Array, i: number, e: ArrayLike<number>) {

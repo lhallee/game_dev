@@ -91,8 +91,9 @@ function dissolve(patch: N, f: N) {
   }
 }
 
-/** Light bleeding under skin. Red travels farthest. */
-const SKIN_SCATTER = vec3(0.62, 0.2, 0.12)
+/** Light bleeding under skin. Red travels farthest, but only a few millimeters: more, and dark skin glows like embers. */
+const SKIN_SCATTER = vec3(0.34, 0.13, 0.085)
+const SKIN_DEPTH = 0.009
 
 const occlusion = (ao: N): N => mix(ao, 1, 0.42)
 
@@ -100,7 +101,7 @@ let faceMaterial: SurfaceMaterial | null = null
 /** One material draws every face. What differs between people comes from the object. */
 export function getFaceMaterial(): SurfaceMaterial {
   if (faceMaterial) return faceMaterial
-  const m = new SurfaceMaterial({ side: THREE.DoubleSide, traits: { rim: 0.8, scatter: SKIN_SCATTER, translucency: vec3(0) } })
+  const m = new SurfaceMaterial({ side: THREE.DoubleSide, traits: { rim: 0.8, scatter: SKIN_SCATTER, scatterDepth: SKIN_DEPTH, translucency: vec3(0) } })
   const tint = attribute('tint', 'vec3')
   const extra = attribute('extra', 'vec2')
   const f = flash()
@@ -114,8 +115,8 @@ export function getFaceMaterial(): SurfaceMaterial {
   })()
   m.roughnessNode = rest.w
   m.metalnessNode = float(0)
-  // Skin reflects a little; eyes reflect a lot. Too much on dark skin turns it gray.
-  m.specularIntensityNode = mix(0.3, 1, smoothstep(0.5, 0.3, rest.w))
+  // The sky's reflection would turn dark skin gray and wash out the eyes, whose highlights are painted.
+  m.specularIntensityNode = mix(0.3, 0.16, smoothstep(0.5, 0.3, rest.w))
   const d = dissolve(noiseAt(positionGeometry.xy.mul(2.6)).x, fading())
   m.maskNode = d.mask
   m.emissiveNode = rest.xyz.add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12))).add(d.rim)
@@ -237,14 +238,16 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
     traits: {
       rim: 1,
       scatter: SKIN_SCATTER.mul(skin),
+      scatterDepth: SKIN_DEPTH,
       translucency: tint.mul(surf.w).mul(0.8),
     },
   })
   const lit = base.mul(occlusion(extra.y))
   m.colorNode = vec4(mix(lit, f.xyz, f.w.mul(0.6)), 1)
   m.roughnessNode = look.rough
-  // The painted band is the shine. A mirror-like reflection of the sky on top would turn black hair gray.
-  m.specularIntensityNode = mix(mix(1, 0.3, skin), 0.18, hair)
+  // The painted band is the shine of hair. A reflection of the sky on top would turn black hair gray, and wash out an animal's eyes.
+  const eye = smoothstep(0.2, 0.12, surf.x).mul(surf.y.oneMinus())
+  m.specularIntensityNode = mix(mix(mix(1, 0.3, skin), 0.18, hair), 0.3, eye)
   m.metalnessNode = surf.y
   const d = dissolve(noiseAt(positionGeometry.xy.mul(2.6)).x, fading())
   m.maskNode = d.mask

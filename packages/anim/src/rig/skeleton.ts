@@ -359,7 +359,7 @@ export function writeMatrix(
 
 const D = Math.PI / 180
 /** Spread of each finger at spread 1, in degrees toward the thumb. */
-const FAN = [0, 9, 2, -6, -14]
+export const FAN = [0, 9, 2, -6, -14]
 
 /** Turn finger curls into rotations. `side` is 1 for the right hand. */
 function curl(local: Float32Array, first: number, pose: ArrayLike<number>, at: number, side: number) {

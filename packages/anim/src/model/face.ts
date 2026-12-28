@@ -135,6 +135,7 @@ export const EXPRESSIONS = {
   furious: { browAngle: 1.2, browUp: -0.4, curve: -0.5, open: 0.4, spread: 0.55, teeth: 1, wide: 0.1 },
   shout: { browAngle: 0.8, browUp: -0.1, open: 0.85, spread: 0.2, teeth: 0.8, wide: 0.12 },
   surprised: { wide: 0.45, browUp: 0.9, open: 0.35, spread: -0.4 },
+  wonder: { wide: 0.25, browUp: 0.7, smile: 0.12, curve: 0.7, open: 0.24, spread: -0.05, flush: 0.3, teeth: 0.3 },
   afraid: { wide: 0.35, browUp: 0.55, browAngle: -0.9, open: 0.2, spread: 0.3, pale: 0.5, curve: -0.4 },
   pained: { blinkL: 0.75, blinkR: 0.9, browAngle: 0.75, browUp: -0.2, open: 0.3, spread: 0.55, teeth: 1, curve: -0.3 },
   focused: { browAngle: 0.45, browUp: -0.15, wide: -0.1, curve: -0.12 },

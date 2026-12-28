@@ -196,6 +196,20 @@ export function defineMotion(def: MotionDef): Motion {
 }
 export const motionOf = (p: Playing) => byClip.get(p.clip)
 
+/** Bent around a heavy blow to the front. */
+const STRUCK: BeastPose = {
+  pitch: 32,
+  roll: 42,
+  bend: 26,
+  neck: -28,
+  head: -24,
+  jaw: 0.9,
+  ears: -1,
+  blink: 0.8,
+  fore: [0.1, 0.22, 0.6, 10],
+  hind: [0.1, 0.26, 0.34, 20],
+  tail: 24,
+}
 const LYING: BeastPose = {
   drop: 1,
   roll: 84,
@@ -607,40 +621,14 @@ const LIBRARY: MotionDef[] = [
     length: 0.8,
     loop: true,
     fade: 0.06,
+    // The blow takes the body; head and legs are left behind for a moment.
     keys: [
+      [0, { ...STRUCK }],
       [
-        0,
-        {
-          pitch: 22,
-          roll: 26,
-          bend: 12,
-          neck: 14,
-          head: -10,
-          jaw: 0.7,
-          ears: -1,
-          blink: 0.6,
-          fore: [0.12, 0.34, 0.3, 40],
-          hind: [0.12, 0.3, -0.2, 40],
-          tail: 30,
-        },
+        0.4,
+        { pitch: 10, roll: 62, bend: 8, neck: -6, head: 8, jaw: 0.5, fore: [0.2, 0.3, 0.34, 40], hind: [0.2, 0.32, -0.12, 50], tail: -8 },
       ],
-      [0.4, { pitch: 12, roll: 34, bend: 6, neck: 4, fore: [0.2, 0.24, 0.4, 20], hind: [0.2, 0.34, -0.36, 60], tail: 10 }],
-      [
-        0.8,
-        {
-          pitch: 22,
-          roll: 26,
-          bend: 12,
-          neck: 14,
-          head: -10,
-          jaw: 0.7,
-          ears: -1,
-          blink: 0.6,
-          fore: [0.12, 0.34, 0.3, 40],
-          hind: [0.12, 0.3, -0.2, 40],
-          tail: 30,
-        },
-      ],
+      [0.8, { ...STRUCK }],
     ],
   },
   {

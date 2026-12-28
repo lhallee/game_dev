@@ -22,7 +22,7 @@ const END = 3.5
 export const stair = (): Model =>
   makeModel(
     (b) => {
-      b.use({ surface: 'cut-stone', bevel: 0.022, wear: 0.9, loose: 0.006, tint: '#cfc6b4' })
+      b.use({ surface: 'stone', bevel: 0.022, wear: 0.9, loose: 0.006, tint: '#e6ddcb' })
       const slab = (size: V3, spot: V3, turn: V3 = [0, 0, 0]) => b.solid('hull', () => void b.box(size, { at: spot, turn, from: 'base' }))
       for (let i = 0; i < STEPS.count; i++) {
         const x = STEPS.x + (i + 0.5) * STEPS.deep
@@ -81,7 +81,7 @@ function wedge([x0, y0]: [number, number], [x1, y1]: [number, number], half: num
 export const rubble = (): Model =>
   makeModel(
     (b) => {
-      b.use({ surface: 'cut-stone', bevel: 0.03, wear: 1, tint: '#c9bfac' })
+      b.use({ surface: 'stone', bevel: 0.03, wear: 1, tint: '#ddd3c0' })
       const rng = new Rng(11)
       for (let i = 0; i < 46; i++) {
         const x = RUBBLE + 0.1 + ((i * 0.618) % 1) * 1.75

@@ -1,5 +1,5 @@
 import { smoothstep } from '@gf/core'
-import type { Quaternion, Vector3 } from 'three'
+import { type Quaternion, Vector3 } from 'three'
 import { B, bone, SIDES } from '../bones.ts'
 import type { Body } from '../model/body.ts'
 import { strongest } from '../model/mesh.ts'
@@ -549,7 +549,8 @@ export class Cloth {
           const rz = wind.z - vz / h
           const speed = Math.hypot(rx, ry, rz)
           const facing = cols > 2 ? 0.3 + (0.7 * Math.abs(rx * tv[0] + ry * tv[1] + rz * tv[2])) / Math.max(speed, 1e-3) : 1
-          const air = Math.min(push * facing * h * h, h * 0.7)
+          // Twice the wind pushes nearly four times as hard: a breeze stirs a cape, a gale flies it.
+          const air = Math.min(push * (0.5 + 0.3 * speed) * facing * h * h, h * 0.7)
           // Moving air makes cloth ripple, in waves that run toward the free end.
           const ripple =
             Math.sin(this.time * (4 + speed * 0.75) - r * 1.25 + c * 0.5 + phase) *
@@ -772,6 +773,15 @@ export class Cloth {
         }
   }
 
+  /** Every line of points from root to tip, for drawing what swings. `kind` is what the sheet is called. */
+  lines(draw: (points: Vector3[], kind: string) => void) {
+    for (const { start, cols, rows, sheet } of this.strips)
+      for (let c = 0; c < cols; c++)
+        draw(
+          Array.from({ length: rows + 1 }, (_, r) => new Vector3().fromArray(this.pos, (start + r * cols + c) * 3)),
+          sheet.name,
+        )
+  }
   /** Position of a point in world space, for tests and debug drawing. */
   pointAt(sheet: number, column: number, row: number): [number, number, number] {
     const s = this.strips[sheet]

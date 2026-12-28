@@ -7,10 +7,9 @@
  */
 import { writeFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
-import { CAST } from '../src/cast.ts'
-import '../src/clips/index.ts'
 import { characterAsset } from '../src/look/person.ts'
 import { Actor, type Surroundings } from '../src/play/actor.ts'
+import { person } from './names.ts'
 import { posed } from './pose.ts'
 import { box, Raster, type RasterMesh } from './raster.ts'
 
@@ -116,7 +115,7 @@ if (import.meta.main) {
   const cw = Math.round(size * 0.8)
   const list = names.split(',')
   const r = new Raster(cw * frames, size * list.length)
-  const asset = characterAsset(CAST[who as keyof typeof CAST])
+  const asset = characterAsset(person(who))
   list.forEach((name, row) => {
     const scene = scenes[name]
     const a = new Actor(asset, { seed: 3 })

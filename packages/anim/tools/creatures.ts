@@ -4,17 +4,19 @@
  *   node packages/anim/tools/creatures.ts out.png               all of them
  *   node packages/anim/tools/creatures.ts out.png wolf,stag     some of them
  *   node packages/anim/tools/creatures.ts out.png wolf heads    close-ups of heads
+ *
+ * For creatures that a game has defined, put `--import ./games/my-game/src/looks.ts` after `node`.
  */
 import { writeFileSync } from 'node:fs'
 import { B } from '../src/bones.ts'
 import { buildPlan } from '../src/creature/asset.ts'
 import { buildFiend } from '../src/creature/fiend.ts'
-import { PRESETS } from '../src/creature/presets.ts'
 import { resolve } from '../src/creature/resolve.ts'
+import { creature, creatures } from './names.ts'
 import { debug, Raster, type RasterMesh } from './raster.ts'
 
 const [out = 'creatures.png', list = '', mode = 'full', detail = '1'] = process.argv.slice(2)
-const names = list ? list.split(',') : Object.keys(PRESETS).filter((k) => PRESETS[k].plan !== 'none')
+const names = list ? list.split(',') : creatures()
 const heads = mode === 'heads'
 debug.backs = mode === 'backs'
 const size = Number(process.env.SIZE ?? 300)
@@ -23,7 +25,7 @@ const rows = Math.ceil(names.length / perRow)
 const r = new Raster(size * 2 * Math.min(perRow, names.length), size * rows)
 names.forEach((name, i) => {
   const t0 = performance.now()
-  const def = resolve(PRESETS[name])
+  const def = resolve(creature(name))
   const made = def.plan === 'fiend' ? buildFiend(def).model : buildPlan(def, Number(detail))
   const [m, neck] = 'rest' in made ? [made.rest, made.body.joints[B.head]] : [made.mesh, made.frame.at[made.head]]
   console.log(`${name}: ${(performance.now() - t0).toFixed(0)} ms, ${m.count} vertices, ${m.triangles} triangles, ${made.boneCount} bones`)

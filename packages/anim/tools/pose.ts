@@ -1,11 +1,11 @@
 /** People in poses, bent on the CPU. Shared by the tools that draw contact sheets in software. */
 import { Quaternion, Vector3 } from 'three'
-import { CAST } from '../src/cast.ts'
-import { buildCharacter, type CharacterModel } from '../src/model/character.ts'
+import type { CharacterModel } from '../src/model/character.ts'
 import type { MeshBuilder } from '../src/model/mesh.ts'
 import { bodyColliders, Cloth } from '../src/rig/cloth.ts'
 import { humanShape, Rig } from '../src/rig/skeleton.ts'
 import { facePainter } from './face.ts'
+import { upright } from './names.ts'
 import type { RasterMesh } from './raster.ts'
 
 export interface Puppet {
@@ -14,9 +14,7 @@ export interface Puppet {
   cloth: Cloth
 }
 export function puppet(name: string, detail = 0.55): Puppet {
-  const def = (CAST as Record<string, Parameters<typeof buildCharacter>[0]>)[name]
-  if (!def) throw new Error(`No cast member "${name}". Try: ${Object.keys(CAST).join(', ')}`)
-  const model = buildCharacter(def, detail)
+  const model = upright(name, detail)
   const rig = new Rig(humanShape(model.body), model.sheets, model.boneCount)
   return { model, rig, cloth: new Cloth(model.sheets, bodyColliders(model.body, 0.004)) }
 }
