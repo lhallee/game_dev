@@ -654,7 +654,7 @@ export class WeatherShow {
     const fx = this.vfx.spawn({ at, palette: 'lightning', seconds: 0.6, scale: 1, pace: 1 })
     const top = rng.range(500, 800)
     // One slow glow instead of a flicker for players who asked for fewer flashes.
-    const gentle = this.vfx.screen?.flashes === false
+    const gentle = this.vfx.steady
     fx.bolt({
       at: [rng.range(-160, 160), top, rng.range(-160, 160)],
       to: [0, 0, 0],

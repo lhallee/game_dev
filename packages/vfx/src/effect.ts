@@ -97,8 +97,17 @@ export class Effect extends Playback {
   }
   /** Lightning. */
   bolt(o: S.BoltOptions): this {
-    return this.also(S.bolt, o)
+    if (this.round < 0 || !this.vfx.steady) return this.also(S.bolt, o)
+    // Arcs that `every` keeps adding blink. For players who asked for fewer flashes, few of them fade slowly instead.
+    const { arcs } = this
+    if (arcs.round !== this.round) {
+      if (this.age < arcs.next) return this
+      arcs.round = this.round
+      arcs.next = this.age + S.CALM
+    }
+    return this.also(S.bolt, { ...o, life: Math.max(o.life ?? 0, S.CALM * 1.3) })
   }
+  private readonly arcs = { round: -1, next: Number.NEGATIVE_INFINITY }
   /** A ribbon behind the moving effect, or behind a blade if you pass `edges`. */
   trail(o: S.TrailOptions): this {
     return this.also(S.trail, o)

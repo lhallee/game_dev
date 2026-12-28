@@ -72,7 +72,7 @@ Enemies are the same: give them `Caster` and a team. `@gf/ai` picks spells by th
 | What | How |
 | --- | --- |
 | Loading screen | `await game.use(..., magicModule())` builds what the spells need. Then `await render.warm()` compiles it, once the scene is filled and before the screen lifts. Without that, the first cast stutters. |
-| Flashes | `render.fx.flashes = false` turns off flashes and black-and-white frames, and `render.fx.intensity` (0 to 1) scales every screen effect. Set both from the accessibility settings. |
+| Flashes | `render.fx.flashes = false` turns off flashes and black-and-white frames, holds lightning still, and lets lamps and the sky brighten slowly, so nothing blinks more than three times a second. `packages/magic/test/steady.test.ts` counts it for every spell. And `render.fx.intensity` (0 to 1) scales every screen effect. Set both from the accessibility settings. |
 | Camera shake | Spells emit `camera:shake`. The camera scales it by `comfort.shake` from `@gf/movement`. |
 | Casting preferences | Write to `castAssist` (below) when a setting changes. |
 | Land | With `@gf/world`, nothing to do. A game with land of its own describes it: `magicModule({ ground: (x, z) => ({ height, fuel, water, waterLevel }) })`. Spells then land on it, stop at its water, and can burn or freeze it. |

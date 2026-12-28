@@ -1,6 +1,7 @@
 import type { RenderService } from '@gf/render'
 import { Color, type Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
+import { SWELL } from './mood.ts'
 import type { Shade } from './nodes.ts'
 import type { Palette } from './palette.ts'
 import type { ShapeOptions, StripKind } from './shape.ts'
@@ -127,8 +128,16 @@ export const light: StripKind<LightOptions> = {
   },
   draw(s, _strips, at) {
     const { gpu, position: p } = at
-    const wave = wander(s.age * 23 + s.seed * 40) * 0.6 + wander(s.age * 9 + s.seed * 70) * 0.4
-    const bright = s.value(s.o.bright, 1) * (1 - (s.o.flicker ?? 0) * 0.55 * wave) * s.fx.strength
+    const { steady } = s.fx.vfx
+    const t = steady ? s.age * 0.12 : s.age
+    const wave = wander(t * 23 + s.seed * 40) * 0.6 + wander(t * 9 + s.seed * 70) * 0.4
+    let bright = s.value(s.o.bright, 1) * (1 - (s.o.flicker ?? 0) * 0.55 * wave) * s.fx.strength
+    if (steady) {
+      // Swells and fades where it would have jumped.
+      const was: { age: number; bright: number } = (s.state ??= { age: s.age, bright: 0 })
+      bright = was.bright += (bright - was.bright) * (1 - Math.exp((was.age - s.age) * SWELL))
+      was.age = s.age
+    }
     gpu.lights.request(
       p.x,
       p.y,

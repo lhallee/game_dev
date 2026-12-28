@@ -273,6 +273,10 @@ export class VfxService {
   get screen() {
     return this.gpu?.render.fx ?? null
   }
+  /** The player asked for fewer flashes. Whatever flickers holds still, and light swells instead of jumping. */
+  get steady(): boolean {
+    return this.screen?.flashes === false
+  }
   /** Where the camera is, or null without a renderer. */
   get eye(): Vector3 | null {
     return this.gpu?.render.view.position ?? null
@@ -402,7 +406,7 @@ export class VfxService {
       }
     }
     gpu.strips.end(keep)
-    gpu.mood.end()
+    gpu.mood.end(dt, this.steady)
     gpu.lights.end(o, shade)
     this.glowUnderneath(gpu)
     gpu.distortion.batch?.end(keep)

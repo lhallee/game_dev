@@ -61,7 +61,7 @@ Look at noon and at night (`hour=12`, `hour=22`), over snow, and from 30 meters.
 
 - Close to the camera, soft particles cover the screen many times. Keep them few, or short.
 - Nothing loops forever without a `stop`.
-- Flashes respect the player's settings if you use `flash`, `impactFrame`, and `shake` instead of your own.
+- Flashes respect the player's settings if you use `flash`, `impactFrame`, `shake`, `bolt`, and `light` instead of your own. If something else blinks more than three times a second, ask `fx.vfx.steady` and slow it down.
 - What it means must also be visible without color: shape for danger, motion for direction.
 
 ## Hand over

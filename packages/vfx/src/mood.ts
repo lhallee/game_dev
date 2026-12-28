@@ -3,6 +3,9 @@ import { Color, type ColorRepresentation } from 'three'
 import type { ShapeOptions, StripKind } from './shape.ts'
 import type { Track } from './track.ts'
 
+/** How fast light follows an effect for players who asked for fewer flashes: most of the way in half a second. */
+export const SWELL = 4
+
 /**
  * Lets big effects change the light of the whole world: a red sky, a sudden
  * dusk. Changes are relative to what's there, so several can overlap, and
@@ -32,8 +35,14 @@ export class Mood {
     this.stops += stops * amount
   }
 
-  end() {
+  /** `steady` lets the light swell and fade instead of jumping. */
+  end(dt = 0, steady = false) {
     const { env, tint, had } = this
+    if (steady) {
+      const k = 1 - Math.exp(-dt * SWELL)
+      tint.lerpColors(had, tint, k)
+      this.stops = this.hadStops + (this.stops - this.hadStops) * k
+    }
     // Never quite black, or the light could not be brought back by dividing.
     tint.setRGB(Math.max(tint.r, 0.02), Math.max(tint.g, 0.02), Math.max(tint.b, 0.02))
     if (!tint.equals(had)) {

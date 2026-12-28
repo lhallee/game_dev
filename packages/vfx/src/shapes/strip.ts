@@ -84,6 +84,9 @@ interface BoltState {
   lines: Float64Array[]
 }
 
+/** @internal Seconds between new paths for players who asked for fewer flashes. More than three jumps a second can be dangerous. */
+export const CALM = 0.6
+
 /** Lightning: jagged, forked, and restruck along a new path a few times before it fades. */
 export const bolt: StripKind<BoltOptions> = {
   name: 'bolt',
@@ -114,15 +117,16 @@ export const bolt: StripKind<BoltOptions> = {
     if (o.to) s.fx.point(o.to, b)
     else if (s.fx.target) b.copy(s.fx.target)
     else b.set(0, -10, 0).multiplyScalar(at.scale).applyQuaternion(at.quaternion).add(a)
-    const n = Math.floor(s.age / (o.hold ?? 0.055))
-    const strike = o.life === undefined && s.endless ? n : Math.min(n, (o.strikes ?? 3) - 1)
+    const { steady } = s.fx.vfx
+    const n = Math.floor(s.age / (steady ? CALM : (o.hold ?? 0.055)))
+    const strike = o.life === undefined && s.endless ? n : steady ? 0 : Math.min(n, (o.strikes ?? 3) - 1)
     const st: BoltState = (s.state ??= { strike: -1, lines: [] })
     if (st.strike !== strike) {
       st.strike = strike
       st.lines = forkedPath(a, b, o, new Rng(Math.floor(s.seed * 1e6) + strike * 977))
     }
     // Alternate strikes are dimmer, which gives the flicker its rhythm.
-    const beat = strike % 2 === 1 ? 0.6 : 1
+    const beat = strike % 2 === 1 && !steady ? 0.6 : 1
     const erode = s.value(o.erode, 0)
     const width = s.value(o.width, 1) * at.scale
     const look: StripLook = { row: at.row, style: 'bolt', seed: s.seed, cover: o.cover ?? 0.15 }

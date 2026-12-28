@@ -99,6 +99,8 @@ export abstract class Playback {
   stopSeconds = 0
   alive = true
   readonly shapes: Shape<any>[] = []
+  /** Which repetition of an `every` is running right now, or -1. */
+  protected round = -1
   /** @internal */
   slot = 0
   private readonly cues: Cue[] = []
@@ -212,7 +214,9 @@ export abstract class Playback {
     let i = 0
     this.ticks.push(() => {
       while (!this.stopping && i < times && this.age >= next && next < this.seconds) {
+        this.round = i
         fn(i++)
+        this.round = -1
         next += interval
       }
     })
