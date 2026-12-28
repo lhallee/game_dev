@@ -571,7 +571,7 @@ export class Grass {
     const color = grade.mul(deep).mul(vInfo.y.mul(t).mul(0.55).add(1)).toVar()
     const wrap = 0.5
     // Blades stand in each other's light, so only their tips glow.
-    const glow = lightThroughLeaves(color, float(-1), t.mul(t).mul(0.4), wrap)
+    const glow = lightThroughLeaves(color, float(-1), t.mul(t).mul(0.52), wrap)
     const m = new SurfaceMaterial({ roughness: 0.62, side: THREE.DoubleSide, traits: { rim: 0, wrap, translucency: glow } }) as any
     m.name = 'grass'
     const ring = uniform(new THREE.Vector2()).onObjectUpdate(({ object }: any) => object.userData.ring)
@@ -625,8 +625,8 @@ export class Grass {
         .mul(smoothstep(25, 80, d).oneMinus())
       normalLocal.assign(
         n
-          .mul(against.mul(-0.25).add(0.95))
-          .add(facing.mul(against.mul(0.35).add(0.34)))
+          .mul(against.mul(-0.17).add(0.95))
+          .add(facing.mul(against.mul(0.24).add(0.34)))
           .add(side.mul(p.x).mul(0.22))
           .normalize(),
       )

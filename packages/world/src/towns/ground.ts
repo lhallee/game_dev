@@ -1,88 +1,37 @@
 import { clamp, lerp, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandSource, type LandTile } from '../source.ts'
+import { heightIn, holds, type LandRaster, readLand, sampleAt } from '../survey/ground.ts'
 import type { GroundKind } from '../types.ts'
 import { along, gap, heightOfSquare, outside, type Rect, rect, rectOf } from './shapes.ts'
 import type { TownGround, TownPlan, TownSite } from './types.ts'
 
 const K = Object.fromEntries(GROUND_KINDS.map((k, i) => [k, i])) as Record<GroundKind, number>
 
-/** A rectangle of land in memory. Grids run row by row from -Z to +Z. */
-export interface Raster {
-  x: number
-  z: number
-  /** Meters between samples. */
-  cell: number
-  /** Samples per side. */
-  side: number
-  heights: Float32Array
-  water: Float32Array
-  kinds: Uint8Array
-}
+/** What planning reads of the land. */
+export type Raster = Omit<LandRaster, 'trees'>
 
 /** Read the land a town will stand on, before anything has been built there: closely out to the last houses, roughly out to the last fields. */
 export async function readGround(source: LandSource, site: TownSite, radius: number, reach: number): Promise<Raster[]> {
   const near = radius * 1.35 + 40
   const cell = near < 260 ? 2 : near < 620 ? 4 : 8
-  const jobs = [read(source, site.x, site.z, near, cell)]
-  if (reach > near) jobs.push(read(source, site.x, site.z, reach, cell < 8 ? 8 : 16))
-  return Promise.all(jobs)
-}
-
-async function read(source: LandSource, x: number, z: number, reach: number, cell: number): Promise<Raster> {
-  // Squares the land asks for anyway, so that sources which remember them don't work twice.
-  const [cells, size] = [64, 64 * cell]
-  const [i0, j0] = [Math.floor((x - reach) / size), Math.floor((z - reach) / size)]
-  const n = Math.max(Math.floor((x + reach) / size) - i0, Math.floor((z + reach) / size) - j0) + 1
-  const side = n * cells + 1
-  const out: Raster = {
-    x: i0 * size,
-    z: j0 * size,
-    cell,
-    side,
-    heights: new Float32Array(side * side),
-    water: new Float32Array(side * side),
-    kinds: new Uint8Array(side * side),
-  }
-  await Promise.all(
-    Array.from({ length: n * n }, async (_, k) => {
-      const [i, j] = [k % n, Math.floor(k / n)]
-      const t = await source.tile((i0 + i) * size, (j0 + j) * size, size, cells)
-      for (let row = 0; row <= cells; row++) {
-        const from = row * (cells + 1)
-        const to = (j * cells + row) * side + i * cells
-        out.heights.set(t.heights.subarray(from, from + cells + 1), to)
-        out.water.set(t.water.subarray(from, from + cells + 1), to)
-        out.kinds.set(t.kinds.subarray(from, from + cells + 1), to)
-      }
-    }),
-  )
-  return out
+  const jobs = [readLand(source, site.x, site.z, near, cell)]
+  if (reach > near) jobs.push(readLand(source, site.x, site.z, reach, cell < 8 ? 8 : 16))
+  return (await Promise.all(jobs)).map(({ trees: _, ...r }) => r)
 }
 
 /** Answers from the finest raster that reaches. Beyond them all, from the nearest edge. */
 export function groundOf(rasters: readonly Raster[]): TownGround {
-  const pick = (x: number, z: number) =>
-    rasters.find((r) => x >= r.x && z >= r.z && x <= r.x + (r.side - 1) * r.cell && z <= r.z + (r.side - 1) * r.cell) ??
-    rasters[rasters.length - 1]
-  const nearest = (r: Raster, x: number, z: number) =>
-    clamp(Math.round((z - r.z) / r.cell), 0, r.side - 1) * r.side + clamp(Math.round((x - r.x) / r.cell), 0, r.side - 1)
+  const pick = (x: number, z: number) => rasters.find((r) => holds(r, x, z)) ?? rasters[rasters.length - 1]
   return {
-    heightAt(x, z) {
-      const r = pick(x, z)
-      const [fx, fz] = [clamp((x - r.x) / r.cell, 0, r.side - 1.001), clamp((z - r.z) / r.cell, 0, r.side - 1.001)]
-      const [i, j] = [Math.floor(fx), Math.floor(fz)]
-      const k = j * r.side + i
-      const h = r.heights
-      return lerp(lerp(h[k], h[k + 1], fx - i), lerp(h[k + r.side], h[k + r.side + 1], fx - i), fz - j)
-    },
+    heightAt: (x, z) => heightIn(pick(x, z), x, z),
     waterAt(x, z) {
       const r = pick(x, z)
-      const w = r.water[nearest(r, x, z)]
+      const w = r.water[sampleAt(r, x, z)]
       return w > DRY ? w : null
     },
     kindAt(x, z) {
       const r = pick(x, z)
-      return GROUND_KINDS[r.kinds[nearest(r, x, z)]]
+      return GROUND_KINDS[r.kinds[sampleAt(r, x, z)]]
     },
   }
 }
