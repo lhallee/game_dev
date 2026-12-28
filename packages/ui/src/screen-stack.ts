@@ -19,7 +19,7 @@ export interface ScreenDef {
   group?: string
   /** The page title, as a string key. */
   title?: string
-  /** Close by itself after this many seconds. */
+  /** Close by itself after this many seconds. A card opened with `seconds` among its props uses those. */
   seconds?: number
   sound?: UiSound
   view?: ComponentType<any>
@@ -109,8 +109,9 @@ export class ScreenStack {
     if (def.pause) this.game.time.pause(reason)
     this.onSound(def.sound ?? 'open')
     const { promise, resolve } = Promise.withResolvers<unknown>()
+    const key = this.nextKey++
     this.open_.push({
-      key: this.nextKey++,
+      key,
       def,
       props,
       leaving: false,
@@ -126,7 +127,9 @@ export class ScreenStack {
     for (const s of inGroup) this.finish(s, undefined, true, true)
     this.publish()
     this.game.events.emit('ui:open', { screen: id })
-    if (def.seconds) this.game.realTimeline.after(def.seconds, () => this.close(id))
+    const seconds = def.layer === 'card' && typeof props.seconds === 'number' ? props.seconds : def.seconds
+    // It may have been closed and opened again by then.
+    if (seconds) this.game.realTimeline.after(seconds, () => this.open_.some((s) => s.key === key && !s.leaving) && this.close(id))
     return promise as Promise<T | undefined>
   }
 

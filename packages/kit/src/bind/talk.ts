@@ -88,15 +88,38 @@ export function bindTalk(game: Game): { curtain: Curtain; dispose(): void } {
     }),
     events.on('story:cue', ({ cue }) => {
       if (cue.type === 'fade') curtain.to(cue.to === 'out' ? 1 : 0, cue.seconds)
-      else if (cue.type === 'title') void ui.screens.open('chapter', { title: cue.title, detail: cue.subtitle || undefined })
+      else if (cue.type === 'title')
+        void ui.screens.open('chapter', { title: cue.title, detail: cue.subtitle || undefined, seconds: cue.seconds })
     }),
   )
+
+  // --- the title of a new act, chapter, or beat ---
+
+  // It often begins in the middle of a conversation or right before a scene, so its card waits for a quiet moment.
+  let card: { title: string; detail?: string } | null = null
+  let quiet = 0
+  offs.push(
+    events.on('story:beat', ({ change, card: next }) => {
+      if (change === 'start' && next) card = { title: next.title, detail: next.subtitle || undefined }
+    }),
+    // Loading a save, or going back to the title, drops what was about to be shown.
+    events.on('game:load', () => void (card = null)),
+  )
+  const showCard = (dt: number) => {
+    if (!card) return
+    quiet = story.scenes.playing || story.dialogue.active || filming || ui.screens.top.value ? 0 : quiet + dt
+    if (quiet < 0.7) return
+    void ui.screens.open('chapter', card)
+    card = null
+    quiet = 0
+  }
 
   // A choice inside a scene uses the conversation screen, then hands the picture back.
   let asking = false
   offs.push(
     game.system('update', Order.update.ui - 5, 'kit:talk', (_dt) => {
       curtain.update(game.time.realDt)
+      showCard(game.time.realDt)
       const s = story.scenes.view
       if (s && choosing() && !asking) {
         asking = true
