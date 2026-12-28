@@ -261,7 +261,9 @@ export class Environment {
     // Accumulate travel instead of multiplying time by speed, so changing speed never makes foliage jump.
     this.windTravel.x += (w.direction.x / len) * w.speed * dt
     this.windTravel.y += (w.direction.y / len) * w.speed * dt
-    u.wind.value.set(w.direction.x / len, w.direction.y / len, damp(u.wind.value.z, w.speed, 1.5, dt), w.gust)
+    // The wind picks up gradually, except before things have begun to move. A picture of the first moment shows it blowing.
+    const speed = u.time.value < 0.25 ? w.speed : damp(u.wind.value.z, w.speed, 1.5, dt)
+    u.wind.value.set(w.direction.x / len, w.direction.y / len, speed, w.gust)
     u.windOffset.value.set(mod(this.windTravel.x, ORIGIN_NOISE), mod(this.windTravel.y, ORIGIN_NOISE))
     u.originTile.value.set(mod(origin.x, ORIGIN_TILE), 0, mod(origin.z, ORIGIN_TILE))
     u.originNoise.value.set(mod(origin.x, ORIGIN_NOISE), 0, mod(origin.z, ORIGIN_NOISE))

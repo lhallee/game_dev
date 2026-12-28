@@ -392,9 +392,11 @@ export function waterMaterial(p: WaterParts): SurfaceMaterial {
     const rim = smoothstep(0.16, 0.0, depth)
       .mul(saturate(surf.mul(1.6).add(speed.mul(0.25)).add(0.12)))
       .mul(max(beach, smoothstep(0.1, 0.5, speed)))
-    const breaking = smoothstep(0.17, 0.42, crest.add(n16.y.sub(0.5).mul(0.16)))
+    // A gale tears the tops off smaller waves too, even near land.
+    const gale = smoothstep(11, 22, env.u.wind.z)
+    const breaking = smoothstep(mix(0.17, 0.05, gale), mix(0.42, 0.24, gale), crest.add(n16.y.sub(0.5).mul(0.16)))
       .mul(smoothstep(5.5, 13, env.u.wind.z))
-      .mul(exposure)
+      .mul(saturate(exposure.mul(gale.add(1))))
     // Too far to see single crests, whitecaps are flecks.
     const flecks = smoothstep(0.72, 0.8, noiseAt(slid(2)).y.add(n16.x.sub(0.5).mul(0.35)))
       .mul(smoothstep(8, 16, env.u.wind.z))
