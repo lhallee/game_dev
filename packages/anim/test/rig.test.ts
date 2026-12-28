@@ -199,7 +199,7 @@ describe('hair and cloth', () => {
           if (way[3] >= 1 && way[5] >= 1 && way[5] <= cols - 2) deepest = Math.max(deepest, -way[4])
         }
         const now = points.flat()
-        if (i >= 250) now.forEach((x, n) => (fastest = Math.max(fastest, Math.abs(x - before[n]) * 60)))
+        if (i >= 250) for (const [n, x] of now.entries()) fastest = Math.max(fastest, Math.abs(x - before[n]) * 60)
         before = now
       }
       expect(deepest, `${tie}: meters into the cloak`).toBeLessThan(0.01)
