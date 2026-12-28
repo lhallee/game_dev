@@ -11,10 +11,11 @@ import {
   sunTimes,
   toCalendar,
 } from '../../packages/world/src/geo/index.ts'
-import type { LandSource } from '../../packages/world/src/source.ts'
+import { DRY, type LandSource, type LandTile } from '../../packages/world/src/source.ts'
 import { bearingBetween, directionOf, type LandSurvey, type Site, surveyLand, type Way } from '../../packages/world/src/survey/index.ts'
 import { townCustoms } from '../../packages/world/src/towns/index.ts'
 import type { LatLon } from '../../packages/world/src/types.ts'
+import type { WaterName } from '../../packages/world/src/water/look.ts'
 import { root, UserError } from './games.ts'
 import { bakePack } from './geo-bake.ts'
 import { drawMap, legendOf } from './geo-preview.ts'
@@ -40,6 +41,8 @@ export interface NewLand {
   houses: string
   /** Whether nobody chose the houses. */
   guessed: boolean
+  /** What the sea looks like. Null if there is none near. */
+  sea: WaterName | null
   spots: Record<'village' | 'road' | 'hill', { at: LatLon; about: string }>
   /** What to tell the person who started the game. */
   report: string[]
@@ -91,7 +94,8 @@ export async function chooseLand(o: NewLandOptions, say: (line: string) => void)
   const climate = await Climate.load()
   // How people build in the next town says more than the weather does.
   const near = known ?? towns.filter((t) => townCustoms.styles.includes(t.style))[0]
-  const guess = near?.style ?? housesFor(climate.year(place.lat, place.lon, village.y, anomalyAt(setup.era, place.lat, place.lon)), year)
+  const weather = climate.year(place.lat, place.lon, village.y, anomalyAt(setup.era, place.lat, place.lon))
+  const guess = near?.style ?? housesFor(weather, year)
   const houses = o.houses ?? (townCustoms.styles.includes(guess) ? guess : 'cottage')
 
   const map = join(root, '.shots', `${setup.slug}-${year}-start.png`)
@@ -107,6 +111,7 @@ export async function chooseLand(o: NewLandOptions, say: (line: string) => void)
     facing,
     houses,
     guessed: !o.houses && !near,
+    sea: seaFor(weather, await land.tile(village.x - 8192, village.z - 8192, 16_384, 64)),
     spots: {
       village: { at: geo(village), about: known ? `Where the era pack has "${known.name}". ${village.about}` : village.about },
       road: { at: geo(road), about: `${Math.round(length / 10) * 10} m of road lead from the village to the hill. This is about halfway.` },
@@ -234,6 +239,25 @@ function housesFor(y: ReturnType<Climate['year']>, year: number): string {
   return 'cottage'
 }
 
+/**
+ * What the sea near a place looks like, or null without one. Over a steep
+ * bottom, in warm water, and off dry land it's clear. Low, rainy land gives it
+ * silt and plankton. A start, not a survey.
+ */
+export function seaFor(y: ReturnType<Climate['year']>, around: LandTile): WaterName | null {
+  let [sea, land, height] = [0, 0, 0]
+  for (let i = 0; i < around.heights.length; i++) {
+    if (around.water[i] > DRY / 2 && around.water[i] < 1) sea++
+    else {
+      land++
+      height += Math.max(0, around.heights[i])
+    }
+  }
+  if (sea < around.heights.length * 0.01) return null
+  if (y.coldest > 20) return 'tropical'
+  return height / Math.max(1, land) < 90 && !/^(Cs|B)/.test(y.koppen) ? 'coastal' : 'sea'
+}
+
 async function drawStart(land: LandSource, setup: Setup, s: Start, out: string) {
   const center = { x: (s.village.x + s.hill.x) / 2, z: (s.village.z + s.hill.z) / 2 }
   const size = Math.max(2400, gap(s.village, s.hill) * 2.2)
@@ -282,8 +306,8 @@ export const world: WorldDef = {
   hour: date.hour,
   facing: ${l.facing},
   weather: 'climate',
-  $l.guessed ? '// A guess from the climate. Find out what people built here.\n  ' : ''style: '${l.houses}' ,
-  roads: [id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] ],
+${l.sea && l.sea !== 'sea' ? `  // A guess from the climate and the lie of the land.\n  water: { sea: '${l.sea}' },\n` : ''}  ${l.guessed ? '// A guess from the climate. Find out what people built here.\n  ' : ''}towns: { style: '${l.houses}' },
+  roads: [{ id: 'old-road', name: 'The Old Road', through: ['hollowmere', 'old-road', 'bell-hill'] }],
 }
 
 /**

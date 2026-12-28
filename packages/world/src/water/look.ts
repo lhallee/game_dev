@@ -9,6 +9,8 @@ export interface WaterLook {
 export const waters = {
   /** Cold, clear, and deep. */
   sea: { absorb: [0.36, 0.085, 0.062], scatter: '#0d4354' },
+  /** Bays and shallow seas off low land: gray-green with silt and plankton. A bottom three meters down is a guess. */
+  coastal: { absorb: [0.62, 0.36, 0.5], scatter: '#29473f' },
   /** Meltwater with rock dust in it: milky green. */
   glacial: { absorb: [0.42, 0.075, 0.085], scatter: '#27756e' },
   /** Shallow and warm over white sand. */

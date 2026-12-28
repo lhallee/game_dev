@@ -6,7 +6,19 @@ import type { ColorScript, QualityName, StyleName, StyleProfile } from '@gf/rend
 import type { RpgModuleOptions } from '@gf/rpg'
 import { type Content, collectContent, type StoryModuleOptions } from '@gf/story'
 import type { SettingDef, Theme } from '@gf/ui'
-import type { BiomeChoice, BridgeKind, GameDate, GroundKind, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
+import type {
+  BiomeChoice,
+  BridgeKind,
+  GameDate,
+  GroundKind,
+  LandSource,
+  LatLon,
+  Season,
+  TownSiteOptions,
+  WaterLook,
+  WaterName,
+  WeatherKind,
+} from '@gf/world'
 import type { Role } from './cast.ts'
 import type { HeroDef } from './hero.ts'
 import type { Kit } from './kit.ts'
@@ -33,6 +45,12 @@ export interface WorldDef {
   /** 'climate' is the weather this place really has. A name holds that weather until the story changes it. */
   weather?: 'climate' | WeatherKind
   season?: Season
+  /**
+   * Color and clarity of the sea, and of lakes and rivers: 'sea' (cold, clear,
+   * and deep), 'coastal' (gray-green bays off low land), 'tropical', 'glacial',
+   * 'lake', 'bog', 'muddy', or a look of your own.
+   */
+  water?: { sea?: WaterName | WaterLook; inland?: WaterName | WaterLook }
   /** What grows here. Worked out from climate and history for real land. False for none. */
   plants?: BiomeChoice | false
   /**

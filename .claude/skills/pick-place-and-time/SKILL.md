@@ -62,6 +62,8 @@ pnpm world bake "Geirangerfjord" --year 950 --width 10km --heights --game <slug>
 
 The command prints the call for `world.land` in `src/world.ts`: `earthSource({ frame, era, date, packs })`. Give `world.date` the same date and set `weather: 'climate'`. Import the game's `era.ts` before that call.
 
+Say what the sea and the rivers look like with `water` (`sea`, `coastal`, `tropical`, `glacial`, `lake`, `bog`, `muddy`). Turquoise shallows in a cold gray bay give a place away at once.
+
 Say how people build with `towns.style`, how they dress with `towns.folk` (`defineFolk` in `@gf/anim`), and which places a road connects with `roads`. Where two peoples live side by side, each town can have its own of both.
 
 Bake at least 2 km more on every side than players can reach. A region takes a few megabytes. If the download can't reach its server, say which host is blocked and carry on with `noiseSource` until someone allows it.

@@ -97,7 +97,7 @@ export async function installModules(
   if (screen) await game.use(vfxModule())
   if (screen && has('destruction')) await game.use(destructionViewModule())
   const source = withHouses(def, withWays(def, land))
-  await game.use(landModule({ source, palette: def.world.season }))
+  await game.use(landModule({ source, palette: def.world.season, water: def.world.water }))
   if (source.towns || (source as { roads?: Roads }).roads) await game.use(townsModule())
   if (has('plants') && def.world.plants !== false)
     await game.use(plantsModule({ biome: def.world.plants ?? (await biomeOf(land)), season: def.world.season, seed: def.world.seed }))
