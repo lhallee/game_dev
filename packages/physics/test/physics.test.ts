@@ -110,6 +110,39 @@ describe('bodies', () => {
     game.advance(3)
     expect(game.world.need(e, Transform).position.y).toBeCloseTo(0.5, 1)
   })
+  it('wait where they are while there is no ground under them', () => {
+    const flat = (n = 9) => ({ kind: 'heightfield' as const, cells: n - 1, size: 64, heights: new Float32Array(n * n).fill(3) })
+    const lay = () => p.addStatic(flat(), new Vector3(0, 0, 0), null, { layer: Layer.terrain, surface: 'ground' })
+    let ground = lay()
+    const crate = (x: number, y: number) => game.world.spawn(at(x, y, 0), Body({ shape: { kind: 'box', half: [0.5, 0.5, 0.5] } }))
+    const [below, above, falling] = [crate(4, 3.5), crate(4, 4.5), crate(-9, 14)]
+    const leg = (x: number, z: number) => ({
+      shape: { kind: 'box' as const, half: [0.05, 0.4, 0.05] as const },
+      position: [x, -0.4, z] as const,
+    })
+    const top = { shape: { kind: 'box' as const, half: [0.8, 0.05, 0.5] as const } }
+    const table = game.world.spawn(at(-20, 12, 0), Body({ parts: [top, leg(0.7, 0.4), leg(-0.7, 0.4), leg(0.7, -0.4), leg(-0.7, -0.4)] }))
+    const y = (e: number) => game.world.need(e, Transform).position.y
+    game.provide('land' as never, { heightAt: () => 3 } as never)
+    game.advance(0.5)
+    // The player walks away, and the land there is no longer solid.
+    ground.remove()
+    game.advance(20)
+    expect(y(below)).toBeCloseTo(3.5, 1)
+    expect(y(above)).toBeCloseTo(4.5, 1)
+    expect(y(falling)).toBeCloseTo(3.5, 1)
+    expect(y(table)).toBeCloseTo(3.8, 1)
+    // The player comes back.
+    ground = lay()
+    game.advance(4)
+    expect(y(below)).toBeCloseTo(3.5, 1)
+    expect(y(above)).toBeCloseTo(4.5, 1)
+    expect(y(falling)).toBeCloseTo(3.5, 1)
+    expect(y(table)).toBeCloseTo(3.8, 1)
+    p.push(below, new Vector3(6, 0, 0))
+    game.advance(0.5)
+    expect(game.world.need(below, Transform).position.x).toBeGreaterThan(4.3)
+  })
   it('are removed with their entity', () => {
     const e = game.world.spawn(at(0, 4, 0), Body())
     game.world.destroy(e)

@@ -43,7 +43,12 @@ export interface LandService extends Land {
    * For a still picture, ask for `everything`. Place the camera first.
    */
   settled(o?: { everything?: boolean }): Promise<void>
-  /** Keep the ground solid around something other than the player: a group of villagers, a rolling boulder. Returns a function that stops. */
+  /**
+   * Keep the ground solid around something other than the player, such as a
+   * boulder that rolls away. Characters don't need it: where the ground isn't
+   * solid they walk on its shape, and loose things that lie on it stay put.
+   * Returns a function that stops.
+   */
   track(target: Vector3 | Entity, radius?: number): () => void
   /** Dig a crater, or raise a mound with a negative depth. Seen and felt within a frame or two. */
   deform(x: number, z: number, radius: number, depth: number, o?: DeformOptions): void

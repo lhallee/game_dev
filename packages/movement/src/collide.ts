@@ -81,6 +81,11 @@ export class Collide {
   mask = Solid
   /** Called when a character runs into a loose object. Returns how fast the object now moves away, in m/s. */
   onPush: ((collider: RAPIER.Collider, touch: Touch, velocity: Vector3) => number) | null = null
+  /**
+   * Height of land that isn't solid, or null where physics knows all there is
+   * to know. Land is solid only near players, and people live everywhere.
+   */
+  landAt: ((feet: Vector3, normal: Vector3) => number | null) | null = null
 
   private readonly capsules = new Map<number, RAPIER.Capsule>()
   private readonly balls = new Map<number, RAPIER.Ball>()
@@ -281,6 +286,19 @@ export class Collide {
    * ray under the center gives the true slope.
    */
   ground(feet: Vector3, radius: number, lift: number, snap: number, walkable: number, out: Ground): boolean {
+    if (this.feel(feet, radius, lift, snap, walkable, out)) return true
+    const y = this.landAt?.(feet, out.normal) ?? null
+    if (y === null || feet.y - y > snap) return false
+    out.found = true
+    out.leaning = false
+    out.y = y
+    out.collider = null
+    // Nobody slides about out there.
+    if (out.normal.y < walkable) out.normal.set(0, 1, 0)
+    return true
+  }
+
+  private feel(feet: Vector3, radius: number, lift: number, snap: number, walkable: number, out: Ground): boolean {
     out.found = out.leaning = false
     out.collider = null
     const r = radius * 0.86

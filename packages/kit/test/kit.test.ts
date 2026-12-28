@@ -7,6 +7,7 @@ import { noiseSource } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineGame, type GameDef, headless, type Kit } from '../src/index.ts'
+import { playScenario } from '../src/playtest.ts'
 
 const def = (more: Partial<GameDef> = {}): GameDef =>
   defineGame({
@@ -37,6 +38,38 @@ describe('a whole game without a screen', () => {
     const p = game.world.need(kit.player!, Transform).position
     expect(Math.abs(p.y - kit.land.heightAt(p.x, p.z))).toBeLessThan(0.3)
     expect(game.service('story').campaign.now().length).toBeGreaterThan(0)
+  })
+
+  it('keeps everyone on the ground, near the player and as far off as anyone lives', async () => {
+    kit = await headless(def())
+    const { game } = kit
+    await settle(kit, 2)
+    const p = game.world.need(kit.player!, Transform).position
+    const { life } = game.service('ai')
+    const away = [20, 60, 90, 120, 160, 400]
+    const people = away.map((d, i) => {
+      const [x, z] = [p.x + Math.cos(i) * d, p.z + Math.sin(i) * d]
+      return life.settle('villager', new Vector3(x, kit.land.heightAt(x, z), z))
+    })
+    // Long enough to fall for hundreds of meters.
+    await settle(kit, 15)
+    people.forEach((e, i) => {
+      const at = game.world.need(e, Transform).position
+      expect(Math.abs(at.y - kit.land.heightAt(at.x, at.z)), `${away[i]} m away`).toBeLessThan(0.5)
+    })
+  })
+
+  it('has bots that notice when someone falls out of the world', async () => {
+    kit = await headless(def())
+    const { game } = kit
+    await settle(kit, 1)
+    const p = game.world.need(kit.player!, Transform).position
+    const e = game.service('ai').life.settle('villager', p.clone().add(new Vector3(3, 0, 0)), { name: 'Tilda' })
+    game.advance(0.1)
+    const below = game.world.need(e, Transform).position
+    game.system('fixed', 999, 'pull', () => void below.setY(-300))
+    const report = await playScenario(game, { name: 'watch', about: '', run: (bot) => bot.wait(3) })
+    expect(report.findings.map((f) => f.what)).toEqual(['Tilda fell through the world'])
   })
 
   it('brings the player back to the last checkpoint after a defeat', async () => {

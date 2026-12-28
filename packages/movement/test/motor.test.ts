@@ -1,4 +1,4 @@
-import { at, Transform } from '@gf/core'
+import { at, hypot, Transform } from '@gf/core'
 import { Body, Layer, RAPIER } from '@gf/physics'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -29,6 +29,99 @@ async function sprinting(z = 0) {
   lab.push(0)
   return lab
 }
+
+describe('land that is not solid yet', () => {
+  const height = (x: number, z: number) => 20 + Math.sin(x * 0.05) * 4 + Math.cos(z * 0.04) * 5
+  async function wild() {
+    const lab = await MovementLab.create()
+    lab.game.provide(
+      'land' as never,
+      {
+        heightAt: height,
+        normalAt: (x: number, z: number, out: Vector3) =>
+          out.set(height(x - 0.5, z) - height(x + 0.5, z), 1, height(x, z - 0.5) - height(x, z + 0.5)).normalize(),
+        waterAt: () => null,
+      } as never,
+    )
+    /** The same land as something to stand on, the way it is around a player. */
+    const harden = () => {
+      const cells = 64
+      const heights = new Float32Array((cells + 1) ** 2)
+      for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) heights[j * (cells + 1) + i] = height(i * 2 - 64, j * 2 - 64)
+      return lab.game
+        .service('physics')
+        .addStatic({ kind: 'heightfield', cells, size: 128, heights }, new Vector3(0, 0, 0), null, {
+          layer: Layer.terrain,
+          surface: 'grass',
+        })
+    }
+    return { lab, harden, above: () => lab.feet.y - height(lab.feet.x, lab.feet.z) }
+  }
+
+  it('carries people who stand, walk, and jump on it, however far the player is', async () => {
+    const { lab, above } = await wild()
+    lab.spawn(0, height(0, 0), 0)
+    lab.run(30)
+    expect(above()).toBeCloseTo(0, 2)
+    expect(lab.m.grounded).toBe(true)
+
+    lab.push(40)
+    let airborne = 0
+    let off = 0
+    for (let i = 0; i < 600; i++) {
+      lab.run(1 / 60)
+      off = Math.max(off, Math.abs(above()))
+      if (!lab.m.grounded) airborne++
+    }
+    expect(hypot(lab.feet.x, lab.feet.z)).toBeGreaterThan(45)
+    expect(off).toBeLessThan(0.02)
+    expect(airborne).toBe(0)
+
+    requestMove(lab.m, 'jump')
+    let top = 0
+    for (let i = 0; i < 120; i++) {
+      lab.run(1 / 60)
+      top = Math.max(top, above())
+    }
+    expect(top).toBeGreaterThan(0.8)
+    expect(above()).toBeCloseTo(0, 2)
+    expect(lab.m.grounded).toBe(true)
+  })
+
+  it('turns solid underfoot, and stops being solid, without anyone noticing', async () => {
+    const { lab, harden, above } = await wild()
+    lab.spawn(-30, height(-30, 10), 10)
+    lab.push(0)
+    lab.run(1)
+    lab.events.length = 0
+    let ground = harden()
+    let off = 0
+    for (let turn = 0; turn < 4; turn++) {
+      for (let i = 0; i < 60; i++) {
+        lab.run(1 / 60)
+        off = Math.max(off, Math.abs(above()))
+        expect(lab.m.grounded).toBe(true)
+      }
+      if (turn % 2) ground = harden()
+      else ground.remove()
+    }
+    // The solid one is made of flat triangles, two meters wide.
+    expect(off).toBeLessThan(0.04)
+    expect(lab.events.filter((e) => e.kind === 'land')).toEqual([])
+  })
+
+  it('leaves people on whatever stands on it', async () => {
+    const { lab, above } = await wild()
+    lab.box([0, 40, 0], [6, 1, 6])
+    lab.spawn(0, 41, 0)
+    lab.run(5)
+    expect(lab.feet.y).toBeCloseTo(40.5, 1)
+    // Off the edge, and down to the land below.
+    lab.push(0)
+    lab.run(4)
+    expect(above()).toBeCloseTo(0, 2)
+  })
+})
 
 describe('ground', () => {
   it('reaches running and sprinting speed quickly and stops quickly', async () => {

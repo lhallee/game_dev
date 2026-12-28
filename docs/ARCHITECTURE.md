@@ -68,6 +68,15 @@ The world is Earth-sized, and GPU numbers lose millimeters beyond a few kilomete
 - **A character's position is at its feet.**
 - **Models** have their origin where they touch the world: the base of a tree, the grip of a weapon. A weapon's blade points along +Y and its cutting edge faces -Z. Characters and creatures face -Z.
 
+### Near and far
+
+Land has collision only within about 50 meters of each player, because a whole country of it wouldn't fit in memory. Two rules keep the rest of the world standing:
+
+- **Characters walk on the shape of the land** where it isn't solid. Someone who lives 100 meters away goes about their day without anyone holding up the ground.
+- **Loose things that lie on it wait** until it's solid again. Something that falls out there comes to rest where the land is.
+
+Raycasts, though, only hit what is solid. Ask `land.heightAt` about places far from players. `physics.hasTerrain(x, z)` tells which kind of place it is, and `land.track(entity)` keeps the ground solid around something that has to roll or be hit out of the player's reach.
+
 ## Shared contracts
 
 These types are the seams between packages. Change one only with everything that uses it.

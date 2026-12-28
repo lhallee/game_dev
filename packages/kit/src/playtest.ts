@@ -1,8 +1,22 @@
 import { Bot as Fencer, skills } from '@gf/ai/lab/bot'
 import { Combatant } from '@gf/combat'
-import { angleDelta, type Entity, type Game, hashString, hypot, Name, Order, Player, Rng, Transform, yawOf } from '@gf/core'
+import {
+  angleDelta,
+  type Entity,
+  type Game,
+  hashString,
+  hypot,
+  Name,
+  Order,
+  Player,
+  Rng,
+  Transform,
+  type TransformData,
+  yawOf,
+} from '@gf/core'
 import { Caster } from '@gf/magic'
 import { Motor, PlayerControl } from '@gf/movement'
+import { Body } from '@gf/physics'
 import { Vector3 } from 'three'
 import { followStory } from './story-bot.ts'
 
@@ -364,6 +378,8 @@ class Watchdog {
   private readonly bot: Bot
   private ticks = 0
   private fellFor = 0
+  /** Everyone else who is under the land, and for how many seconds. */
+  private readonly sunk = new Map<Entity, number>()
   private entitiesAtStart = 0
   private slow = 0
   private worst = 0
@@ -409,9 +425,24 @@ class Watchdog {
     })
 
     const me = bot.player
+    const land = game.maybe('land')
+    if (land) {
+      const watch = (e: Entity, t: TransformData, kind: string) => {
+        if (e === me) return
+        const { x, y, z } = t.position
+        // Nothing is known about places that haven't loaded, and then this is false.
+        const under = y < land.heightAt(x, z) - 3
+        const seconds = under ? (this.sunk.get(e) ?? 0) + 0.25 : 0
+        if (under) this.sunk.set(e, seconds)
+        else this.sunk.delete(e)
+        if (seconds === 1.5) bot.add('problem', `${game.world.get(e, Name)?.name || kind} fell through the world`)
+      }
+      game.world.each([Motor, Transform], (e, _m, t) => watch(e, t, 'Someone'))
+      game.world.each([Body, Transform], (e, b, t) => b.type === 'dynamic' && watch(e, t, 'Something loose'))
+    }
+
     if (me === undefined) return
     const p = bot.position
-    const land = game.maybe('land')
     const floor = land ? land.heightAt(p.x, p.z) : -200
     this.fellFor = p.y < floor - 3 ? this.fellFor + 0.25 : 0
     if (this.fellFor > 1.5) bot.add('blocker', 'The player fell through the world')

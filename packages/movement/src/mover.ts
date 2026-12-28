@@ -1,5 +1,4 @@
 import { DEG, type Entity, type Game, hypot, type TransformData } from '@gf/core'
-import type { RAPIER } from '@gf/physics'
 import { Vector3 } from 'three'
 import { along, type Collide, follow, Ground, type Hull, MoveReport, SKIN, Touch } from './collide.ts'
 import type { MotorData, MoveEvent, MoveMode } from './motor.ts'
@@ -319,7 +318,8 @@ export class Mover {
   private stand(g: Ground) {
     const { m } = this
     m.groundNormal.copy(g.normal)
-    m.groundSurface = this.collide.surfaceOf(g.collider as RAPIER.Collider)
-    m.groundEntity = this.collide.entityOf(g.collider as RAPIER.Collider)
+    // Nothing solid underfoot means it walks on land that only has a shape so far.
+    m.groundSurface = g.collider ? this.collide.surfaceOf(g.collider) : 'ground'
+    m.groundEntity = this.collide.entityOf(g.collider)
   }
 }

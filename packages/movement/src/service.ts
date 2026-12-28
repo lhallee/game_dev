@@ -34,6 +34,13 @@ const tmp2 = new Vector3()
 const spin = new Quaternion()
 const push = new Vector3()
 
+/** The part of the land service that movement asks. */
+interface Land {
+  heightAt(x: number, z: number): number
+  normalAt(x: number, z: number, out: Vector3): Vector3
+  waterAt(x: number, z: number): number | null
+}
+
 /** A character while making room for others: who, and how far it should shift. */
 interface Neighbor {
   e: Entity
@@ -76,6 +83,7 @@ export class MovementService {
     this.collide = new Collide(physics)
     this.mover = new Mover(game, this, this.collide)
     this.collide.onPush = (c, touch, velocity) => this.shove(c, touch.normal, touch.point, velocity)
+    this.collide.landAt = (feet, normal) => this.landUnder(feet, normal)
     this.pools = game.world.query(WaterVolume, Transform)
     this.waterAt = (x, y, z) => this.findWater(x, y, z)
   }
@@ -592,11 +600,24 @@ export class MovementService {
       best = top
     }
     if (!Number.isNaN(best)) return best
-    // The land package sits beside this one, so ask for it by name without depending on it.
-    const land = (this.game as unknown as { maybe(n: string): unknown }).maybe('land') as
-      | { waterAt(x: number, z: number): number | null }
-      | undefined
-    return land?.waterAt(x, z) ?? null
+    return this.land?.waterAt(x, z) ?? null
+  }
+
+  private landUnder(feet: Vector3, normal: Vector3): number | null {
+    const { land } = this
+    if (!land || this.collide.physics.hasTerrain(feet.x, feet.z)) return null
+    const y = land.heightAt(feet.x, feet.z)
+    if (Number.isNaN(y)) {
+      // Not even its shape is known yet. Wait here.
+      normal.set(0, 1, 0)
+      return feet.y
+    }
+    land.normalAt(feet.x, feet.z, normal)
+    return y
+  }
+  /** The land package sits beside this one, so ask for it by name without depending on it. */
+  private get land(): Land | undefined {
+    return (this.game as unknown as { maybe(n: string): unknown }).maybe('land') as Land | undefined
   }
 }
 

@@ -121,12 +121,21 @@ export interface Tag {
   pick?: ColliderOptions['pick']
 }
 
+/** A square of terrain that is solid right now: its middle, and half its width. */
+interface Field {
+  x: number
+  z: number
+  half: number
+}
+
 /** Two colliders pressed together harder than either one's force threshold. */
 export type ContactListener = (a: number, b: number, force: number) => void
 
 const settings = tune('physics', { gravity: 13.5, substeps: 1 })
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 }
 const UP = new Vector3(0, 1, 0)
+const STILL = { x: 0, y: 0, z: 0 }
+const within = (f: Field, x: number, z: number) => Math.abs(x - f.x) <= f.half && Math.abs(z - f.z) <= f.half
 
 /**
  * Collision and rigid bodies. Every position in this API is an absolute world
@@ -145,6 +154,9 @@ export class PhysicsService {
   private readonly contactListeners = new Set<ContactListener>()
   private readonly stepListeners = new Set<() => void>()
   private readonly builders = new Set<(at: Vector3, radius: number) => void>()
+  private readonly fields = new Set<Field>()
+  /** Loose things whose ground isn't solid right now. */
+  private readonly waiting = new Set<RAPIER.RigidBody>()
 
   constructor(game: Game) {
     this.game = game
@@ -255,6 +267,11 @@ export class PhysicsService {
     desc.setTranslation(p.x, p.y, p.z)
     if (rotation) desc.setRotation(rotation)
     const collider = this.create(desc, { layer: Layer.static, ...o })
+    const field = shape.kind === 'heightfield' && o.layer === Layer.terrain ? { x: position.x, z: position.z, half: shape.size / 2 } : null
+    if (field) {
+      this.fields.add(field)
+      this.resume(field)
+    }
     // The land changes all the time as people move about, and everyone can ask it for its height.
     const news =
       (o.layer ?? Layer.static) !== Layer.terrain && this.builders.size > 0 ? { at: position.clone(), radius: reachOf(shape) } : null
@@ -266,6 +283,10 @@ export class PhysicsService {
       collider,
       remove: () => {
         if (!this.tags.delete(collider.handle)) return
+        if (field) {
+          this.fields.delete(field)
+          this.suspend(field)
+        }
         this.world.removeCollider(collider, false)
         this.stale = true
         tell()
@@ -280,6 +301,12 @@ export class PhysicsService {
   onStatic(fn: (at: Vector3, radius: number) => void): () => void {
     this.builders.add(fn)
     return () => this.builders.delete(fn)
+  }
+
+  /** Is there terrain to stand on at this place right now? A land that loads as players move is solid only around them. */
+  hasTerrain(x: number, z: number): boolean {
+    for (const f of this.fields) if (within(f, x, z)) return true
+    return false
   }
 
   // --- for modules that manage their own rigid bodies ---
@@ -303,6 +330,7 @@ export class PhysicsService {
   }
   /** Remove a body created directly on `world`, and forget its colliders. */
   removeBody(r: RAPIER.RigidBody) {
+    this.waiting.delete(r)
     for (let i = 0; i < r.numColliders(); i++) this.tags.delete(r.collider(i).handle)
     this.world.removeRigidBody(r)
     this.stale = true
@@ -400,6 +428,7 @@ export class PhysicsService {
   _remove(body: BodyData) {
     const r = body.rigid
     if (!r) return
+    this.waiting.delete(r)
     for (let i = 0; i < r.numColliders(); i++) this.tags.delete(r.collider(i).handle)
     this.world.removeRigidBody(r)
     body.rigid = null
@@ -427,14 +456,61 @@ export class PhysicsService {
       for (const fn of this.stepListeners) fn()
     }
     this.stale = false
+    // The land sits in another package, so ask for it by name.
+    const land = this.game.maybe('land' as never) as { heightAt(x: number, z: number): number } | undefined
     world.each([Body, Transform], (_e, b, t) => {
-      if (b.type !== 'dynamic' || !b.rigid || b.rigid.isSleeping()) return
+      if (b.type !== 'dynamic' || !b.rigid || b.rigid.isSleeping() || !b.rigid.isEnabled()) return
       this.absolute(b.rigid.translation(), t.position)
+      if (land && !this.hasTerrain(t.position.x, t.position.z)) this.settle(b.rigid, t.position, land.heightAt(t.position.x, t.position.z))
       const q = b.rigid.rotation()
       t.quaternion.set(q.x, q.y, q.z, q.w)
       b.velocity.copy(b.rigid.linvel() as Vector3)
       b.angularVelocity.copy(b.rigid.angvel() as Vector3)
     })
+  }
+
+  // Land is solid only near players. What lies on it further out stays put until someone comes, instead of falling out of the world.
+
+  private suspend(f: Field) {
+    this.world.forEachRigidBody((b) => {
+      if (!b.isDynamic() || !b.isEnabled()) return
+      const { x, z } = this.absolute(b.translation(), scratch)
+      if (!within(f, x, z) || this.hasTerrain(x, z)) return
+      const v = b.linvel()
+      if (b.isSleeping() || v.x * v.x + v.y * v.y + v.z * v.z < 0.25) this.wait(b)
+    })
+  }
+  private wait(b: RAPIER.RigidBody) {
+    b.setEnabled(false)
+    this.waiting.add(b)
+  }
+  private resume(f: Field) {
+    for (const b of this.waiting) {
+      const { x, z } = this.absolute(b.translation(), scratch)
+      if (!within(f, x, z)) continue
+      b.setEnabled(true)
+      this.waiting.delete(b)
+    }
+  }
+  /** Lay something down where it reaches land that isn't solid. */
+  private settle(b: RAPIER.RigidBody, at: Vector3, ground: number) {
+    // Written so that an unknown height leaves it alone.
+    if (!(at.y - ground < 6)) return
+    // How far it reaches below its middle, feeling under each of its parts.
+    let under = 0
+    const from = b.translation().y - 6
+    for (let i = 0; i < b.numColliders(); i++) {
+      const c = b.collider(i)
+      const { x, z } = c.translation()
+      const d = c.castRay(new RAPIER.Ray({ x, y: from, z }, UP), 6, true)
+      if (d >= 0) under = Math.max(under, 6 - d)
+    }
+    if (at.y - under > ground) return
+    at.y = ground + under
+    b.setTranslation(this.local(at, scratch), false)
+    b.setLinvel(STILL, false)
+    b.setAngvel(STILL, false)
+    this.wait(b)
   }
 
   /** @internal */
