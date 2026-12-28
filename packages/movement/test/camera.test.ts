@@ -1,5 +1,5 @@
 import { at, Rng, Transform } from '@gf/core'
-import { Layer } from '@gf/physics'
+import { Body, Layer } from '@gf/physics'
 import { Quaternion, Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -171,6 +171,51 @@ describe('follow camera', () => {
     // Aiming follows what the player sees.
     const seen = new Vector3(0, 0, -1).applyQuaternion(s.cam.steady.quaternion)
     expect(s.cam.forward().distanceTo(seen)).toBeLessThan(1e-6)
+  })
+
+  describe('among the limbs of a giant', () => {
+    const limb = (s: Stage, x: number, y: number, z: number, half: [number, number, number]) =>
+      s.game.world.spawn(at(x, y, z), Body({ type: 'kinematic', shape: { kind: 'box', half }, layer: Layer.giant }))
+    const back = (s: Stage) => s.cam.steady.position.distanceTo(s.feet.clone().setY(s.feet.y + 1.1))
+
+    it('keeps its distance when one stands over the character', async () => {
+      const s = await stage()
+      s.game.advance(1)
+      const before = back(s)
+      // Legs behind and beside, a belly above, and nowhere for the camera to go.
+      const all = [limb(s, 0, 2, 9, [6, 2, 1]), limb(s, 0, 4.4, 9, [6, 1, 6])]
+      const boxes = all.map((e) => s.game.world.need(e, Transform))
+      let least = 9
+      for (let i = 0; i < 240; i++) {
+        const z = Math.max(1.9, 9 - i * 0.1)
+        for (const t of boxes) t.position.z = z
+        frame(s)
+        least = Math.min(least, back(s))
+      }
+      expect(least).toBeGreaterThan(before * 0.85)
+      expect(inView(s.cam.steady, s.feet.clone().setY(1.1))).toBe(true)
+    })
+
+    it('looks past a single leg if it can', async () => {
+      const s = await stage()
+      limb(s, 0, 2, 2.6, [0.5, 2, 0.5])
+      s.game.advance(3)
+      const eye = s.cam.steady.position
+      expect(back(s)).toBeGreaterThan(3)
+      expect(s.physics.clear(s.feet.clone().setY(1.4), eye, { layers: Layer.giant })).toBe(true)
+    })
+
+    it('stays above the back of the one the character stands on', async () => {
+      const s = await stage()
+      limb(s, 0, 2, 0, [5, 2, 5])
+      s.game.service('movement').place(s.player, 0, 4.1, 0, 0)
+      s.game.advance(1)
+      expect(s.feet.y).toBeCloseTo(4, 1)
+      // Looking up swings the camera down.
+      s.cam.face(0, 40 * RAD)
+      s.game.advance(1)
+      expect(s.cam.steady.position.y).toBeGreaterThan(4.05)
+    })
   })
 
   it('watches a wall run from the open side', async () => {

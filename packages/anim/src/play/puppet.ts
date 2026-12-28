@@ -225,7 +225,10 @@ export class Puppet {
    * shield, and changes how the first is held.
    */
   wield(kind: string, ...objects: (Object3D | null)[]) {
-    for (const h of this.held) h.off()
+    for (const h of this.held) {
+      h.off()
+      h.object.visible = true
+    }
     this.held.length = 0
     const { grip } = holdOf(kind)
     this.weapon = objects[1] && grip !== 'dual' && grip !== 'bow' ? withShield(kind) : kind
@@ -233,6 +236,7 @@ export class Puppet {
     objects.forEach((o, i) => {
       if (!o) return
       const side: Side = i === 1 || this.hold.grip === 'bow' ? 'left' : 'right'
+      o.visible = this.armed
       this.held.push({ object: o, off: this.rig.attach(o, side === 'left' ? 'handL' : 'handR'), side, long: o.scale.y })
     })
     this.tipSpeed = 0
@@ -263,6 +267,8 @@ export class Puppet {
   get shown() {
     return this.left.w
   }
+  crowded = false
+  private armed = true
   get stride() {
     return this.size
   }
@@ -382,8 +388,12 @@ export class Puppet {
     if (this.left.w !== this.leftTo) {
       const d = this.leftTo - this.left.w
       this.left.w += Math.sign(d) * Math.min(Math.abs(d), this.leftRate * dt)
-      // Things in hand go with the body.
-      for (const h of this.held) h.object.visible = this.left.w > 0.5
+    }
+    // Things in hand go with the body.
+    const armed = this.left.w > 0.5 && !this.crowded
+    if (armed !== this.armed) {
+      this.armed = armed
+      for (const h of this.held) h.object.visible = armed
     }
     this.settle()
     if (this.jitter > 0) {

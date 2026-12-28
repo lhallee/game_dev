@@ -14,7 +14,7 @@ import {
   tune,
   yawOf,
 } from '@gf/core'
-import { Layer, type PhysicsService } from '@gf/physics'
+import { Body, Layer, type PhysicsService } from '@gf/physics'
 import { Vector3 } from 'three'
 import { Motor, type MotorData, type MoveEvent } from '../motor.ts'
 import { LockTarget } from '../zones.ts'
@@ -49,7 +49,9 @@ const feel = tune('camera.follow', {
 
 /** Radius of the ball kept free around the camera. Larger than the distance to the near plane's corners. */
 const CLEAR = 0.2
-const SOLID = { layers: Layer.terrain | Layer.static | Layer.giant }
+const WALLS = { layers: Layer.terrain | Layer.static }
+/** Everything the camera would rather not stand in. */
+const SOLID = { layers: WALLS.layers | Layer.giant }
 /** How far ahead in time it plans, in seconds, so it is already moving when a corner arrives. */
 const AHEAD = 0.2
 /**
@@ -131,6 +133,13 @@ export class FollowRig implements Rig {
   private zoneHeight = 0
   private zoneShoulder = 1
   private settled = false
+  /**
+   * What the camera can't pass through. A giant that steps over the character
+   * would press it against their back, and then you'd see neither. So it goes
+   * around giants if there's room and through them if there isn't. Whoever
+   * draws a giant opens a window in it. The one someone stands on is ground.
+   */
+  private stops = WALLS
   /** How much of the character the camera should see, 0..1. Fades out when the camera is pressed right up against it. */
   visibility = 1
 
@@ -149,6 +158,8 @@ export class FollowRig implements Rig {
     if (!this.settled || at.distanceTo(this.lastPosition) > 4 + 90 * dt) this.reset(at, m, cam)
     const first = !this.settled
     this.settled = true
+    const under = m?.groundEntity ?? null
+    this.stops = under !== null && game.world.get(under, Body)?.layer === Layer.giant ? SOLID : WALLS
 
     this.trail(dt, game.time.dt, at, m)
     const speed = hypot(this.lastVelocity.x, this.lastVelocity.z)
@@ -213,7 +224,7 @@ export class FollowRig implements Rig {
     wanted.set(at.x, at.y + this.height * feel.height + this.zoneHeight, at.z).add(this.behind)
     wanted.addScaledVector(right, this.ahead)
     // Climbing over an edge puts the body partly inside it.
-    if (physics) stepClear(physics, start)
+    if (physics) stepClear(physics, start, this.stops)
     this.leg(physics, start, wanted, pivot)
     wanted.copy(pivot).addScaledVector(right, this.side)
     this.leg(physics, pivot, wanted, pivot)
@@ -327,7 +338,7 @@ export class FollowRig implements Rig {
         wanted.addScaledVector(wall.normal, -wanted.dot(wall.normal)).add(soon)
         this.leg(physics, start.copy(soon), wanted, soon, 0.1)
       }
-      stepClear(physics, soon)
+      stepClear(physics, soon, this.stops)
       midway.lerpVectors(pivot, soon, 0.5)
       const turn = clamp(this.turning * AHEAD, -0.4, 0.4)
       let best = Number.NEGATIVE_INFINITY
@@ -349,6 +360,14 @@ export class FollowRig implements Rig {
         }
         if (off === 0 && open === 1) break
       }
+      // A giant in the way is no reason to come closer.
+      if (this.stops !== SOLID && this.later < this.reach)
+        this.later =
+          this.reach *
+          Math.min(
+            this.room(physics, soon, cam.yaw + turn + around, pitch - above, this.stops),
+            this.room(physics, midway, cam.yaw + turn * 0.5 + around, pitch - above, this.stops),
+          )
     }
     if (first) {
       this.around = around
@@ -363,9 +382,9 @@ export class FollowRig implements Rig {
   }
 
   /** How much of the boom fits in that direction, 0..1. */
-  private room(physics: PhysicsService, from: Vector3, yaw: number, pitch: number): number {
+  private room(physics: PhysicsService, from: Vector3, yaw: number, pitch: number, among = SOLID): number {
     direction(yaw, pitch, ray).negate()
-    const h = physics.sphereCast(from, CLEAR, ray, this.reach, SOLID)
+    const h = physics.sphereCast(from, CLEAR, ray, this.reach, among)
     return h ? h.distance / this.reach : 1
   }
 
@@ -469,7 +488,7 @@ export class FollowRig implements Rig {
       return null
     }
     ray.divideScalar(length)
-    const h = physics.sphereCast(from, CLEAR, ray, length, SOLID)
+    const h = physics.sphereCast(from, CLEAR, ray, length, this.stops)
     const free = h ? Math.max(0, h.distance - gap) : length
     out.copy(from).addScaledVector(ray, free)
     return h
@@ -487,13 +506,13 @@ export class FollowRig implements Rig {
   ): number {
     const full = this.reach
     if (!physics) return full
-    const h = physics.sphereCast(pivot, CLEAR, dir, full, SOLID)
+    const h = physics.sphereCast(pivot, CLEAR, dir, full, this.stops)
     const hard = h ? Math.max(0.05, h.distance - 0.02) : full
     let leftOpen = 1
     let rightOpen = 1
     for (const degrees of WHISKERS) {
       direction(cam.yaw + degrees * DEG, pitch, ray).negate()
-      const near = (physics.raycast(pivot, ray, full, SOLID)?.distance ?? full) / full
+      const near = (physics.raycast(pivot, ray, full, this.stops)?.distance ?? full) / full
       if (degrees > 0) rightOpen = Math.min(rightOpen, near)
       else leftOpen = Math.min(leftOpen, near)
     }
@@ -521,7 +540,7 @@ export class FollowRig implements Rig {
     // Look back from where the camera is now. It needs free space of its own.
     wanted.copy(pivot).addScaledVector(dir, this.boom)
     ray.copy(dir).negate()
-    const back = physics.sphereCast(wanted, CLEAR * 1.2, ray, this.boom, SOLID)
+    const back = physics.sphereCast(wanted, CLEAR * 1.2, ray, this.boom, this.stops)
     if (!back || back.distance < 0.02) return 0
     const thick = this.boom - near - back.distance
     const wait = thick < 1.4 ? 0.8 : thick < 2.8 ? 0.4 : 0
@@ -531,7 +550,7 @@ export class FollowRig implements Rig {
     for (const side of [-0.9, 0.9]) {
       soon.copy(pivot).addScaledVector(right, side)
       wanted.copy(soon).addScaledVector(dir, this.boom)
-      if (physics.clear(soon, wanted, SOLID)) return wait
+      if (physics.clear(soon, wanted, this.stops)) return wait
     }
     return 0
   }
@@ -555,9 +574,9 @@ const WHISKERS = [-13, 13, -28, 28]
 const UP = new Vector3(0, 1, 0)
 
 /** Move a point off whatever it touches. From inside a wall, every direction looks blocked. */
-function stepClear(physics: PhysicsService, p: Vector3) {
+function stepClear(physics: PhysicsService, p: Vector3, among: { layers: number }) {
   for (let i = 0; i < 4; i++) {
-    const h = physics.sphereCast(p, CLEAR, UP, 0.01, SOLID)
+    const h = physics.sphereCast(p, CLEAR, UP, 0.01, among)
     if (!h || h.distance > 0.001) return
     p.addScaledVector(h.normal, 0.07)
   }

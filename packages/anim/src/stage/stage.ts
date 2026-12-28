@@ -376,6 +376,13 @@ export class Stage {
 
       const { hidden } = b.look
       p.object.visible = !hidden && p.shown > 0.001
+      p.crowded =
+        b.distance < 4 &&
+        v
+          .copy(at)
+          .setY(at.y + p.height * 0.62)
+          .distanceTo(eye) <
+          lens.value * 1.1
       const player = world.has(b.entity, Player)
       if (hidden !== b.hidden) {
         b.hidden = hidden

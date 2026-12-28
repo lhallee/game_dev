@@ -1,7 +1,7 @@
 import type { Model } from '@gf/procgen'
 import type { SurfaceLibrary } from '@gf/procgen/surfaces/library'
 import { createModelMaterial } from '@gf/procgen/surfaces/model'
-import type { Environment, SurfaceTraits } from '@gf/render'
+import { type Environment, type SurfaceTraits, seeThrough } from '@gf/render'
 import { type N, uniform, vec3 } from '@gf/render/tsl'
 import { Color, type ColorRepresentation, Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
@@ -61,6 +61,7 @@ export class RigidBody extends THREE.Group {
     geometry.boundingBox = new THREE.Box3(new Vector3().setScalar(-o.reach), new Vector3().setScalar(o.reach))
     const material = createModelMaterial(o.lib.palette.stack, o.env, { traits: o.traits })
     material.emissiveNode = (material.emissiveNode as N).add(vec3(this.flash))
+    seeThrough(material)
     this.mesh = new THREE.SkinnedMesh(geometry, material)
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.boundingSphere = geometry.boundingSphere

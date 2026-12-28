@@ -145,6 +145,8 @@ export interface Performer {
   fade(to: number, seconds?: number, color?: readonly [number, number, number]): void
   /** 0 when it has faded away completely. */
   readonly shown: number
+  /** The camera is pressed right up against it. Its body opens up for the lens on its own, and what it holds goes out of sight. */
+  crowded: boolean
 
   /** Where it was no longer matters: feet, cloth, and leaning start over. */
   teleported(): void

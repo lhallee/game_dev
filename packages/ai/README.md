@@ -101,7 +101,7 @@ await game.use(vfxModule(), aiViewModule()) // from '@gf/ai/view'
 
 This draws the marks on the ground and what falls on them, arrows and other shots, the edge of a locked arena, raised pillars, and bosses that
 have a model. It needs a renderer, `vfxModule`, and for models `procgenModule`. Everyone else is drawn by `@gf/anim` from their `look`.
-`defineStrikeLook`, `defineShotLook`, `defineBossBody`, and `defineFixtureLook` add more.
+`defineStrikeLook`, `defineShotLook`, `defineBossBody`, and `defineFixtureLook` add more. A body with `solid` parts can come between the player and the camera, which then looks through it. `RigidBody` takes care of that. For a body of your own, call `seeThrough(material)` from `@gf/render` on its materials.
 
 ## Connect it to the rest of a game
 

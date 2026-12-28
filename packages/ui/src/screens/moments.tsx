@@ -232,6 +232,9 @@ sheet(
   .card-detail { animation: gf-rise 1.1s 0.55s var(--ease) both; font-size: var(--size-h3); }
   .card-boss .card-body { inset-block-end: 13%; }
   .card-boss .card-shade { background: linear-gradient(0deg, ${fade(90, 0, 4, 64)}); }
+  &:not([data-size="compact"]) .card[data-side="left"] .card-body { left: max(120u, env(safe-area-inset-left)); right: auto; text-align: left; }
+  &:not([data-size="compact"]) .card[data-side="right"] .card-body { left: auto; right: max(120u, env(safe-area-inset-right)); text-align: right; }
+  .card[data-side="right"] .card-line { margin-inline-start: auto; transform-origin: right; }
   &[data-size="compact"] .card-body { inset-inline: 34u; }
   &[data-size="compact"] .card .display { font-size: calc(var(--size-title) * 0.66); }
 `,
@@ -251,11 +254,11 @@ export function ChapterCard({ number, title, detail }: { number?: number | strin
     </div>
   )
 }
-/** A boss's entrance: `ui.screens.open('boss-intro', { name, title })`. */
-export function BossCard({ name, title }: { name: string; title?: string }) {
+/** A boss's entrance: `ui.screens.open('boss-intro', { name, title })`. `side` keeps the name off whoever stands on the other. */
+export function BossCard({ name, title, side }: { name: string; title?: string; side?: 'left' | 'right' }) {
   const { t } = useUi()
   return (
-    <div class="card card-boss">
+    <div class="card card-boss" data-side={side}>
       <div class="card-shade" />
       <div class="card-body">
         {title && <span class="card-number label">{t(title)}</span>}

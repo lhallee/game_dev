@@ -28,3 +28,4 @@ export { findSun, type Panorama, type PanoramaSun, readHdr, writeHdr } from './s
 export * from './sky/sun-shadow.ts'
 export * from './style.ts'
 export * from './wind.ts'
+export * from './window.ts'

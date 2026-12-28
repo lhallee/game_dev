@@ -556,6 +556,7 @@ export class Beast implements Performer {
   get shown() {
     return this.left.w
   }
+  crowded = false
   teleported() {
     this.cloth?.reset()
     this.stretch.reset()

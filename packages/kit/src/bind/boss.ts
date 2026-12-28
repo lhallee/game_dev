@@ -41,10 +41,11 @@ export function bindBosses(game: Game, bodies: Bodies): void {
       const { name, title, radius, height, parts = [] } = boss.def
       const mine = bossIntro(camera, m.entity, {
         seconds: m.seconds,
-        reveal: () => void screens.open('boss-intro', { name, title }),
+        reveal: (player) => void screens.open('boss-intro', { name, title, side: player === 'left' ? 'right' : 'left' }),
         reach: Math.max(radius, ...parts.map((p) => hypot(p.at[0], p.at[2]) + p.radius)),
         head: parts.some((p) => p.id === 'head') ? () => boss.toWorld(boss.part('head').at) : undefined,
-        top: Math.max(height, ...parts.map((p) => p.at[1] + (p.height ?? 2 * p.radius) / 2)),
+        // Horns and crests rise above anything you can hit.
+        top: Math.max(height, ...parts.map((p) => p.at[1] + (p.height ?? 2 * p.radius) / 2)) * 1.17,
         bars: FILM_BAR,
       })
       show = mine

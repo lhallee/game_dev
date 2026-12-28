@@ -164,7 +164,8 @@ export function bossIntro(
   o: {
     seconds?: number
     begin?: () => void
-    reveal?: () => void
+    /** Time to show its name. Hears on which side of the picture the player is going to stand, so the name can go on the other. */
+    reveal?: (player?: 'left' | 'right') => void
     /** Meters from its middle to its furthest limb or snout. For anything longer than it's tall, or the camera would start under its belly. */
     reach?: number
     /** Where its head is right now, if that's not above its middle. */
@@ -221,6 +222,8 @@ export function bossIntro(
     return () => now.copy(who.viewPosition).add(off)
   }
 
+  /** Which shoulder of the player the last shot looks over. */
+  let way = sign
   const near = Math.max(half * 1.5, 1.4, reach + half * 0.5)
   const shots: Shot[] = [
     {
@@ -243,7 +246,7 @@ export function bossIntro(
       fov: 33,
       fovTo: 30,
       handheld: 0.8,
-      begin: o.reveal,
+      begin: () => o.reveal?.(player && (way > 0 ? 'right' : 'left')),
     },
   ]
   if (player) {
@@ -251,7 +254,7 @@ export function bossIntro(
     // The player's own camera waits behind the cut, already facing it.
     const face = () => cam.face(yawOf(t.viewPosition.x - p.x, t.viewPosition.z - p.z), 2 * DEG)
     /** From behind the player and low, so both are in the picture and their sizes compare. */
-    const over = (): Pick<Shot, 'from' | 'to' | 'look' | 'fov'> => {
+    const over = (loyal: number): Pick<Shot, 'from' | 'to' | 'look' | 'fov'> => {
       const middle = (focusOf(cam, boss) ?? box).center.clone()
       const face = o.head?.().clone() ?? middle.clone().setY(middle.y + half * 0.75)
       const floor = middle.y - half
@@ -274,7 +277,7 @@ export function bossIntro(
         const x = (face.x - from.x) * (p.z - from.z) - (face.z - from.z) * (p.x - from.x)
         return Math.min(12 * DEG, Math.abs(x) / (hypot(face.x - from.x, face.z - from.z) * hypot(p.x - from.x, p.z - from.z) || 1))
       }
-      const way = apart(-sign) > apart(sign) + 2 * DEG ? -sign : sign
+      if (apart(-way) > apart(way) + loyal * DEG) way = -way
       const eye = stand(way)
       // Fit the player's feet at the bottom of the frame and the top of the boss at the top.
       const low = Math.atan2(p.y - 0.15 - eye.y, hypot(p.x - eye.x, p.z - eye.z))
@@ -291,12 +294,12 @@ export function bossIntro(
       }
     }
     const last: Shot = {
-      ...over(),
+      ...over(2),
       seconds: seconds * 0.35,
       handheld: 0.3,
       // Both may have moved since the introduction began.
       begin: () => {
-        Object.assign(last, over())
+        Object.assign(last, over(6))
         face()
       },
     }
