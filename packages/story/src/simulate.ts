@@ -3,6 +3,7 @@ import { describeCondition, idNamer } from './conditions.ts'
 import { type Content, idOf } from './content.ts'
 import type { DialogueDef } from './dialogue.ts'
 import { Dice } from './dice.ts'
+import type { EncounterDef } from './encounters.ts'
 import type { Objective, QuestDef } from './quests.ts'
 import { Story } from './story.ts'
 import { survey } from './validate.ts'
@@ -418,14 +419,19 @@ function pursue(
     }
   }
   if (o.kind === 'defeat') {
+    const foes = story.encounters._tally(o.foe, o.at)
+    const next = foes?.next
+    if (foes && !next && foes.coming === 0) return null
     return {
       label: `defeat ${o.count - have} × ${o.foe}`,
       do: () => {
-        if (o.at !== undefined) go(o.at)
+        if (o.at !== undefined || next) go(o.at ?? idOf((next as EncounterDef).at))
         // Arriving may have started the fight that has them.
+        if (next && !story.encounters.isActive(next.id)) story.encounters.start(next.id)
         const waiting = story.encounters.active[0]
         if (waiting) win(story, waiting)
-        else for (let i = have; i < o.count; i++) story.signal({ type: 'defeat', what: o.foe })
+        // Nothing the story knows of has them, so trust the game to.
+        else if (!next) for (let i = have; i < o.count; i++) story.signal({ type: 'defeat', what: o.foe })
       },
     }
   }

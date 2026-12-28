@@ -40,7 +40,7 @@ export const eddaTalk = defineDialogue({
       },
       ['edda', 'Take the old road. Mind the wolves. They were never brave until it went quiet.', { mood: 'worried' }],
     ],
-    waiting: [['edda', ['East, along the old road, and then up. Always up.', 'If you see it, don’t shout. It doesn’t like shouting.']]],
+    waiting: [['edda', ['Along the old road, and then up. Always up.', 'If you see it, don’t shout. It doesn’t like shouting.']]],
     clapper: [
       ['edda', 'Wrapped in cloth. So it wasn’t broken.', { mood: 'surprised', camera: 'close' }],
       ['you', 'Something up there didn’t want to be woken.'],

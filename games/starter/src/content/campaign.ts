@@ -1,5 +1,5 @@
 import { giveSkillPoints } from '@gf/rpg'
-import { any, defineAchievement, defineCampaign, defineCodex, giveItem, hasFound, questIs, startQuest } from '@gf/story'
+import { any, defineAchievement, defineCampaign, defineCodex, giveItem, hasFound, objectiveDone, questIs, startQuest } from '@gf/story'
 import { wardenFight } from './fights.ts'
 import { bread, coin, roadSword } from './items.ts'
 import { bellHill, hollowmere } from './places.ts'
@@ -23,13 +23,13 @@ export const campaign = defineCampaign({
           name: 'Hollowmere',
           beats: [
             { id: 'arrive', scene: arrival, checkpoint: true },
-            { id: 'meet-edda', enter: startQuest(quietBell), until: questIs(quietBell, 'climb') },
+            { id: 'meet-edda', enter: startQuest(quietBell), until: objectiveDone(quietBell, 'ask', 'edda') },
           ],
         },
         {
           id: 'the-climb',
           name: 'The Climb',
-          card: { title: 'The Climb', subtitle: 'East, and then up' },
+          card: { title: 'The Climb', subtitle: 'The long way up' },
           beats: [
             { id: 'on-the-road', color: 'road', music: 'long-road/explore', until: hasFound(bellHill), checkpoint: true },
             { id: 'the-warden', color: 'dread', encounter: wardenFight, checkpoint: true },

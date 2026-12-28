@@ -6,6 +6,7 @@ import {
   decide,
   defeat,
   defineCodex,
+  defineEncounter,
   defineFacts,
   defineNpc,
   definePlace,
@@ -182,6 +183,76 @@ describe('every kind of objective is finished by playing', () => {
     s.send('bell')
     s.signal({ type: 'custom', name: 'bell', amount: 2 })
     expect(s.quests.is('q', 'done')).toBe(true)
+  })
+})
+
+describe('a player who does things out of order', () => {
+  /** A quest asking for `count` ogres, in a story with these fights. Each is won before the quest begins if its name is in `won`. */
+  const hunt = (count: number, fights: Record<string, { ogre: number; repeat?: number }>, won: string[]) => {
+    const encounters = Object.fromEntries(
+      Object.entries(fights).map(([id, { ogre, repeat }]) => [
+        id,
+        defineEncounter({ id, at: barn, trigger: 'manual', repeat, waves: [{ spawn: { ogre } }] }),
+      ]),
+    )
+    const quest = defineQuest({
+      id: 'q',
+      name: 'Q',
+      start: 'a',
+      stages: { a: { journal: 'A', objectives: { x: defeat('ogre', count, 'Beat them') }, next: 'ok' } },
+      outcomes: { ok: {} },
+    })
+    const s = new Story({ content: collectContent({ field, barn, ann, quest, ...encounters }) })
+    const win = (id: string) => {
+      s.encounters.start(id)
+      for (let i = 0; i < fights[id].ogre; i++) s.signal({ type: 'defeat', what: 'ogre', encounter: id })
+      expect(s.encounters.won.has(id)).toBe(true)
+    }
+    for (const id of won) win(id)
+    s.quests.start('q')
+    s.settle()
+    return { s, win, have: () => s.quests.view('q').objectives[0]?.have ?? count }
+  }
+
+  test('counts enemies that can’t come back', () => {
+    const { s } = hunt(1, { duel: { ogre: 1 } }, ['duel'])
+    expect(s.quests.outcome('q')).toBe('ok')
+  })
+
+  test('still wants the rematch', () => {
+    const { s, win, have } = hunt(1, { duel: { ogre: 1 }, rematch: { ogre: 1 } }, ['duel'])
+    expect(have()).toBe(0)
+    win('rematch')
+    expect(s.quests.outcome('q')).toBe('ok')
+  })
+
+  test('counts only as many as it takes to be able to finish', () => {
+    const { s, win, have } = hunt(5, { first: { ogre: 4 }, second: { ogre: 3 } }, ['first'])
+    expect(have()).toBe(2)
+    win('second')
+    expect(s.quests.outcome('q')).toBe('ok')
+  })
+
+  test('starts from nothing where they keep coming', () => {
+    expect(hunt(2, { den: { ogre: 2, repeat: 24 } }, ['den']).have()).toBe(0)
+  })
+
+  test('has been there before, if that’s good enough', () => {
+    const visit = (before: boolean) => {
+      const s = going({
+        stages: {
+          wait: { journal: 'W', objectives: { x: signal('horn', 1, 'Wait') }, next: 'go' },
+          go: { journal: 'G', objectives: { x: reach(barn, 'Go', { before }) }, next: 'ok' },
+        },
+      })
+      s.places.movePlayer(100, 0)
+      s.places.movePlayer(0, 0)
+      s.signal({ type: 'custom', name: 'horn' })
+      s.settle()
+      return s.quests.outcome('q')
+    }
+    expect(visit(true)).toBe('ok')
+    expect(visit(false)).toBeNull()
   })
 })
 

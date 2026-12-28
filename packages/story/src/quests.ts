@@ -7,7 +7,7 @@ import type { Story } from './story.ts'
 
 /** What has to happen. Each kind is finished by things that happen in play, so quests rarely need code. */
 export type Goal =
-  | { kind: 'reach'; place: string }
+  | { kind: 'reach'; place: string; before?: boolean }
   | { kind: 'talk'; person: string }
   | { kind: 'defeat'; foe: string; count: number; at?: string }
   | { kind: 'collect'; item: string; count: number }
@@ -116,10 +116,18 @@ export function objectiveDone<S extends string, O extends string>(
 
 const objective = (goal: Goal, text: string, o: ObjectiveOptions = {}): Objective => ({ ...goal, text, ...o })
 
-export const reach = (place: Ref<'place'>, text: string, o?: ObjectiveOptions) => objective({ kind: 'reach', place: idOf(place) }, text, o)
+/** With `before`, it also counts if the player has been there before the quest asked. */
+export const reach = (place: Ref<'place'>, text: string, o: ObjectiveOptions & { before?: boolean } = {}) => {
+  const { before, ...rest } = o
+  return objective({ kind: 'reach', place: idOf(place), before }, text, rest)
+}
 export const talk = (person: Ref<'person'>, text: string, o?: ObjectiveOptions) =>
   objective({ kind: 'talk', person: idOf(person) }, text, o)
-/** `foe` is an enemy id or tag, such as 'wolf' or 'undead'. */
+/**
+ * `foe` is an enemy id or tag, such as 'wolf' or 'undead'. Whoever comes early
+ * and wins isn't stuck: enemies that can't come back count if they were beaten
+ * before the quest asked, as far as the ones still to come aren't enough.
+ */
 export const defeat = (foe: Ref<'foe'>, count: number, text: string, o: ObjectiveOptions & { at?: Ref<'place'> } = {}) => {
   const { at, ...rest } = o
   return objective({ kind: 'defeat', foe: idOf(foe), count, at: at === undefined ? undefined : idOf(at) }, text, rest)
@@ -479,15 +487,16 @@ export class Quests {
           }
           if (have >= o.count && !was) this.tick(def, p, key)
           else if (have < o.count && was) p.finished.splice(p.finished.indexOf(name), 1)
-        } else if (!p.finished.includes(name) && this.alreadyDone(o)) this.tick(def, p, key)
+        } else if (!p.finished.includes(name) && this.alreadyDone(o, p.counts[key] ?? 0)) this.tick(def, p, key)
       }
       if (p.state === 'active' && p.stage === stage) this.tryNext(def, p)
     }
   }
 
-  private alreadyDone(o: Objective): boolean {
+  private alreadyDone(o: Objective, have: number): boolean {
     const s = this.story
-    if (o.kind === 'reach') return s.places.isInside(o.place)
+    if (o.kind === 'reach') return s.places.isInside(o.place) || (o.before === true && s.places.found.has(o.place))
+    if (o.kind === 'defeat') return have >= o.count
     if (o.kind === 'discover') return s.places.found.has(o.what) || s.journal.has(o.what)
     if (o.kind === 'decide') {
       for (const book of this.content.all('facts')) if (o.fact in book.specs) return s.facts.get(o.fact) !== startValue(book.specs[o.fact])
@@ -548,6 +557,11 @@ export class Quests {
     p.time = 0
     // A stage that comes around again starts over.
     p.finished = p.finished.filter((f) => !f.startsWith(`${stage}/`))
+    for (const [key, o] of Object.entries(def.stages[stage].objectives)) {
+      const foes = o.kind === 'defeat' ? this.story.encounters._tally(o.foe, o.at) : null
+      const had = foes && o.kind === 'defeat' ? Math.min(foes.gone, o.count - foes.coming) : 0
+      if (had > 0) p.counts[key] = had
+    }
     this.changed(def.id, 'stage')
     this.story.apply(def.stages[stage].enter)
     this.story.touch()

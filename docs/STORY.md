@@ -197,7 +197,8 @@ export const lowWater = defineQuest({
 
 Objectives finish by themselves when the thing happens: `talk`, `reach`, `defeat`, `collect`, `deliver`, `discover`, `decide`, `escort`, `protect`, `survive`, `until(condition, text)`, and `signal(name, count, text)` for anything else.
 
-- Options: `optional`, `unmarked` (keeps it off the compass when finding the way is the point), `if`, `do`, and `at` for `defeat` and `survive`.
+- Options: `optional`, `unmarked` (keeps it off the compass when finding the way is the point), `if`, `do`, `at` for `defeat` and `survive`, and `before` for `reach`, which also counts an earlier visit.
+- Players do things out of order. Enemies that can't come back count if they were beaten before the quest asked, so nobody is stuck. Make the way there optional, too: `reach(road, '…', { optional: true })`.
 - A stage can ask for only some of them with `need`, or put a clock on it with `seconds` and `late`.
 - A quest with `auto: true` starts by itself, `repeat: 72` comes back after 72 hours, and `fails` can end it from any stage.
 
@@ -336,6 +337,8 @@ Fights count as won there. `pnpm playtest my-game story` finds the rest, such as
 | `--text` | Every line the player can read, by key, for translators |
 | `--balance` | How long fights last at each level |
 | `--runs 200` | More playthroughs of each kind |
+
+To see one moment without playing up to it, begin there: `?from=the-warden` in the address of the page, `pnpm shot --game my-game --from the-warden`, or `pnpm playtest my-game story --from the-warden`. It takes an act, a chapter, or a beat, and decides everything before it the way a player might have. In a running game, the console has `story` for how far things are and `jump the-warden`.
 
 Put a test next to the content, too. `games/starter/test/story.test.ts` plays the important moments with `headless(game)`, which runs the whole game in Node.
 
