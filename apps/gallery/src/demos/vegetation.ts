@@ -1,7 +1,7 @@
 import { hash01, lerp, simplex2, smoothstep } from '@gf/core'
 import { Flora, type PlantSeason } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
-import { attribute, mix, type N, positionWorld } from '@gf/render/tsl'
+import { attribute, mix, type N, positionGeometry, positionWorld } from '@gf/render/tsl'
 import { Grass, GrassMap, grassFloor } from '@gf/world'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -229,9 +229,9 @@ function valley(paint: (m: THREE.MeshStandardNodeMaterial, tone: N) => void): TH
   g.setAttribute('tone', new THREE.BufferAttribute(tone, 4))
   const m = new SurfaceMaterial({ roughness: 0.95, traits: { rim: 0, wrap: 0.25 } }) as unknown as THREE.MeshStandardNodeMaterial
   const v: N = attribute('tone', 'vec4')
-  const mottle = noiseAt(positionWorld.xz.div(3.1))
+  const mottle = noiseAt(positionGeometry.xz.div(3.1))
     .y.mul(0.5)
-    .add(noiseAt(positionWorld.xz.div(17)).x.mul(0.5))
+    .add(noiseAt(positionGeometry.xz.div(17)).x.mul(0.5))
   paint(m, v.rgb.mul(mix(mottle.mul(0.7).add(0.62), mottle.mul(0.12).add(0.92), v.w)))
   const mesh = new THREE.Mesh(g, m)
   mesh.receiveShadow = true

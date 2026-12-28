@@ -2,6 +2,7 @@ import { clamp, lerp, Rng, smoothstep } from '@gf/core'
 import { Vector3 } from 'three'
 import { foliageCell } from './atlas.ts'
 import type { BuildOptions, Built, BuiltLod } from './build.ts'
+import { OPEN } from './depth.ts'
 import { type Flex, LeafMesh, WoodMesh } from './mesh.ts'
 import type { CactusForm, LogForm, MushroomForm, PatchForm, Species } from './species.ts'
 
@@ -131,7 +132,7 @@ function flatCard(m: LeafMesh, corners: Vector3[], cell: { cell: number; grid: n
     m.uv.push(cu + uv[k][0] / cell.grid, cv + uv[k][1] / cell.grid)
     m.flex.push(0, 0, 0, 0)
     m.card.push(0, 0, 0, 0)
-    m.bits.push(127 << 8, (Math.round(0.6 * 255) | (Math.round(hue * 255) << 8) | (255 << 16) | (255 << 24)) >>> 0)
+    m.bits.push(127 << 8, (Math.round(0.6 * 255) | (Math.round(hue * 255) << 8) | (255 << 16) | (255 << 24)) >>> 0, 0, OPEN)
   })
   m.index.push(first, first + 2, first + 1, first, first + 3, first + 2)
 }

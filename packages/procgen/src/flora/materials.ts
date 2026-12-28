@@ -3,6 +3,7 @@ import {
   type InstanceContext,
   instanceInfo,
   instanceTint,
+  lightThroughLeaves,
   noiseAt,
   type PlaceVertex,
   pastWind,
@@ -26,6 +27,7 @@ import {
   storage,
   texture,
   transformNormalToView,
+  uint,
   uniformTexture,
   unpackSnorm4x8,
   unpackUnorm4x8,
@@ -38,6 +40,7 @@ import {
 import * as THREE from 'three/webgpu'
 import { foliagePage } from './atlas.ts'
 import { barkTexture } from './bark.ts'
+import { PER_METER } from './depth.ts'
 import { LOOK_ROWS, LookTable } from './look-table.ts'
 import { foliageTexture, LEAF_CUTOFF } from './paint.ts'
 
@@ -95,6 +98,8 @@ function lookReader(env: Environment) {
 
 const leafShade: N = varyingProperty('vec4', 'gfLeafShade')
 const plantUp: N = varyingProperty('vec3', 'gfPlantUp')
+/** Share of the sunlight that reaches a leaf, and how squarely it faces the sun. */
+const leafSun: N = varyingProperty('vec2', 'gfLeafSun')
 
 const placeWood =
   (env: Environment, read: ReturnType<typeof lookReader>): PlaceVertex =>
@@ -113,12 +118,30 @@ const placeWood =
     }
   }
 
+/** Share of the sunlight that reaches the corner of a card through the foliage in front of it. `bakeDepth` measured it from five sides. */
+function sunThrough(env: Environment, i: InstanceContext, depth: N, corner: N): N {
+  const sun = env.u.keyDir
+  const from = vec3(sun.dot(i.turn(vec3(1, 0, 0))), sun.dot(i.turn(vec3(0, 1, 0))), sun.dot(i.turn(vec3(0, 0, 1))))
+    .normalize()
+    .toVar()
+  const way = (k: number): N =>
+    depth
+      .shiftRight(uint(k * 6))
+      .bitAnd(uint(63))
+      .toFloat()
+      .div(63)
+  const root = vec3(from.x.greaterThan(0).select(way(0), way(1)), way(4), from.z.greaterThan(0).select(way(2), way(3))).toVar()
+  // A corner that sticks out toward the sun has less in front of it than the middle of its card.
+  const nearer = sun.dot(corner).div(i.scale).mul(PER_METER).exp()
+  return from.mul(from).dot(root.mul(root)).mul(nearer).min(1)
+}
+
 const placeLeaves =
   (env: Environment, read: ReturnType<typeof lookReader>): PlaceVertex =>
   (i) => {
     const flex = attribute('gfFlex', 'vec4')
     const card = attribute('gfCard', 'vec4')
-    const bits = attribute('gfBits', 'uvec3')
+    const bits = attribute('gfBits', 'uvec4')
     wears.assign(bits.z)
     const motion = read(bits.z, MOTION)
     const n = i.turn(normalGeometry).toVar()
@@ -148,6 +171,7 @@ const placeLeaves =
     const corner = right.mul(card.x).add(up.mul(card.y)).mul(i.scale)
 
     leafShade.assign(unpackUnorm4x8(bits.y))
+    if (!i.before) leafSun.assign(vec2(sunThrough(env, i, bits.w, corner), n.dot(env.u.keyDir)))
     // How far above the middle of its card a point sits, so snow rests on top.
     plantUp.assign(vec3(n.y, positionGeometry.y, corner.y.div(max(i.scale.mul(card.xy.length()), 1e-3))))
     const still = n.mul(flutter.mul(0.09)).mul(i.scale)
@@ -181,7 +205,7 @@ export function woodMaterial(env: Environment): SurfaceMaterial {
   return s.wood
 }
 
-/** Foliage for every plant. The last number of the vertex attribute `gfBits` says which row of `looksOf` colors it, and `mesh.userData.foliage` which page it's painted on. */
+/** Foliage for every plant. The third number of the vertex attribute `gfBits` says which row of `looksOf` colors it, and `mesh.userData.foliage` which page it's painted on. */
 export function leafMaterial(env: Environment): SurfaceMaterial {
   const s = sharedFor(env)
   s.leaves ??= makeLeaves(env)
@@ -304,19 +328,22 @@ function makeLeaves(env: Environment): SurfaceMaterial {
     .toVar()
   c = mix(c, SNOW.mul(tex.y.mul(0.25).add(0.75)), snow)
 
-  const thin = tex.y.mul(0.6).add(0.4).mul(extra.y).mul(snow.oneMinus()).mul(burn.char.oneMinus())
+  c = c.mul(tint)
+
+  const wrap = 0.42
+  const thin = extra.y.sqrt().mul(1.1).mul(snow.oneMinus()).mul(burn.char.oneMinus())
   const m = new SurfaceMaterial({
     roughness: 0.8,
     side: THREE.DoubleSide,
     alphaTest: LEAF_CUTOFF,
-    traits: { rim: 0.12, wrap: 0.42, translucency: mix(bright, petal, onPetal.mul(petals.w)).mul(thin).mul(1.15) },
+    traits: { rim: 0.12, wrap, translucency: lightThroughLeaves(c, leafSun.y, leafSun.x.mul(thin), wrap) },
   }) as any
   m.name = 'flora leaves'
   // Burning strips a tree clump by clump.
   const left = instanceTint.w.mul(1.35).sub(0.25)
   const gone = hue.mul(0.55).add(tex.x.mul(0.45)).lessThan(left)
   const alpha = gone.select(0, tex.w)
-  m.colorNode = vec4(c.mul(tint), alpha)
+  m.colorNode = vec4(c, alpha)
   m.userData.alpha = () => alpha
   m.emissiveNode = vec3(1, 0.3, 0.05).mul(burn.glow.mul(3))
   m.specularIntensityNode = float(0.35)

@@ -1,5 +1,6 @@
 import { Order } from '@gf/core'
-import { DETAIL_LAYER, noiseAt, pastWind, type RenderService, SurfaceMaterial, trackWind, windAt } from '@gf/render'
+import { worldRepeat } from '@gf/procgen/surfaces/mapping'
+import { DETAIL_LAYER, lightThroughLeaves, noiseAt, pastWind, type RenderService, SurfaceMaterial, trackWind, windAt } from '@gf/render'
 import {
   atomicAdd,
   atomicLoad,
@@ -423,8 +424,8 @@ export class Grass {
             }
 
           const big = at.add(env.u.originNoise.xz)
-          const drift = noiseAt(big.div(23), 0).toVar()
-          const patches = noiseAt(big.div(61), 0).toVar()
+          const drift = noiseAt(big.div(worldRepeat(23)), 0).toVar()
+          const patches = noiseAt(big.div(worldRepeat(61)), 0).toVar()
           const dry = spot.dry.add(patches.x.sub(0.5).mul(0.5)).add(clump.z.sub(0.5).mul(0.24)).add(snow.mul(0.5)).clamp(0, 1).toVar()
           // A few stalks have gone to seed and stand above the rest.
           const stalk = k.x.lessThan(dry.mul(0.09).add(0.015)).select(1, 0).toVar()
@@ -462,7 +463,10 @@ export class Grass {
           const hue = vec3(vary.mul(0.95).add(1), vary.mul(0.3).add(1), vary.mul(-0.85).add(1))
           const mass = clump.z.mul(0.3).add(patches.y.mul(0.5)).add(0.58)
           const gray = spot.color.dot(vec3(0.3, 0.6, 0.1))
-          const rich = max(mix(vec3(gray), spot.color, 1 + 0.6 * o.vivid), spot.color.mul(0.3)).mul(1 + 0.5 * o.vivid)
+          // Richer also means greener. Most ground is olive, and stretching that alone turns blades yellow.
+          const rich = max(mix(vec3(gray), spot.color, 1 + 0.6 * o.vivid), spot.color.mul(0.6))
+            .mul(vec3(1 - 0.22 * o.vivid, 1, 1))
+            .mul(1 + 0.5 * o.vivid)
           const c = rich.mul(hue)
           const low = mix(c.mul(vec3(0.2, 0.34, 0.38)), STRAW_LOW, dry.mul(0.65)).toVar()
           const high = mix(c.mul(vec3(1.7, 1.46, 0.95)).mul(mass), STRAW_HIGH, dry.mul(0.8).add(stalk.mul(0.35)).clamp(0, 0.9)).toVar()
@@ -498,7 +502,7 @@ export class Grass {
 
           if (o.flowers.length > 0) {
             // Flowers come in drifts of one kind, with a few strays.
-            const beds = noiseAt(big.div(17), 0).toVar()
+            const beds = noiseAt(big.div(worldRepeat(17)), 0).toVar()
             const chance = spot.flowers
               .mul(smoothstep(0.46, 0.7, beds.x).pow(1.5).mul(0.62).add(0.01))
               .mul(burnt.oneMinus())
@@ -559,11 +563,16 @@ export class Grass {
 
   private bladeMaterial(): THREE.Material {
     const env = this.render.environment
-    const m = new SurfaceMaterial({
-      roughness: 0.62,
-      side: THREE.DoubleSide,
-      traits: { rim: 0, wrap: 0.5, translucency: vHigh.rgb.mul(vInfo.x.mul(vInfo.x)).mul(0.85) },
-    }) as any
+    const t = vInfo.x
+    const far = smoothstep(10, 60, vInfo.w)
+    // Deep between the blades it's dark; that fades out where blades merge into a surface.
+    const deep = mix(smoothstep(-0.12, 0.62, t).mul(0.72).add(0.28), 1, far.mul(0.7))
+    const grade = mix(vLow.rgb, vHigh.rgb, smoothstep(0.02, 0.95, t.add(vInfo.z.sub(0.5).mul(0.18))))
+    const color = grade.mul(deep).mul(vInfo.y.mul(t).mul(0.55).add(1)).toVar()
+    const wrap = 0.5
+    // Blades stand in each other's light, so only their tips glow.
+    const glow = lightThroughLeaves(color, float(-1), t.mul(t).mul(0.4), wrap)
+    const m = new SurfaceMaterial({ roughness: 0.62, side: THREE.DoubleSide, traits: { rim: 0, wrap, translucency: glow } }) as any
     m.name = 'grass'
     const ring = uniform(new THREE.Vector2()).onObjectUpdate(({ object }: any) => object.userData.ring)
     const o = this.options
@@ -609,19 +618,25 @@ export class Grass {
         )
       const front = cross(side, c.along).normalize()
       const facing = front.mul(front.dot(toEye).greaterThanEqual(0).select(1, -1))
-      normalLocal.assign(n.mul(0.95).add(facing.mul(0.34)).add(side.mul(p.x).mul(0.22)).normalize())
+      // Seen against a low sun, blades turn us the side it doesn't reach. Far off they are one surface with the ground again.
+      const sun = env.u.keyDir
+      const against = smoothstep(0.35, 1, toEye.div(d).dot(sun).negate())
+        .mul(sun.y.oneMinus())
+        .mul(smoothstep(25, 80, d).oneMinus())
+      normalLocal.assign(
+        n
+          .mul(against.mul(-0.25).add(0.95))
+          .add(facing.mul(against.mul(0.35).add(0.34)))
+          .add(side.mul(p.x).mul(0.22))
+          .normalize(),
+      )
       vLow.assign(tuft.low)
       vHigh.assign(tuft.high)
       vInfo.assign(vec4(p.y, tuft.info.y, own, d))
       return at.add(wide)
     })()
 
-    const t = vInfo.x
-    const far = smoothstep(10, 60, vInfo.w)
-    // Deep between the blades it's dark; that fades out where blades merge into a surface.
-    const deep = mix(smoothstep(-0.12, 0.62, t).mul(0.72).add(0.28), 1, far.mul(0.7))
-    const grade = mix(vLow.rgb, vHigh.rgb, smoothstep(0.02, 0.95, t.add(vInfo.z.sub(0.5).mul(0.18))))
-    m.colorNode = grade.mul(deep).mul(vInfo.y.mul(t).mul(0.55).add(1))
+    m.colorNode = color
     m.roughnessNode = mix(0.66, 0.34, vHigh.w)
     m.specularIntensityNode = mix(0.32, 0.8, vHigh.w).mul(t)
     m.emissiveNode = vec3(1.0, 0.25, 0.035).mul(vLow.w.mul(vLow.w)).mul(t.mul(5))
@@ -714,9 +729,9 @@ export function grassFloor(render: RenderService, spot: Pick<GrassSpot, 'color' 
   const d = positionWorld.distance(cameraPosition)
   const near = mix(spot.color, spot.color.mul(vec3(0.42, 0.5, 0.5)), spot.amount)
   const at = positionWorld.xz.add(env.u.originNoise.xz)
-  const tufts = noiseAt(at.div(3.7))
+  const tufts = noiseAt(at.div(worldRepeat(3.7)))
     .x.mul(0.55)
-    .add(noiseAt(at.div(1.3)).y.mul(0.45))
+    .add(noiseAt(at.div(worldRepeat(1.3))).y.mul(0.45))
   const wind = windAt(env, positionWorld)
   const band = wind.z.sub(0.3).mul(wind.xy.length().mul(0.11).clamp(0, 1)).clamp(0, 1).mul(spot.amount)
   const far = spot.color.mul(tufts.sub(0.5).mul(spot.amount.mul(0.7)).add(0.95)).mul(band.mul(0.55).add(1))

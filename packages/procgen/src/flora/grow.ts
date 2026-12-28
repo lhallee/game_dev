@@ -1,5 +1,6 @@
 import { hashString } from '@gf/core'
 import { type BuildOptions, type Built, buildConifer, buildFronds, buildStems, buildTree } from './build.ts'
+import { bakeDepth } from './depth.ts'
 import type { LeafLook } from './look.ts'
 import { buildCactus, buildLog, buildMushrooms, buildPatch, buildStump } from './small.ts'
 import './library.ts'
@@ -47,6 +48,12 @@ export function plantBody(sp: Species, season: PlantSeason, { height, girth, cle
 
 /** Pure geometry for a species, without materials or a GPU. */
 export function buildPlant(sp: Species, o: GrowOptions = {}): Built & { look: LeafLook | null } {
+  const built = shape(sp, o)
+  bakeDepth(built)
+  return built
+}
+
+function shape(sp: Species, o: GrowOptions): Built & { look: LeafLook | null } {
   const { seed = 1, age = 1, season = 'summer', snow = 0, ivy = 0 } = o
   const look = seasonLook(sp, season)
   const b: BuildOptions = {

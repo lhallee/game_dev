@@ -1,7 +1,7 @@
 import { clamp, hash01, lerp, simplex2, smoothstep } from '@gf/core'
 import { Flora, type PlantSeason } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
-import { attribute, mix, positionWorld, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
+import { attribute, mix, positionGeometry, smoothstep as smoothNode, vec3 } from '@gf/render/tsl'
 import { biomeOf, type Circle, Grass, GrassMap, isTall, plantArea, plantRequest, type TileRules, tileFrom } from '@gf/world'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -24,17 +24,35 @@ const glade = (x: number, z: number) => smoothstep(19, 10, Math.hypot((x - lane(
 /** Trees that frame the picture. The rest follow from the biome. */
 const HEROES: [string, number, number, number, number][] = [
   ['beech', -5.6, -3.4, 1.15, 3],
-  ['oak', 6.4, -7.6, 1.2, 5],
-  ['beech', -7.4, -15.5, 1.05, 2],
+  ['oak', 6.5, -7.4, 1.05, 5],
+  ['dead tree', -6.3, -14.5, 1.1, 2],
   ['chestnut', 7.9, -20, 1, 4],
-  ['birch', -5.2, -26, 1, 3],
+  ['birch', 1.4, -25, 1, 3],
   ['birch', 4.3, -31, 0.95, 6],
 ]
+
+const sun = new THREE.Vector3(num('sx', -0.34), num('sy', 0.72), num('sz', -0.6)).normalize()
+/** Where sunbeams come down: meters right of the lane, z, and radius. */
+const BEAMS = [
+  [0.5, -9.5, 0.9],
+  [0, -18, 1.5],
+  [-0.5, -30, 2],
+]
+/** Would the crown of a tree here keep one of them from the ground? */
+const shades = (x: number, z: number, height: number) =>
+  BEAMS.some(([side, bz, r]) => {
+    // Follow the light up through the heights at which this tree has leaves.
+    for (let h = height * 0.3; h < height; h++) {
+      const k = h / sun.y
+      if (Math.hypot(lane(bz) + side + sun.x * k - x, bz + sun.z * k - z) < height * 0.34 + r) return true
+    }
+    return false
+  })
 
 export default demo({
   title: 'Inside the forest',
   about:
-    'A lane through old woods. Sunlight comes down through real leaves, so the patches on the ground and the shafts in the air move when the wind does.',
+    'A wood planted by rules, which leave out any tree that would block a chosen sunbeam. The light comes down past real leaves, so the patches on the ground and the shafts in the air move when the wind does.',
   techniques: ['vegetation', 'volumetric-lighting', 'subsurface-scattering', 'procedural-instancing'],
   setup({ render, look }) {
     const { environment: env } = render
@@ -58,18 +76,18 @@ export default demo({
       avoid.push({ x, z, radius: 1.6 })
     }
 
-    const models = new Map<string, number>()
+    const models = new Map<string, { id: number; height: number }>()
     const model = (species: string, shape: number) => {
       const key = `${species}:${shape}`
-      let id = models.get(key)
-      if (id === undefined) {
-        // The wood ends before anything is far enough away to need a flat picture.
-        const plant = flora.make(species, { seed: shape * 5 + 2, season })
-        const m = plant.model({ far: false })
-        if (plant.height > 3) m.lods[2].until = 400
-        models.set(key, (id = scatter.model(m)))
-      }
-      return id
+      const known = models.get(key)
+      if (known) return known
+      // The wood ends before anything is far enough away to need a flat picture.
+      const plant = flora.make(species, { seed: shape * 5 + 2, season })
+      const m = plant.model({ far: false })
+      if (plant.height > 3) m.lods[2].until = 400
+      const made = { id: scatter.model(m), height: plant.height }
+      models.set(key, made)
+      return made
     }
     const woods = { ...biomeOf('temperate deciduous'), clearings: undefined }
     for (const [tall, size, step, margin] of [
@@ -89,7 +107,9 @@ export default demo({
               beside(px, pz) < (tall ? 3.4 + smoothstep(-34, 0, pz) * 1.6 : 0.9) || (tall && pz > -6 && pz < 12 && Math.abs(px) < 7),
           })
           for (const s of spots) {
-            list.push(model(s.species, s.shape), { ...s, x: s.x - x, z: s.z - z })
+            const { id, height: tallness } = model(s.species, s.shape)
+            if (tall && shades(s.x, s.z, tallness * s.scale)) continue
+            list.push(id, { ...s, x: s.x - x, z: s.z - z })
             if (tall) avoid.push({ x: s.x, z: s.z, radius: 0.6 })
           }
           scatter.addChunk({ x, y: 0, z }, list)
@@ -135,13 +155,16 @@ export default demo({
     })
     new Grass(render, map)
 
-    env.sunDirection.set(num('sx', -0.3), num('sy', 0.62), num('sz', -0.72)).normalize()
-    Object.assign(env.fog, { density: 0.0035, height: 16, dust: num('dust', 0.006), shafts: num('shafts', 2.4) })
+    env.sunDirection.copy(sun)
+    Object.assign(env.fog, { density: num('density', 0.0015), height: 16, dust: num('dust', 0.006), shafts: num('shafts', 3) })
     env.clouds.cover = 0.15
-    env.exposureBias = num('bias', 0.1)
+    env.exposureBias = num('bias', 0.5)
+    // Under trees, little light comes from the open sky. Most has been through leaves, or off the ground.
+    render.skyLightGain = num('sky', 0.45)
+    render.add(new THREE.HemisphereLight('#b4cc72', '#6a5836', num('green', 1.3)))
     env.wind.speed = 3
     env.rebuildSky()
-    look([lane(3) + 0.35, height(lane(3), 3) + 1.5, 3], [lane(-14) + 0.2, height(lane(-14), -14) + num('aim', 2.7), -14], num('fov', 58))
+    look([lane(3) + 0.35, height(lane(3), 3) + 1.5, 3], [lane(-14) + 0.2, height(lane(-14), -14) + num('aim', 3.2), -14], num('fov', 58))
     map.settle(0, 0)
   },
 })
@@ -165,7 +188,7 @@ function floor(): THREE.Mesh {
   g.setAttribute('tone', new THREE.BufferAttribute(tone, 3))
   const m = new SurfaceMaterial({ roughness: 0.95, traits: { rim: 0, wrap: 0.25 } }) as unknown as THREE.MeshStandardNodeMaterial
   const v = attribute('tone', 'vec3') as any
-  const at = positionWorld.xz
+  const at = positionGeometry.xz
   const broad = noiseAt(at.div(7.3))
   const fine = noiseAt(at.div(1.1))
   const fall = season === 'autumn'

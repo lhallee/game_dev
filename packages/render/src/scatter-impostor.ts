@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Environment } from './environment.ts'
+import { lightThroughLeaves } from './leaf-light.ts'
 import { SurfaceMaterial } from './materials/surface.ts'
 import type { ScatterPart } from './scatter.ts'
 import { type InstanceContext, instanceInfo, instanceTint, type PlaceVertex, placeMesh } from './scatter-place.ts'
@@ -394,16 +395,23 @@ function impostorMaterial(env: Environment, any: THREE.RenderTarget): THREE.Mate
     .mul(smoothstep(0, 0.1, env.u.snow))
     .toVar()
   color = mix(color, vec3(0.74, 0.79, 0.86), snow)
+    .mul(instanceTint.rgb)
+    .toVar()
+
+  // A picture doesn't know its depth, so take the crown for a ball: light that enters behind it crosses most in the middle.
+  const wrap = 0.4
+  const facesSun = world.dot(env.u.keyDir).toVar()
+  const reaches = facesSun.min(0).mul(4).exp().mul(at1.z.sqrt().mul(1.1)).mul(leafy).mul(snow.oneMinus()).mul(burnt.oneMinus())
 
   const m = new SurfaceMaterial({
     roughness: 0.85,
     alphaTest: 0.4,
-    traits: { rim: 0, wrap: 0.4, translucency: albedo.mul(leafy).mul(at1.z).mul(snow.oneMinus()).mul(1.5) },
+    traits: { rim: 0, wrap, translucency: lightThroughLeaves(color, facesSun, reaches, wrap) },
   }) as any
   m.name = 'impostor'
   // Averaging eats away at small shapes; hand some of it back so far trees don't go thin.
   const detail = at0.xy.mul(PAGE).fwidth().length().max(1).log2()
-  m.colorNode = vec4(color.mul(instanceTint.rgb), cover.mul(detail.mul(0.28).add(1)).mul(leafy.mul(burnt).mul(0.8).oneMinus()))
+  m.colorNode = vec4(color, cover.mul(detail.mul(0.28).add(1)).mul(leafy.mul(burnt).mul(0.8).oneMinus()))
   m.normalNode = cameraViewMatrix.mul(vec4(world, 0)).xyz.normalize()
   m.specularIntensityNode = float(0.2)
   m.receivedShadowPositionNode = positionWorld.add(env.u.keyDir.mul(2))

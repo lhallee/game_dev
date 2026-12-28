@@ -1,7 +1,7 @@
 import { hash01, simplex2, smoothstep } from '@gf/core'
 import { Flora } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
-import { mix, positionWorld } from '@gf/render/tsl'
+import { mix, positionGeometry, positionWorld } from '@gf/render/tsl'
 import { Grass, GrassMap, grassFloor } from '@gf/world'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
@@ -49,9 +49,9 @@ export default demo({
     const m = new SurfaceMaterial({ roughness: 0.95, traits: { rim: 0, wrap: 0.3 } }) as unknown as THREE.MeshStandardNodeMaterial
     // Past the edge of the map the ground carries on in the same colors.
     const spot = map.sample(positionWorld.xz)
-    const n = noiseAt(positionWorld.xz.div(180)).x
+    const n = noiseAt(positionGeometry.xz.div(180)).x
     const beyond = mix(new THREE.Color('#6d8530') as any, new THREE.Color('#a39b49') as any, n)
-    m.colorNode = mix(grassFloor(render, spot), beyond, positionWorld.xz.length().sub(96).div(26).clamp(0, 1))
+    m.colorNode = mix(grassFloor(render, spot), beyond, positionGeometry.xz.length().sub(96).div(26).clamp(0, 1))
     const g = new THREE.PlaneGeometry(2, 2, 260, 260).rotateX(-Math.PI / 2)
     const p = g.attributes.position
     for (let i = 0; i < p.count; i++) {

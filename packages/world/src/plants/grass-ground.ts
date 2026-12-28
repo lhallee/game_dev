@@ -1,4 +1,5 @@
 import { clamp } from '@gf/core'
+import { worldRepeat } from '@gf/procgen/surfaces/mapping'
 import { noiseAt, type RenderService } from '@gf/render'
 import { floor, fract, int, ivec2, mix, type N, texture, textureLoad, uniform, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
@@ -239,7 +240,7 @@ export function flatGrass(render: RenderService, o: FlatGrassOptions = {}): Gras
   return {
     sample(xz) {
       const at = xz.add(render.environment.u.originNoise.xz)
-      const broad = noiseAt(at.div(53), 0).toVar()
+      const broad = noiseAt(at.div(worldRepeat(53)), 0).toVar()
       return {
         height: level,
         normal: vec3(0, 1, 0),

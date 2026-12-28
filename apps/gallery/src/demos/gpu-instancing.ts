@@ -1,7 +1,7 @@
 import { hash01, smoothstep } from '@gf/core'
 import { defineSpecies, Flora, speciesOf } from '@gf/procgen/flora/index'
 import { InstanceList, noiseAt, Scatter, SurfaceMaterial } from '@gf/render'
-import { attribute, floor, fract, int, mix, type N, positionWorld, smoothstep as smoothNode, uniformArray, vec3 } from '@gf/render/tsl'
+import { attribute, floor, fract, int, mix, type N, positionGeometry, smoothstep as smoothNode, uniformArray, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { place, rolling, traveler } from './lib/props.ts'
@@ -136,12 +136,14 @@ function ground(): THREE.Mesh {
   const colors: N = uniformArray(COLORS, 'color')
   const n = COLORS.length
   const flowers = colors.element(int(floor(b)).mod(int(n)).add(int(n)).mod(int(n)))
-  const noise = noiseAt(positionWorld.xz.div(6))
+  // The plane's own points are places in the world. `positionWorld` would slide the pattern whenever the render origin moves.
+  const at: N = positionGeometry
+  const noise = noiseAt(at.xz.div(6))
   const soil = mix(vec3(0.075, 0.1, 0.028), vec3(0.15, 0.2, 0.05), noise.y)
   // Between far-off flowers the eye sees more flowers, not soil.
-  const away = positionWorld.z.negate()
+  const away = at.z.negate()
   const planted = smoothNode(PATH / BAND, PATH / BAND + 0.06, fract(b))
-  const inField = smoothNode(127, 124, positionWorld.x.abs()).mul(smoothNode(206, 203, away))
+  const inField = smoothNode(127, 124, at.x.abs()).mul(smoothNode(206, 203, away))
   const lawn = mix(vec3(0.17, 0.26, 0.06), vec3(0.3, 0.36, 0.09), noise.x)
   const field = mix(soil, flowers.mul(noise.y.mul(0.3).add(0.55)), smoothNode(18, 110, away).mul(0.75).mul(planted))
   m.colorNode = mix(lawn, field, inField)
