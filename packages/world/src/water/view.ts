@@ -221,6 +221,7 @@ export class WaterView {
     const over = water.surfaceAt(p.x, p.z)
     const under = over !== null && p.y < over.height
     u.under.value = under ? 1 : 0
+    render.environment.submerged = under
     if (over) {
       const i = Math.abs(over.level) < 0.5 ? 0 : 1
       u.level.value = over.level

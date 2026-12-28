@@ -532,10 +532,13 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
     const wet = saturate(max(max(soaked, state.wet), rain)).toVar()
     // Wet ground is darker and richer, because light bounces around inside the film of water.
     color.assign(mix(color, pow(color, vec3(1.18)).mul(0.62), wet))
-    rough.assign(mix(rough, 0.42, wet.mul(0.8)))
+    // A film needs air above it to shine. On the bottom of the sea, it would mirror the clouds.
+    const film = smoothstep(-0.25, -0.03, above).toVar()
+    rough.assign(mix(mix(rough, 1, film.oneMinus().mul(0.7)), 0.42, wet.mul(film).mul(0.8)))
     const puddle = smoothstep(0.62, 0.9, wet.add(relief.oneMinus().mul(0.3)).add(n16.y.sub(0.5).mul(0.5)).sub(0.15))
       .mul(smoothstep(0.97, 0.995, land.y))
       .mul(smoothstep(120, 60, dist))
+      .mul(film)
       .toVar()
     rough.assign(mix(rough, 0.05, puddle))
     bump.mulAssign(puddle.oneMinus())

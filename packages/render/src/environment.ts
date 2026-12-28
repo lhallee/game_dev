@@ -78,6 +78,8 @@ export class Environment {
   adaptation = 0.72
   /** How much of the sky trees hide from the camera, 0..1. It opens up a little for that, as eyes do. The render service sets it. */
   shade = 0
+  /** True while the camera is under water, where there's no air for the sun to draw shafts in. Whoever draws the water sets it. */
+  submerged = false
   /** Extra light multiplier for story moments and spells that darken the sky. */
   readonly skyTint = new THREE.Color(1, 1, 1)
   /** The same for the sun or moon alone. */
@@ -377,7 +379,7 @@ export class Environment {
     u.fogBase.value = this.fog.base
     u.fogColor.value.copy(this.fog.color)
     u.fogTint.value = this.fog.tint
-    u.shafts.value = this.fog.shafts
+    u.shafts.value = this.submerged ? 0 : this.fog.shafts
     u.dust.value = this.fog.dust
     u.haze.value = this.atmosphere.params.turbidity
     u.cloudCover.value = this.clouds.cover
