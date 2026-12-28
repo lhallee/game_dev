@@ -156,8 +156,9 @@ export function combatFeel(game: Game, o: CombatFeel = {}): void {
       const power = powerOf(h)
       vfx.play('blow', { at: h.at, dir: h.direction, palette: paletteOf(h.attacker, h.spec.element), quiet: true, params: { power } })
       if (power > combatFeelTuning.strong) {
-        screen.chroma(0.5 + power * 0.4, 0.22)
-        screen.radialBlur(0.16 + power * 0.14, 0.24, h.at)
+        screen.chroma(0.4 + power * 0.3, 0.22)
+        // Enough to feel the push. More would smear the pose that hit stop holds for the eye.
+        screen.radialBlur(0.05 + power * 0.06, 0.24, h.at)
       }
       if (h.critical && power > 0.9) screen.impactFrame(0.05)
     } else if (h.result === 'blocked') vfx.play('block', { at: h.at, dir: at.copy(h.direction).negate(), quiet: true, scale: 0.75 })

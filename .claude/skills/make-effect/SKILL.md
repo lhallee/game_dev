@@ -52,6 +52,7 @@ Look at noon and at night (`hour=12`, `hour=22`), over snow, and from 30 meters.
 |---|---|
 | Fog with a light in it | Fewer soft particles, one hard edge, `erode` instead of fading |
 | A white blob | Lower the heat, keep white to the core, shorten the flash |
+| A blow that hides who was hit | Keep the flash smaller than a chest. Show strength with a longer line, faster sparks, a ring, and a shake. Check every frame with `pnpm shot hit-stop` |
 | Confetti | One hue, sizes in three clear groups, remove half |
 | A sticker | Light on the ground, a mark, something that reacts |
 | Slow and light | Faster out, a held frame, heavier debris, slight slow-down with size |

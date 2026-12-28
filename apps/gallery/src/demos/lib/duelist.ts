@@ -140,7 +140,7 @@ export class Duelist {
                 : 'hit-front'
         this.shake.copy(h.direction).setY(0).normalize()
         if (h.result === 'hit' || h.result === 'killed') {
-          this.flash.set(1, 0.93, 0.82, heavy ? 1.6 : 1.1)
+          this.flash.set(1, 0.93, 0.82, heavy ? 0.9 : 0.75)
           this.jolt = heavy ? 0.075 : 0.045
         } else this.jolt = 0.03
       }),
@@ -225,7 +225,8 @@ export class Duelist {
     rig.solve()
     rig.write()
     if (dt > 0) this.cloth.step(rig, rig.object.position, rig.object.quaternion, Math.min(dt, 1 / 30), this.air, 0)
-    this.flash.w = held ? this.flash.w : Math.max(0, this.flash.w - dt * 11)
+    // Gone after a few frames, held still or not, or it would hide the pose.
+    this.flash.w = Math.max(0, this.flash.w - this.game.time.realDt * 8)
     if (aim.face !== undefined && aim.face !== this.face) {
       this.face = aim.face
       applyExpression(this.person.face, aim.face === 'neutral' ? neutral() : { ...neutral(), ...EXPRESSIONS[aim.face] })

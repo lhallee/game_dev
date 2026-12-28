@@ -132,22 +132,24 @@ export const blow = defineEffect({
   frame: 'flight',
   build(fx) {
     const power = fx.param('power', 0.3)
-    crack(fx, 0.95 + power * 1.5)
+    // A heavy blow holds still so that people can read the pose. White must not cover it,
+    // so strength shows as sparks, force, and a longer line instead of a bigger flash.
+    crack(fx, 0.95)
     // A line across the wound, along the cut.
     fx.flare({
       style: 'star',
       size: [
-        [0, 1.5 + power * 2.2],
-        [0.3, 1.9 + power * 2.8, 'expoOut'],
+        [0, 1.5 - power * 0.3],
+        [0.3, 1.9 - power * 0.4, 'expoOut'],
         [1, 0.2],
       ],
-      stretch: 4.5,
+      stretch: 4.5 + power * 2.5,
       spin: 0,
-      life: 0.13 + power * 0.06,
+      life: 0.13,
     })
-      .burst(sparks, Math.round(9 + power * 26), { up: [0, 0.3, -1], speed: 0.7 + power * 0.5 })
-      .burst(streaks, Math.round(5 + power * 14), { up: [0, 0.12, -1], speed: 0.6 + power * 0.5 })
-      .light({ bright: 0.5 + power * 0.9, reach: 4 + power * 4, life: 0.16, priority: 1 })
+      .burst(sparks, Math.round(9 + power * 20), { up: [0, 0.3, -1], speed: 0.7 + power * 0.8 })
+      .burst(streaks, Math.round(5 + power * 9), { up: [0, 0.12, -1], speed: 0.6 + power * 0.8 })
+      .light({ bright: 0.5 + power * 0.4, reach: 4 + power * 4, life: 0.16, priority: 1 })
     if (power > 0.45) {
       fx.ring({
         along: 'dir',
@@ -165,6 +167,7 @@ export const blow = defineEffect({
           [0, 0.4],
           [1, 2.6 + power * 2, 'expoOut'],
         ],
+        power: 0.55,
         life: 0.22,
       })
     }

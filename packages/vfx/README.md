@@ -161,6 +161,9 @@ leave afterimages or dissolve, and then `await render.warm()`.
   and skipping the last makes it cheap.
 - **One big shape, a few middling ones, many small ones.** Even sizes read as noise.
 - **Keep white rare.** Heat 0 only at the core and only for a moment. If all of it glows, none of it does.
+- **Strength isn't size of flash.** Hit stop holds a blow still so that people can read the pose, and a flash that
+  covers the bodies wastes it. Make a stronger blow with a longer line, faster sparks, a ring, and a shake. The
+  `hit-stop` page shows every frame of one.
 - **One hue per effect,** with a neighbor in the shadows. Bright yellow turns green over blue ground, so gold leans orange.
 - **Erode, don't fade.** `erode` eats a shape from its thin parts with a crisp edge. `alpha` turns it to fog.
 - **Fast out, slow on.** Use `expoOut` for anything thrown, and `quadIn` for anything leaving.
