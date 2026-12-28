@@ -19,6 +19,19 @@ export interface DebugLayers {
 
 const MOODS: Record<Mood, string> = { calm: '#8fd694', suspicious: '#ffd166', alert: '#ff5a4a', searching: '#ff9f43' }
 const MAX_POINTS = 24_000
+
+/** What floats over one head: who they are, and what they're doing. In pixels, from the middle of the bottom edge. */
+interface Label {
+  box: HTMLElement
+  who: HTMLElement
+  what: HTMLElement
+  text: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 const color = new THREE.Color()
 const at = new THREE.Vector3()
 const slot = new THREE.Vector3()
@@ -44,7 +57,7 @@ export class AiDebug {
   private count = 0
   private root: HTMLElement | null = null
   private panel: HTMLElement | null = null
-  private readonly labels: HTMLElement[] = []
+  private readonly labels: Label[] = []
 
   constructor(game: Game, render: RenderService) {
     this.game = game
@@ -89,7 +102,8 @@ export class AiDebug {
       if (this.layers.slots) this.slots(m)
       if (this.layers.actions && this.label(label, m)) label++
     }
-    for (let i = label; i < this.labels.length; i++) this.labels[i].style.display = 'none'
+    for (let i = label; i < this.labels.length; i++) this.labels[i].box.style.display = 'none'
+    this.stack(label)
     if (this.panel) {
       const m = this.watched === null ? null : ai.mind(this.watched)
       this.panel.style.display = m ? 'block' : 'none'
@@ -112,18 +126,20 @@ export class AiDebug {
     const s = m.senses
     const y = m.at.y + 0.12
     color.set(MOODS[m.mood])
-    const strength = m.mood === 'calm' ? 0.35 : 0.7
-    // The cone as it is now: anyone who is hunting looks all around.
-    const half = Math.min(180, m.mood === 'alert' || m.mood === 'searching' ? Math.max(s.fov / 2, 100) : s.fov / 2) * DEG
-    const reach = Math.min(s.sight, 22)
-    const n = Math.max(6, Math.round(half * 10))
-    const p = (a: number, r: number) => at.set(m.at.x - Math.sin(m.yaw + a) * r, y, m.at.z - Math.cos(m.yaw + a) * r)
-    for (let i = 0; i < n; i++) {
-      const a = -half + (i / n) * half * 2
-      this.line(p(a, reach), p(a + (half * 2) / n, reach), strength)
+    // In a fight they look all around, so only the lines to those they see say anything.
+    if (m.mood !== 'alert') {
+      const strength = m.mood === 'calm' ? 0.35 : 0.7
+      const half = Math.min(180, m.mood === 'searching' ? Math.max(s.fov / 2, 100) : s.fov / 2) * DEG
+      const reach = Math.min(s.sight, 22)
+      const n = Math.max(6, Math.round(half * 10))
+      const p = (a: number, r: number) => at.set(m.at.x - Math.sin(m.yaw + a) * r, y, m.at.z - Math.cos(m.yaw + a) * r)
+      for (let i = 0; i < n; i++) {
+        const a = -half + (i / n) * half * 2
+        this.line(p(a, reach), p(a + (half * 2) / n, reach), strength)
+      }
+      if (half < Math.PI) for (const side of [-half, half]) this.line(p(side, 0.4), p(side, reach), strength)
+      if (s.touch > 0) this.ring(m.at, s.touch, y, strength * 0.6)
     }
-    if (half < Math.PI) for (const side of [-half, half]) this.line(p(side, 0.4), p(side, reach), strength)
-    if (s.touch > 0) this.ring(m.at, s.touch, y, strength * 0.6)
     for (const o of m.aware.others.values()) {
       if (o.suspicion <= 0) continue
       color.set(o.visible ? '#ff5a4a' : '#ff9f43')
@@ -178,21 +194,50 @@ export class AiDebug {
     const o = this.game.origin
     at.set(m.t.viewPosition.x - o.x, m.t.viewPosition.y - o.y + heightOf(m.being) + 0.35, m.t.viewPosition.z - o.z).project(camera)
     if (Math.abs(at.x) > 1.05 || Math.abs(at.y) > 1.05 || at.z < 0 || at.z > 1) return false
-    let el = this.labels[i]
-    if (!el) {
-      el = document.createElement('div')
-      el.style.cssText =
-        'position:absolute;transform:translate(-50%,-100%);white-space:pre;text-align:center;padding:2px 6px;border-radius:4px;background:#0b0f16b0'
-      root.append(el)
-      this.labels.push(el)
+    let l = this.labels[i]
+    if (!l) {
+      const [box, who, what] = [0, 1, 2].map(() => document.createElement('div'))
+      box.style.cssText =
+        'position:absolute;left:0;top:0;white-space:pre;text-align:center;padding:2px 7px 3px;border-radius:4px;background:#0b0f16c0'
+      who.style.cssText = 'font-size:10px;color:#b9c4d6'
+      what.style.fontWeight = '600'
+      box.append(who, what)
+      root.append(box)
+      l = { box, who, what, text: '', x: 0, y: 0, w: 0, h: 0 }
+      this.labels.push(l)
     }
-    const doing = m.attacking ? `${m.doing}: ${m.attacking.id}` : m.doing
-    el.style.display = 'block'
-    el.style.left = `${(at.x * 0.5 + 0.5) * 100}%`
-    el.style.top = `${(0.5 - at.y * 0.5) * 100}%`
-    el.style.color = MOODS[m.mood]
-    el.textContent = `${m.kind}${m.role ? ` · ${m.role}` : ''}\n${doing}`
+    const who = `${m.kind}${m.role ? ` · ${m.role}` : ''}`
+    const c = m.body
+    const what =
+      c && c.staggered > 0 ? 'staggered' : c && c.hitstun > 0 ? 'reeling' : m.attacking ? `${m.doing}: ${m.attacking.id}` : m.doing
+    l.box.style.display = 'block'
+    l.what.style.color = MOODS[m.mood]
+    if (l.text !== who + what) {
+      l.text = who + what
+      l.who.textContent = who
+      l.what.textContent = what
+      l.w = l.box.offsetWidth
+      l.h = l.box.offsetHeight
+    }
+    l.x = (at.x * 0.5 + 0.5) * root.clientWidth
+    l.y = (0.5 - at.y * 0.5) * root.clientHeight
     return true
+  }
+
+  /** Nobody's label covers another. The lowest stays over its owner, and the rest move up. */
+  private stack(n: number) {
+    const placed: Label[] = []
+    for (const l of this.labels.slice(0, n).sort((a, b) => b.y - a.y)) {
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i]
+        if (Math.abs(p.x - l.x) >= (p.w + l.w) / 2 + 3 || l.y <= p.y - p.h - 2 || l.y - l.h >= p.y + 2) continue
+        l.y = p.y - p.h - 3
+        // Up here it may cover someone else's.
+        i = -1
+      }
+      placed.push(l)
+      l.box.style.transform = `translate(${Math.round(l.x - l.w / 2)}px, ${Math.round(l.y - l.h)}px)`
+    }
   }
 
   // --- drawing ---

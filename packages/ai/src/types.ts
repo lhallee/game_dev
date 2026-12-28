@@ -12,7 +12,7 @@ export interface Difficulty {
   aggression: number
   /** How well ranged attackers lead a moving target. */
   accuracy: number
-  /** How many may attack the same target at once. */
+  /** Multiplies how many may attack one target at once. At 1, that is two up close and one from range. */
   attackers: number
   /** How far they see and hear. */
   senses: number

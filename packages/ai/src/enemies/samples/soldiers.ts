@@ -61,6 +61,7 @@ export const raiderArcher = defineEnemy({
   radius: 0.35,
   height: 1.75,
   moves: 'human',
+  weapons: ['bow'],
   style: presets.archer(),
   senses: { sight: 46 },
   attacks: [
@@ -222,6 +223,7 @@ export const hedgeMage = defineEnemy({
   radius: 0.35,
   height: 1.75,
   moves: 'human',
+  weapons: ['staff'],
   style: presets.caster(),
   attacks: [
     {

@@ -35,9 +35,11 @@ export class RigidBody extends THREE.Group {
   readonly part: Record<string, THREE.Bone> = {}
   /** Shines all over for a moment when set. For hits and bright spells. */
   readonly flash = uniform(new Color(0, 0, 0))
+  private readonly env: Environment
 
   constructor(o: RigidOptions) {
     super()
+    this.env = o.env
     const bones: THREE.Bone[] = []
     const chunks: { geometry: THREE.BufferGeometry; bone: number }[] = []
     for (const p of o.parts) {
@@ -69,8 +71,9 @@ export class RigidBody extends THREE.Group {
     this.add(this.mesh)
   }
 
+  /** `strength` is how bright it looks on screen, day or night. At 1 nothing else of the body shows. */
   shine(color: ColorRepresentation, strength: number) {
-    this.flash.value.set(color).multiplyScalar(strength)
+    this.flash.value.set(color).multiplyScalar(strength / Math.max(0.1, this.env.exposure))
   }
 
   override dispose() {

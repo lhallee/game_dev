@@ -713,19 +713,20 @@ defineStrikeLook('beam', {
         size: 0.9,
       })
       fx.stream(motes, L * 1.2, undefined, { at: out(dir, L / 2, 0.2), up: dir, shape: { kind: 'box', half: [0.4, L / 2, 0.2] } })
-      for (const share of [0.22, 0.55])
+      // Well away from whoever holds the beam, or it would drown out their own colors.
+      for (const share of [0.38, 0.72])
         fx.light({
           at: out(dir, L * share, 0.9),
           bright: [
             [0, 0],
-            [0.5, 0.95],
+            [0.5, 0.75],
             [1, 0],
           ],
           reach: 9,
           priority: 2,
         })
     }
-    fx.flare({ at: [0, 0.4, 0], size: 4, style: 'glow', glow: 0.8 }).shake(0.25, 0.4)
+    fx.flare({ at: [0, 0.4, 0], size: 2.4, style: 'glow', glow: 0.3 }).shake(0.25, 0.4)
   },
 })
 
@@ -769,12 +770,12 @@ defineStrikeLook('wall', {
     })
       .stream(ash, L * 2.4, undefined, { at: [0, 1.2, -L / 2], shape: { kind: 'box', half: [w * 0.4, 1, L / 2] }, palette: 'shadow' })
       .stream(motes, L * 2, undefined, { at: [0, 1, -L / 2], shape: { kind: 'box', half: [w * 0.5, 1, L / 2] } })
-    for (const share of [0.25, 0.6])
+    for (const share of [0.4, 0.75])
       fx.light({
         at: [0, 1.4, -L * share],
         bright: [
           [0, 0],
-          [0.5, 0.9],
+          [0.5, 0.75],
           [1, 0],
         ],
         reach: 10,
@@ -785,6 +786,8 @@ defineStrikeLook('wall', {
 
 /** Height of the machine's heart, where its power gathers. */
 const HEART = 2.75
+/** Where to put lights that come from the heart. Any closer, and they burn out the body around it. */
+const CLEAR = HEART + 3.2
 
 defineStrikeLook('gravity', {
   palette: 'void',
@@ -825,13 +828,13 @@ defineStrikeLook('gravity', {
         }),
       )
       .light({
-        at: [0, HEART, 0],
+        at: [0, CLEAR, 0],
         bright: [
           [0, 0],
-          [0.5, 1.4],
+          [0.5, 0.9],
           [1, 0],
         ],
-        reach: 12,
+        reach: 14,
         enter: t.seconds,
       })
       .every(0.3, () => fx.shake(0.12, 0.4))
@@ -962,7 +965,7 @@ defineStrikeLook('eclipse', {
   },
   land(fx, t) {
     const r = reachOf(t.area)
-    crack(fx, 22, { at: [0, 8.5, 0] })
+    crack(fx, 9, { at: [0, 8.5, 0] })
     fx.dome({ at: [0, 2, 0], radius: rush(r, 0.08), life: 0.7, erode: gone, glow: 1.3 })
       .ring({
         radius: rush(r * 1.1, 0.05),
@@ -980,8 +983,8 @@ defineStrikeLook('eclipse', {
       .light({
         at: [0, 7, 0],
         bright: [
-          [0, 6],
-          [0.2, 2.4],
+          [0, 2.2],
+          [0.25, 0.9],
           [1, 0],
         ],
         reach: 46,
@@ -989,7 +992,7 @@ defineStrikeLook('eclipse', {
         priority: 2,
       })
       .shake(1, 0.9)
-      .flash(0.75, 0.5)
+      .flash(0.4, 0.45)
       .radialBlur(0.8, 0.6)
       .impactFrame(0.09)
   },
@@ -1092,10 +1095,10 @@ defineStrikeLook('constellation', {
       scar(fx, 'glow', L * 0.4, 0.8, { at: out(dir, L * 0.45, 0) })
     }
     fx.light({
-      at: [0, 2, 0],
+      at: [0, CLEAR, 0],
       bright: [
-        [0, 2.6],
-        [0.3, 1],
+        [0, 1.8],
+        [0.3, 0.8],
         [1, 0],
       ],
       reach: 26,
@@ -1146,10 +1149,10 @@ defineStrikeLook('supernova', {
       .stream(inflow, 150, undefined, { at: [0, y, 0], spread: 9, size: 2.2 })
       .stream(gather, 60, undefined, { at: [0, y, 0], spread: 3 })
       .light({
-        at: [0, y, 0],
+        at: [0, CLEAR, 0],
         bright: [
           [0, 0],
-          [0.5, 3.2, 'quadIn'],
+          [0.5, 1.6, 'quadIn'],
           [1, 0],
         ],
         reach: 34,
@@ -1207,10 +1210,10 @@ defineStrikeLook('supernova', {
       .burst(embers, 160, { spread: 22, speed: 2.4, size: 2 })
       .burst(stones, 60, { size: 2.2, speed: 2.2, spread: 12 })
       .light({
-        at: [0, 5, 0],
+        at: [0, CLEAR + 2, 0],
         bright: [
-          [0, 8],
-          [0.25, 3],
+          [0, 4],
+          [0.25, 1.8],
           [1, 0],
         ],
         reach: 60,

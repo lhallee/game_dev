@@ -88,6 +88,30 @@ describe('walking', () => {
     expect(me.at.z).toBeGreaterThan(3)
   })
 
+  it('sets off on a long trip from where a short one ended', async () => {
+    const a = await Arena.create()
+    // Behind three walls, across ground nobody has measured yet.
+    a.box([12, 1.5, 0], [0.6, 3, 16])
+    a.box([30, 1.5, 6], [0.6, 3, 16])
+    a.box([48, 1.5, 0], [0.6, 3, 16])
+    const me = walker(a, [0, 0, 0])
+    a.run(0.5)
+    expect(go(a, me, new Vector3(3, 0, 1)).ok).toBe(true)
+    const trip = go(a, me, new Vector3(62, 0, 0), 40)
+    expect(trip.ok).toBe(true)
+    expect(trip.seconds).toBeLessThan(25)
+  })
+
+  it('notices a wall that went up after the ground was measured', async () => {
+    const a = await Arena.create()
+    const from = new Vector3(0, 0, -4)
+    const to = new Vector3(0, 0, 4)
+    expect(a.ai.paths.now(from, to, ability()).points.length).toBe(2)
+    a.box([0, 1.5, 0], [12, 3, 0.6])
+    a.run(1)
+    expect(a.ai.paths.now(from, to, ability()).points.length).toBeGreaterThan(2)
+  })
+
   it('finds its way out of a dead end', async () => {
     const a = await Arena.create()
     // A pocket that opens away from the goal.

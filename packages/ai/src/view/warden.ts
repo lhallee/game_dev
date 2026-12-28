@@ -366,7 +366,7 @@ class WardenBody implements BossBody {
       a.copy(b3)
     }
     this.hit = damp(this.hit, 0, 12, dt)
-    this.body.shine('#ffb070', this.hit * 0.5)
+    this.body.shine('#ffb070', this.hit * 0.4)
     this.fires.move(boss.t.viewPosition).aim(c.set(0, 0, -1).applyQuaternion(boss.t.viewQuaternion))
   }
 

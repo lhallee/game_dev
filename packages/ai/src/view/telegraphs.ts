@@ -5,11 +5,14 @@ import { Vector3 } from 'three'
 import { answers } from '../attacks/answers.ts'
 import { reachOf } from '../attacks/area.ts'
 import { Fixture } from '../bosses/fight.ts'
+import type { Ai } from '../service.ts'
 import type { Answer, Telegraph } from '../types.ts'
 import { plainStrike, shotLooks, strikeLooks } from './looks.ts'
 import { type Shelter, type WarningOptions, warning } from './warning.ts'
 
 const FOREVER = Number.POSITIVE_INFINITY
+/** Radians. Turning by this much each time never lines up with an earlier turn. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const p = new Vector3()
 const dir = new Vector3()
 
@@ -22,6 +25,24 @@ interface Shown {
   extra: Effect | null
   from: { at: Vector3; yaw: number; reach: number }
   to: { at: Vector3; yaw: number; reach: number }
+  /** Where the ground under it was last measured, and how far out. */
+  measured: { at: Vector3; reach: number }
+}
+
+/** How far the floor rises or falls within an area, in meters. Anything out of the strike's reach doesn't count. */
+export function reliefOf(ai: Pick<Ai, 'grid' | 'land'>, t: Pick<Telegraph, 'at' | 'area' | 'height'>): number {
+  const { x, y, z } = t.at
+  const reach = reachOf(t.area)
+  // Points spread evenly, like seeds in a sunflower: about a meter apart, so no step or ledge falls between them.
+  const count = Math.min(96, Math.max(12, Math.ceil(reach * reach * 2)))
+  let most = 0
+  for (let i = 0; i < count; i++) {
+    const r = reach * Math.sqrt((i + 1) / count)
+    const [px, pz] = [x + Math.sin(i * GOLDEN) * r, z + Math.cos(i * GOLDEN) * r]
+    const off = (ai.grid.floor(px, pz, y, t.height, 3) ?? ai.land?.heightAt(px, pz) ?? y) - y
+    if (off <= t.height && off >= -3) most = Math.max(most, Math.abs(off))
+  }
+  return most
 }
 
 /** Palette of each kind of warning. Its colors come from `answers`, so changing them there changes them everywhere. */
@@ -92,7 +113,8 @@ export class Telegraphs {
     } as WarningOptions)
     if (!this.marks) shape.leave()
     const now = () => ({ at: t.at.clone(), yaw: t.yaw, reach: reachOf(t.area) })
-    const s: Shown = { t, mark, shape, extra: null, from: now(), to: now() }
+    const s: Shown = { t, mark, shape, extra: null, from: now(), to: now(), measured: now() }
+    shape.o.relief = reliefOf(this.game.service('ai'), t)
     if (look?.warn) {
       s.extra = this.vfx.spawn({ at: t.at, dir, palette: look.palette ?? t.element, seconds: FOREVER })
       look.warn(s.extra, t)
@@ -152,6 +174,10 @@ export class Telegraphs {
       s.to.at.copy(s.t.at)
       s.to.yaw = s.t.yaw
       s.to.reach = reachOf(s.t.area)
+      if (s.measured.at.distanceToSquared(s.to.at) < 2 && Math.abs(s.measured.reach - s.to.reach) < 1.5) continue
+      s.measured.at.copy(s.to.at)
+      s.measured.reach = s.to.reach
+      s.shape.o.relief = reliefOf(this.game.service('ai'), s.t)
     }
   }
 

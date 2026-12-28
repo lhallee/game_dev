@@ -1,4 +1,4 @@
-import { clamp, damp, Rng, Spring, TAU } from '@gf/core'
+import { clamp, damp, Rng, Spring, TAU, yawToDir } from '@gf/core'
 import { type Builder, makeModel, type V3 } from '@gf/procgen'
 import type { Effect } from '@gf/vfx'
 import { embers, glints, inflow, motes } from '@gf/vfx/library/particles'
@@ -741,6 +741,7 @@ class Sprung {
 }
 
 const v = new THREE.Vector3()
+const ahead = new THREE.Vector3()
 const q = new THREE.Quaternion()
 const e = new THREE.Euler()
 
@@ -824,9 +825,9 @@ class OrreryBody implements BossBody {
     const lamp = this.lamp.shapes.at(-1)
     this.star.tick(() => {
       const k = Math.max(0, glow.core)
-      if (halo) Object.assign(halo.o, { size: 1.4 + k * 1.1, glow: 0.15 + Math.min(1.4, k * 0.5) })
-      if (rays) Object.assign(rays.o, { size: 0.8 + k * 1.3, glow: 0.2 + Math.min(1.5, k * 0.55) })
-      if (lamp) Object.assign(lamp.o, { bright: 0.06 + k * 0.75, reach: 9 + k * 4 })
+      if (halo) Object.assign(halo.o, { size: 1.2 + k * 0.7, glow: 0.06 + Math.min(0.8, k * 0.17) })
+      if (rays) Object.assign(rays.o, { size: 0.8 + k * 1.1, glow: 0.1 + Math.min(1.1, k * 0.26) })
+      if (lamp) Object.assign(lamp.o, { bright: 0.04 + k * 0.14, reach: 10 + k * 3 })
     })
     this.unhook = game.events.on('combat:hit', (h) => {
       if (h.target !== boss.entity || h.damage <= 0) return
@@ -967,12 +968,13 @@ class OrreryBody implements BossBody {
       this.pointer('right', 1, pose.right ?? pose.both ?? REST.right, dt)
     }
     this.hit = damp(this.hit, 0, 11, dt)
-    this.body.shine('#ffe2b0', this.hit * 0.9)
+    this.body.shine('#ffe2b0', this.hit * 0.5)
     this.fresh = false
     // Effects are given in world space.
     this.where('heart', v)
     this.star.move(v)
-    this.lamp.move(v)
+    // A light inside the rings would burn out everything near it. From above the crown it reaches the whole body.
+    this.lamp.move(v.addScaledVector(yawToDir(boss.mind.motor.yaw, ahead), 1.6).setY(v.y + 2.9))
   }
 
   /** Clock hands move in steps when calm, and race when it's working. */

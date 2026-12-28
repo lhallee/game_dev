@@ -7,9 +7,11 @@ import * as THREE from 'three/webgpu'
 import { expect, it, vi } from 'vitest'
 import { shaderWriter } from '../../vfx/test/stage.ts'
 import '../src/bosses/samples.ts'
+import '../src/enemies/samples.ts'
 import { Fixture } from '../src/index.ts'
 import { Arena } from '../src/lab.ts'
 import '../src/view/samples.ts'
+import { reliefOf } from '../src/view/telegraphs.ts'
 import { aiViewModule, fixtureLooks } from '../src/view.ts'
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -83,4 +85,34 @@ it.each(['the-orrery', 'the-warden', 'pale-fencer'])('%s can be drawn from its f
   })
   expect([...seen]).toEqual(expect.arrayContaining(['vfx:warning', 'vfx:curtain']))
   if (id !== 'pale-fencer') expect(game.service('ai:view').bodies.get(boss)).toBeDefined()
+})
+
+it('fits a warning to the ground under it, and no taller', async () => {
+  const a = await Arena.create()
+  a.spawnHero({ at: [0, 0, 1.5] })
+  a.ai.spawn('raider', [0, 0, -1.5])
+  // Far too tall for anyone to stand on and still be hit.
+  a.box([-4, 2.6, 0], [2, 5.2, 4])
+  a.run(1.5)
+  const strike = { at: new Vector3(), area: { kind: 'circle', radius: 4 }, height: 2.6 } as const
+  expect(reliefOf(a.ai, strike)).toBeLessThan(0.1)
+
+  const steps = await Arena.create()
+  steps.spawnHero({ at: [0, 0, 1.5] })
+  steps.ai.spawn('raider', [0, 0, -1.5])
+  steps.box([4, 0.4, 0], [2, 0.8, 4])
+  expect(steps.until(() => steps.ai.grid.floor(3.5, 1, 0) !== null, 10)).not.toBeNull()
+  expect(reliefOf(steps.ai, strike)).toBeCloseTo(0.8, 1)
+
+  const nowhere = { floor: () => null } as unknown as typeof a.ai.grid
+  // Wherever a strike can hurt someone on a hillside, its warning has to reach them.
+  for (const slope of [0.1, 0.27, 0.6, 1])
+    for (const radius of [2, 4, 7, 11, 14]) {
+      const hill: any = { heightAt: (x: number) => x * slope }
+      const relief = reliefOf({ grid: nowhere, land: hill }, { ...strike, area: { kind: 'circle', radius } })
+      expect(relief, `slope ${slope}, ${radius} m`).toBeGreaterThan(Math.min(2.6, slope * radius) * 0.8)
+    }
+  // On a bridge, the valley below is not the floor.
+  const valley: any = { heightAt: () => -20 }
+  expect(reliefOf({ grid: nowhere, land: valley }, strike)).toBe(0)
 })

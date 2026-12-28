@@ -84,8 +84,8 @@ export class Bot {
   private pressed = 0
   private pick = 0
   private strafe = 1
-  /** How close it has come to its target on foot, for how long it hasn't come closer, and how much longer it goes around. */
-  private walk = { to: -1 as Entity, closest: Number.POSITIVE_INFINITY, stalled: 0, detour: 0 }
+  /** Where and when it last checked its progress on foot, when it last took a step, and until when it goes around something. */
+  private walk = { x: 0, z: 0, from: 0, last: 0, around: 0 }
   /** Shots someone is about to loose at it. */
   private volley: { by: Entity; from: number; until: number } | null = null
   /** It has seen someone wind up, and holds its own swings from then until then. */
@@ -483,22 +483,19 @@ export class Bot {
       for (const b of f.bosses) for (const p of b.parts) if (p.entity === part) return (p.def.share ?? 0.6) > 1
     return false
   }
-  /** Walk toward something, and around whatever turns out to be in the way. */
-  private approach(to: Entity, gap: number, x: number, z: number, dt: number) {
+  /** Walk toward something, and around whatever turns out to be in the way. Its own feet tell it: a target that backs off isn't an obstacle. */
+  private approach(now: number, at: Vector3, gap: number, x: number, z: number) {
     const { walk } = this
-    if (walk.to !== to) Object.assign(walk, { to, closest: Number.POSITIVE_INFINITY, stalled: 0, detour: 0 })
-    if (gap < walk.closest - 0.25) {
-      walk.closest = gap
-      walk.stalled = 0
-    } else walk.stalled += dt
-    if (walk.stalled > 0.6) {
-      walk.detour = 0.7
-      walk.stalled = 0
-      walk.closest = gap
-      this.strafe *= -1
+    if (now - walk.last > 0.1) Object.assign(walk, { x: at.x, z: at.z, from: now })
+    walk.last = now
+    if (now - walk.from > 0.5) {
+      if (Math.hypot(at.x - walk.x, at.z - walk.z) < 0.6) {
+        walk.around = now + 0.7
+        this.strafe *= -1
+      }
+      Object.assign(walk, { x: at.x, z: at.z, from: now })
     }
-    walk.detour -= dt
-    const s = walk.detour > 0 ? this.strafe : 0
+    const s = now < walk.around ? this.strafe : 0
     this.go(w.set(x * (s ? 0.25 : 1) - z * s, 0, z * (s ? 0.25 : 1) + x * s), gap > 4)
   }
 
@@ -535,7 +532,7 @@ export class Bot {
     if (gap > this.reach) {
       const wait = this.skill.defends && this.marked(now, at, x, z)
       this.doing = wait ? 'waiting at the edge' : 'closing in'
-      if (!f?.attack && !wait) this.approach(e, gap, x, z, dt)
+      if (!f?.attack && !wait) this.approach(now, at, gap, x, z)
       return
     }
     this.doing = 'attacking'

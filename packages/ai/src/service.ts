@@ -560,6 +560,8 @@ export class Ai {
 
   private listen() {
     const { events, world } = this.game
+    // Houses and trees turn solid as players come near, which can be after someone measured the ground they stand on.
+    this.physics?.onStatic((at, radius) => this.grid.invalidate(at, radius + 0.5))
     world.onRemove(Transform, (e) => {
       this.remove(e)
       this.openings.delete(e)

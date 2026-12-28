@@ -143,6 +143,7 @@ export class PhysicsService {
   private readonly queue = new RAPIER.EventQueue(true)
   private readonly contactListeners = new Set<ContactListener>()
   private readonly stepListeners = new Set<() => void>()
+  private readonly builders = new Set<(at: Vector3, radius: number) => void>()
 
   constructor(game: Game) {
     this.game = game
@@ -252,14 +253,31 @@ export class PhysicsService {
     desc.setTranslation(p.x, p.y, p.z)
     if (rotation) desc.setRotation(rotation)
     const collider = this.create(desc, { layer: Layer.static, ...o })
+    // The land changes all the time as people move about, and everyone can ask it for its height.
+    const news =
+      (o.layer ?? Layer.static) !== Layer.terrain && this.builders.size > 0 ? { at: position.clone(), radius: reachOf(shape) } : null
+    const tell = () => {
+      if (news) for (const fn of this.builders) fn(news.at, news.radius)
+    }
+    tell()
     return {
       collider,
       remove: () => {
         if (!this.tags.delete(collider.handle)) return
         this.world.removeCollider(collider, false)
         this.stale = true
+        tell()
       },
     }
+  }
+  /**
+   * Hear when something that never moves is put up or taken away: a wall, a
+   * rock, a tree. Anyone who keeps a map of the way around things needs this.
+   * Terrain isn't reported. Returns a function that stops listening.
+   */
+  onStatic(fn: (at: Vector3, radius: number) => void): () => void {
+    this.builders.add(fn)
+    return () => this.builders.delete(fn)
   }
 
   // --- for modules that manage their own rigid bodies ---
@@ -531,6 +549,18 @@ export class PhysicsService {
 }
 
 const scratch = new Vector3()
+
+/** Meters from a shape's middle to its furthest point. */
+function reachOf(s: Shape): number {
+  if (s.kind === 'box') return Math.hypot(...s.half)
+  if (s.kind === 'sphere') return s.radius
+  if (s.kind === 'capsule' || s.kind === 'cylinder') return s.halfHeight + s.radius
+  if (s.kind === 'heightfield') return s.size
+  const p = s.kind === 'hull' ? s.points : s.vertices
+  let far = 0
+  for (let i = 0; i < p.length; i += 3) far = Math.max(far, p[i] ** 2 + p[i + 1] ** 2 + p[i + 2] ** 2)
+  return Math.sqrt(far)
+}
 
 /**
  * Rapier only updates its search tree when it steps. The step can't be zero

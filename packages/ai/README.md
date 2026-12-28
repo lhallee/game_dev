@@ -54,6 +54,9 @@ phases: [
 ]
 ```
 
+A giant walks on a small capsule between its legs, `walks`. Nobody can see that one, so nobody bumps into it: give its limbs `solid`
+shapes instead. A part passes on `share` of the damage it takes, and anything over 1 is a weak point.
+
 The three samples show three kinds: `pale-fencer` (a duel), `the-orrery` (magic that fills the arena), and `the-warden` (a giant with
 parts to break). For events, see `boss:moment`, `boss:part`, `boss:arena`, and `boss:fixture`.
 
@@ -63,13 +66,14 @@ parts to break). For events, see `boss:moment`, `boss:part`, `boss:arena`, and `
     node packages/ai/tools/lab.ts bandit:3 --with games/my-game/src/enemies.ts --bots average --log
 
 It reports wins, length, what each attack did, the longest time without control, and the longest without an opening, then says what looks
-wrong. For a boss, `reckless` should lose in about a minute, `average` should win some, and `expert` nearly all.
+wrong. For a boss, `reckless` should lose in about a minute, `average` should win some, and `expert` nearly all. Every bot prefers weak
+points, walks around what blocks it, and climbs down when its target is below its reach.
 
-| Sample, 10 fights each | reckless | average | expert |
-| --- | --- | --- | --- |
-| `pale-fencer` | 0 wins, 39 s | 3 wins, 105 s | 10 wins, 120 s |
-| `the-orrery` | 0 wins, 40 s | 7 wins, 147 s | 9 wins, 155 s |
-| `the-warden` | 0 wins, 74 s | 4 wins, 188 s | 10 wins, 218 s |
+| Sample, `--bots average --runs 10 --seed 21` | Wins | Length |
+| --- | --- | --- |
+| `pale-fencer` | 2 of 10 | 112 s |
+| `the-orrery` | 1 of 10 | 149 s |
+| `the-warden` | 4 of 10 | 168 s |
 
 `runLab()` in `@gf/ai/lab` does the same in a test. `ai.explain(entity)` says what someone is considering right now, and why.
 
@@ -108,7 +112,7 @@ have a model. It needs a renderer, `vfxModule`, and for models `procgenModule`. 
 | Light, weather, and what the player can see | Set `ai.conditions`: `light` `cover` `clarity` `din` `wind` `storm` `seen` `fact` |
 | A story's fights | `ai.deploy(request)` with what `story:spawn` carries |
 | Schedules and furniture | `ai.life.assign` and `ai.life.spots.add` |
-| Difficulty | `ai.difficulty`: `reaction` `aggression` `accuracy` `attackers` `senses` `skill`. 1 is normal |
+| Difficulty | `ai.difficulty`: `reaction` `aggression` `accuracy` `attackers` `senses` `skill`. All of them multiply, and 1 is normal. For `attackers`, 1 lets two attack up close and one from range |
 | Health bars, music, and camera | `fight.bars()` fits `ui.hud.boss`. `boss:moment` says what is happening and for how long |
 | Poses and speech | `ai:act` names a clip. `ai:bark` names a line in the definition's `barks` |
 | Loud noises, new walls | `ai.noise(...)`, `ai.worldChanged(...)`, `ai.addDoor(...)`, `ai.addHazard(...)` |

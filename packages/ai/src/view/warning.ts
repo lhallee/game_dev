@@ -5,6 +5,9 @@ import {
   atan,
   clamp,
   cos,
+  cross,
+  dFdx,
+  dFdy,
   dot,
   exp,
   Fn,
@@ -15,6 +18,7 @@ import {
   max,
   min,
   type N,
+  normalize,
   positionGeometry,
   round,
   sign,
@@ -49,12 +53,16 @@ export interface WarningOptions extends ShapeOptions {
   hot?: number
   /** Meters to add to the area's size, for smooth growth between steps. */
   grow?: number
+  /** How far the ground rises or falls inside the area, in meters. The mark covers that much and no more, so it stays off people. */
+  relief?: number
   shelters?: readonly Shelter[]
 }
 
 const KINDS = { circle: 0, ring: 1, cone: 2, line: 3, star: 4, except: 5 } as const
 const ANSWERS: Record<Answer, number> = { move: 0, dodge: 1, parry: 2, jump: 3, interrupt: 4, cover: 5 }
 const SHELTERS = 6
+/** Half the height of a mark on level ground, in meters. Low steps are covered, and legs are not. */
+const LOW = 0.45
 const PI2 = Math.PI * 2
 
 const box = (x: N, y: N, hx: N, hy: N): N => {
@@ -89,7 +97,7 @@ export const warning: ShapeKind<WarningOptions> = {
     const a = flat(v(5))
     const b = flat(v(6))
     const position = f.place(positionGeometry)
-    const { local, pixel, level } = projected(shade, f, position)
+    const { local, pixel } = projected(shade, f, position)
     const size = flat(f.scale)
     const shelters = Array.from({ length: SHELTERS }, (_, i) => flat(v(7 + i)))
     const painted = Fn(() => {
@@ -182,11 +190,17 @@ export const warning: ShapeKind<WarningOptions> = {
         .add(shade.glow(f.row, 0.42).mul(rim.mul(alive).mul(0.34).add(spill).add(front.mul(0.75))))
         .add(shade.glow(f.row, 0.6).mul(swept.mul(alive).mul(0.3).add(within.mul(0.07)).add(pattern.mul(within).mul(0.3))))
         .add(shade.glow(f.row, 0.2).mul(within.mul(hot).mul(0.22)))
+      // Paint only what is about as level as the ground is here. Someone leaning into a run is no steeper than a hillside.
+      const spot = local.mul(size)
+      const face = normalize(cross(dFdx(spot), dFdy(spot)))
+      const slope = size.y.sub(LOW).div(max(size.x, size.z).min(8)).mul(2).add(0.45)
+      const enough = float(1).div(slope.mul(slope).add(1).sqrt())
+      const ground = smoothstep(enough.sub(0.15), enough, abs(face.y))
       // Covers some of what it lies on, so the color holds up on snow at noon.
       const hide = line.mul(0.8).add(within.mul(0.16)).add(swept.mul(0.2)).add(rim.mul(0.25))
       return vec4(glow, hide)
         .mul(smoothstep(1, 0.7, abs(local.y)))
-        .mul(level)
+        .mul(ground)
         .mul(f.alpha)
     })().toVar()
     const material = fxMaterial(shade, {
@@ -204,6 +218,7 @@ export const warning: ShapeKind<WarningOptions> = {
   write(d, i, o, _k, s) {
     const { area, grow = 0 } = o
     const reach = reachOf(area) + grow
+    const { relief = reach * 0.1 } = o
     const yaw = facing(d, i)
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
     // Room around the edge for its glow.
@@ -246,8 +261,8 @@ export const warning: ShapeKind<WarningOptions> = {
     d[i] -= sin * shift
     d[i + 2] -= cos * shift
     d[i + 8] = hx
-    // Tall enough for a slope, but not so tall that it paints the people standing in it.
-    d[i + 9] = Math.min(4, 0.8 + reach * 0.09)
+    // Its edges fade over the last third, so leave room for that.
+    d[i + 9] = LOW + Math.min(4, relief) * 1.35
     d[i + 10] = hz
     d[i + 20] = KINDS[area.kind]
     d[i + 21] = p1

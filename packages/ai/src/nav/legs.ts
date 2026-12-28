@@ -430,7 +430,9 @@ export class Legs {
         p.state === 'failed' ||
         moved > Math.max(1.2, far * 0.15) ||
         (this.pathVersion !== grid.version && !this.stillGood())
-      if (stale && this.sincePath > (p?.state === 'failed' ? 1.2 : 0.35)) {
+      // An answer to the same question may be on its way. Asking again would cancel it, and far ones take a while.
+      const asked = this.pending !== null && this.pending.to.distanceTo(goal) < Math.max(1.2, far * 0.15)
+      if (stale && !asked && this.sincePath > (p?.state === 'failed' ? 1.2 : 0.35)) {
         this.sincePath = 0
         this.replan = false
         this.pathGoal.copy(goal)
