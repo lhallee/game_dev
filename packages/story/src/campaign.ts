@@ -371,6 +371,10 @@ export class Campaign {
     this.story.events.emit('story:mood', this.look)
   }
 
+  /** True while an ending plays, from its choice to the last word. */
+  get ending(): boolean {
+    return this.closing !== null
+  }
   /** Everything has happened: pick the ending. */
   private finish() {
     const ending = this.def?.endings.find((e) => testCondition(e.if, this.story))

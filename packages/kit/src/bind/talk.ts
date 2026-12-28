@@ -66,21 +66,27 @@ export function bindTalk(game: Game): { curtain: Curtain; dispose(): void } {
   // --- scenes ---
 
   let filming = false
+  // One scene can begin in the moment another ends, before anyone has heard that its screen is closed.
+  let film = 0
   const choosing = () => (story.scenes.view?.choices.length ?? 0) > 0
   offs.push(
     events.on('story:scene', ({ change }) => {
       if (change === 'start' && !filming) {
         filming = true
+        const mine = ++film
         void ui.screens
           .open('cutscene', { skippable: story.scenes.view?.skippable ?? true, onSkip: () => story.scenes.skip() })
           .then(() => {
-            filming = false
+            if (mine === film) filming = false
           })
       } else if ((change === 'end' || change === 'skip') && filming) {
+        filming = false
         ui.screens.close('cutscene')
         hud.subtitle.value = null
+        // After the last scene comes the ending's own screen, and nothing of the game shows in between.
+        if (story.campaign.ending) hud.shown.value = false
         // Whatever the scene left dark, playing begins in the light.
-        curtain.to(0, 0.6)
+        else curtain.to(0, 0.6)
       }
     }),
     events.on('story:line', ({ line, how }) => {

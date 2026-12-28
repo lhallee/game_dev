@@ -27,10 +27,14 @@ export const rungEnding = defineScene({
   at: hollowmere,
   cues: [
     { color: 'relief', seconds: 2 },
-    { shot: 'wide', look: bellHill, toward: hollowmere, from: [-12, 11, 34], to: [-8, 16, 27], seconds: 9 },
+    // The view the story opened with. This time the hill answers.
+    { shot: 'wide', look: hollowmere, toward: bellHill, from: [0, 16, 52], to: [0, 25, 72], seconds: 12 },
+    { sound: 'bell/large' },
+    { wait: 2.6 },
     { sound: 'bell/large' },
     ['narrator', 'You could hear it three valleys away. By the third stroke, somebody was answering.'],
-    { wait: 1.5 },
+    { sound: 'bell/large' },
+    { wait: 2 },
     { fade: 'out', seconds: 2.5 },
   ],
 })

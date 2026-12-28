@@ -51,6 +51,7 @@ const valley: [style: string, x: number, z: number, yaw: number][] = [
   ['bark-longhouse', -15, 3.5, Math.PI - 1],
   ['bark-lodge', -5.6, -3.4, Math.PI - 0.3],
   ['watchtower', 17.5, -2.5, Math.PI + 0.5],
+  ['bell-tower', -37, -61, Math.PI - 0.5],
   ['market-stall', 6.2, 1.2, Math.PI + 0.4],
 ]
 

@@ -31,6 +31,49 @@ const campaign = defineCampaign({
   endings: [{ id: 'talk-end', name: 'The End' }],
 })
 
+const last = defineScene({ id: 'talk-last', cast: {}, cues: [{ wait: 1 }, { fade: 'out', seconds: 1 }, { wait: 1.2 }] })
+const short = defineCampaign({
+  id: 'talk-short',
+  name: 'Short',
+  begin: { place: field },
+  acts: [{ id: 'one', name: 'One', chapters: [{ id: 'only', name: 'Only', beats: [{ id: 'opening', scene: opening }] }] }],
+  endings: [{ id: 'talk-end', name: 'The End', scene: last }],
+})
+
+describe('the last scene', () => {
+  it('goes from black to the ending’s own screen, without a look at the game in between', async () => {
+    const kit = await headless(
+      defineGame({
+        id: 'curtain',
+        title: 'Curtain',
+        world: { land: noiseSource({ preset: 'plains', seed: 1 }), start: 'talk-field', towns: false, plants: false },
+        content: collectContent({ field, opening, last, short }),
+        without: ['magic', 'rpg', 'ai', 'audio', 'destruction', 'footprints'],
+      }),
+    )
+    const { game } = kit
+    const { screens, hud } = game.service('ui')
+    const seesPlay = () => screens.hudVisible.value && hud.shown.value
+    const top = () => screens.top.value?.def.id
+    let ended = false
+    game.events.on('story:scene', ({ scene, change }) => {
+      if (scene === last.id && change === 'start') ended = true
+    })
+    const seen = new Set<string>()
+    for (let i = 0; i < 400 && top() !== 'victory'; i++) {
+      game.advance(0.1)
+      await new Promise((r) => setTimeout(r))
+      if (ended) seen.add(`${top() ?? 'no screen'}${seesPlay() ? ', and the game' : ''}`)
+    }
+    expect([...seen]).toEqual(['cutscene', 'no screen', 'victory'])
+    expect(kit.state).toBe('over')
+
+    await kit.newGame()
+    expect(hud.shown.value).toBe(true)
+    game.dispose()
+  })
+})
+
 describe('title cards', () => {
   it('stay as long as their scene says, and a chapter waits until the scene is over', async () => {
     const kit = await headless(

@@ -26,7 +26,8 @@ sheet(
   .plate-threat { color: var(--glow-bad); width: 30u; height: 30u; animation: gf-pulse 0.5s infinite; }
 
   .waypoint { display: grid; justify-items: center; gap: 2u; font-size: calc(18 * var(--t)); white-space: nowrap; transition: opacity 0.2s; }
-  .pinned[data-cut] .waypoint { opacity: 0; }
+  /* A place's name takes the middle of the picture for a few seconds, and signs would show through it. */
+  .pinned[data-cut] .waypoint, .hud:has(.area) .waypoint { opacity: 0; }
   .waypoint .icon { width: 38u; height: 38u; }
   .waypoint[data-kind="quest"] .icon, .waypoint[data-kind="waypoint"] .icon { color: var(--glow-gold); }
 

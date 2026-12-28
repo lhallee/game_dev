@@ -57,3 +57,14 @@ export const bellHill = definePlace({
   radius: 34,
   about: 'You can see the whole valley from here, which means the whole valley could hear the bell.',
 })
+export const belfry = definePlace({
+  id: 'belfry',
+  name: 'The bell',
+  kind: 'landmark',
+  within: bellHill,
+  // Behind the Warden, for whoever comes up the road.
+  at: [31, -9],
+  radius: 6,
+  look: 'bell-tower',
+  known: true,
+})

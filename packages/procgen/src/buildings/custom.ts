@@ -1,7 +1,7 @@
 import { hypot } from '@gf/core'
 import type { Builder, PartOptions } from '../geo/builder.ts'
 import { hang, mix3, rect, type V2, type V3 } from '../geo/shapes.ts'
-import { nest } from '../props/civic.ts'
+import { hangingBell, nest } from '../props/civic.ts'
 import { dyes, embers } from '../props/parts.ts'
 import { type BuildContext, defineBuildingStyle } from './define.ts'
 import { railing } from './openings.ts'
@@ -637,6 +637,102 @@ defineBuildingStyle({
       [e, -0.4, 0.05, r - 0.4],
     ])
       b.collide({ kind: 'box', half: [hx, 0.5, hz] }, { at: [px, y + 0.5, pz], surface: 'wood' })
+  },
+})
+
+defineBuildingStyle({
+  name: 'bell-tower',
+  about: 'An open timber frame on stone feet, with a great bronze bell under a small steep roof.',
+  tags: ['sacred', 'village', 'town', 'wood'],
+  build(b, c) {
+    const h = c.rng.range(4.5, 5)
+    const size = c.rng.range(1.05, 1.16)
+    const [low, top] = [1.5, 1.08]
+    const at = (sx: number, sz: number, y: number): V3 => {
+      const r = low + (top - low) * (y / h)
+      return [sx * r, y, sz * r]
+    }
+    const corners: V2[] = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]
+    const timber: PartOptions = { surface: 'wood-weathered', bevel: 0.014 }
+    const beam = (from: V3, to: V3, wide: number, deep: number) => b.piece('wood', () => b.beam(from, to, wide, deep, timber))
+    // Braces stop where the bell begins, so that nothing keeps the sound in.
+    const [sill, waist] = [0.72, h * 0.5]
+    for (const [x, z] of corners) {
+      b.piece(
+        'stone',
+        () => b.stone([0.58, 0.52, 0.56], { at: [x * low, -0.12, z * low], from: 'base', surface: 'stone', cuts: 11, rounded: 0.14 }),
+        {
+          anchored: true,
+        },
+      )
+      // In two lengths, so that a blow to the foot doesn't take the whole corner.
+      beam(at(x, z, 0.36), at(x, z, waist), 0.21, 0.21)
+      beam(at(x, z, waist), at(x, z, h), 0.2, 0.2)
+      b.collide({ kind: 'capsule', radius: 0.16, halfHeight: h / 2 - 0.16 }, { at: at(x, z, h / 2), surface: 'wood' })
+    }
+    for (let k = 0; k < 4; k++) {
+      const [p, q] = [corners[k], corners[(k + 1) % 4]]
+      beam(at(p[0], p[1], sill), at(q[0], q[1], sill), 0.13, 0.13)
+      beam(at(p[0], p[1], waist), at(q[0], q[1], waist), 0.14, 0.15)
+      beam(at(p[0] * 1.05, p[1] * 1.05, h), at(q[0] * 1.05, q[1] * 1.05, h), 0.17, 0.19)
+      // The two crossed braces pass each other, one a little outside the other.
+      const out = (v: V3, s: number): V3 => [v[0] + (p[0] + q[0]) * 0.028 * s, v[1], v[2] + (p[1] + q[1]) * 0.028 * s]
+      beam(out(at(p[0], p[1], sill), 1), out(at(q[0], q[1], waist), 1), 0.1, 0.07)
+      beam(out(at(q[0], q[1], sill), -1), out(at(p[0], p[1], waist), -1), 0.1, 0.07)
+      for (const [from, to] of [
+        [p, q],
+        [q, p],
+      ])
+        beam(at(from[0], from[1], h - 0.8), mix3(at(from[0], from[1], h), at(to[0], to[1], h), 0.34), 0.1, 0.09)
+    }
+
+    // The bell has a beam of its own, across the middle.
+    beam([-top - 0.08, h + 0.06, 0], [top + 0.08, h + 0.06, 0], 0.21, 0.22)
+    b.piece('metal', () => {
+      const iron: PartOptions = { surface: 'iron', bevel: 0.003 }
+      for (const x of [-0.1, 0.1]) {
+        for (const z of [-1, 1]) b.box([0.045, 0.3, 0.014], { at: [x, h + 0.04, z * 0.118], ...iron })
+        b.box([0.045, 0.014, 0.25], { at: [x, h + 0.183, 0], ...iron })
+      }
+    })
+    let drop = 0
+    b.group({ at: [0, h - 0.03, 0] }, () => {
+      drop = hangingBell(b, size, 'church')
+    })
+    b.collide({ kind: 'cylinder', radius: size * 0.42, halfHeight: drop / 2 }, { at: [0, h - 0.03 - drop / 2, 0], surface: 'bronze' })
+    // Its rope ends in a knot where a hand finds it.
+    b.piece('cloth', () => {
+      b.rope(
+        [
+          [0.02, h - drop + 0.08, 0.01],
+          [0.03, 2.2, 0.02],
+          [0.02, 1.15, 0.01],
+        ],
+        0.016,
+      )
+      b.ball(0.045, { at: [0.02, 1.13, 0.01], surface: 'rope' })
+    })
+    b.anchor('interact', [0, 0, -0.5], { dir: [0, 0, 1], name: 'rope' })
+
+    const roof = {
+      kind: 'hip',
+      cover: 'shingles',
+      eave: 0.3,
+      pitch: [47, 52],
+      curve: 0.04,
+      tint: ['#ffffff', '#d9c7b3', '#b9aea2'],
+      trim: 'wood-weathered',
+      finial: 'spike',
+    } as const
+    const shape = planRoof(roof, top * 2.1, top * 2.1, h + 0.12, c.rng.range(...roof.pitch))
+    for (const s of shape.slopes) drawSlope(b, c, roof, s, { rafters: true })
+    for (const line of shape.ridges) capRidge(b, c, roof, line)
+    b.collide({ kind: 'box', half: [top * 0.9, 0.45, top * 0.9] }, { at: [0, h + 0.6, 0], surface: 'wood' })
   },
 })
 

@@ -149,7 +149,7 @@ defineBuildingStyle({
 })
 ```
 
-`src/buildings/styles.ts` holds 21 of them. When the grammar can't say it, give a `build` function instead.
+`src/buildings/styles.ts` holds most of the 22 styles. When the grammar can't say it, give a `build` function instead.
 
 ## Fine detail
 

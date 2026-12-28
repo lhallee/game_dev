@@ -85,7 +85,7 @@ defineGame({ world: { land, towns: { style: ['cottage', 'log-cabin'] } } })   //
 | `look` | Gives |
 |---|---|
 | `inn` `forge` `hall` `chapel` `temple` `barn` `mill` `keep` `watch` `stable` `stall` `shed` | Whatever serves that purpose in the style of the town |
-| `cottage` `log-cabin` `plank-house` `longhall` `turf-house` `townhouses` `paper-house` `adobe-house` `stilt-house` `villa` `bark-longhouse` `round-tower` `watchtower` ... | That style of building. See them all in the gallery under modular facades. |
+| `cottage` `log-cabin` `plank-house` `longhall` `turf-house` `townhouses` `paper-house` `adobe-house` `stilt-house` `villa` `bark-longhouse` `round-tower` `watchtower` `bell-tower` ... | That style of building. See them all in the gallery under modular facades. |
 
 - `facing: 90` turns the front east. Left out, it faces the nearest street.
 - A landmark with a `look` stands alone in the country: a mill by a stream, a tower on a hill.

@@ -1,5 +1,5 @@
 import { hypot } from '@gf/core'
-import type { Builder } from '../geo/builder.ts'
+import type { Builder, PartOptions } from '../geo/builder.ts'
 import { glyphs } from '../geo/glyphs.ts'
 import { arch, ngon, rect, spline, spline2, type V2, type V3 } from '../geo/shapes.ts'
 import { defineProp, props } from './define.ts'
@@ -1048,6 +1048,168 @@ defineProp({
     }
     b.anchor('item', [0, 1.27, 0.1])
     b.anchor('interact', [0, 0, 0.9], { dir: [0, 0, -1] })
+  },
+})
+
+/** A bell's outline from the middle of the lip outward, up, and over, for a mouth 1 meter across: [radius, height]. */
+const BELLS = {
+  /** Flares toward the lip, where a clapper strikes it from inside. */
+  church: {
+    outer: [
+      [0.5, 0],
+      [0.5, 0.025],
+      [0.462, 0.085],
+      [0.418, 0.15],
+      [0.37, 0.245],
+      [0.33, 0.36],
+      [0.303, 0.49],
+      [0.288, 0.62],
+      [0.281, 0.7],
+      [0.262, 0.765],
+      [0.215, 0.81],
+      [0.13, 0.835],
+    ] as V2[],
+    wall: [0.068, 0.022],
+    bands: [0.115, 0.6, 0.655],
+    loops: 0.13,
+  },
+  /** A tall barrel with rows of knobs. A log strikes it from outside. */
+  temple: {
+    outer: [
+      [0.5, 0],
+      [0.505, 0.03],
+      [0.488, 0.12],
+      [0.478, 0.3],
+      [0.47, 0.6],
+      [0.462, 0.9],
+      [0.448, 1.12],
+      [0.415, 1.23],
+      [0.33, 1.3],
+      [0.18, 1.335],
+    ] as V2[],
+    wall: [0.075, 0.05],
+    bands: [0.1, 0.3, 0.72, 0.76, 1.08],
+    loops: 0.17,
+  },
+} as const
+
+/** How wide this outline is at some height. */
+const wideAt = (outline: readonly V2[], y: number) => {
+  for (let i = 1; i < outline.length; i++) {
+    const [a, b] = [outline[i - 1], outline[i]]
+    if (y <= b[1]) return a[0] + ((b[0] - a[0]) * (y - a[1])) / Math.max(1e-6, b[1] - a[1])
+  }
+  return outline[outline.length - 1][0]
+}
+
+/** A bell hanging mouth down from `[0, 0, 0]`, `size` meters across. Returns how far down its lip is. */
+export function hangingBell(b: Builder, size: number, kind: keyof typeof BELLS): number {
+  const { outer, wall, bands, loops } = BELLS[kind]
+  const top = outer[outer.length - 1][1]
+  const drop = (top + loops) * size
+  b.group({ at: [0, -drop, 0], scale: size }, () => {
+    b.piece('metal', () => {
+      b.use({ surface: 'bronze', bevel: 0 })
+      // Down the inside, around the lip, and up the outside, so that you can look into it.
+      const inner = [...outer].reverse().map(([r, y]): V2 => {
+        const thick = wall[1] + (wall[0] - wall[1]) * Math.max(0, 1 - y / (top * 0.45)) ** 1.5
+        return [Math.max(0.02, r - thick), y < 0.04 ? 0.012 : Math.min(y, top - wall[1])]
+      })
+      b.lathe([[0, top - wall[1]], ...inner, ...outer, [0, top + 0.004]], { segments: b.level === 0 ? 40 : 20, crease: 50, caps: false })
+      if (b.level < 2)
+        for (const y of bands) b.ring(wideAt(outer, y) + 0.002, 0.0085, { at: [0, y, 0], sides: 6, segments: b.level === 0 ? 40 : 20 })
+      if (kind === 'temple' && b.level === 0)
+        for (let row = 0; row < 4; row++)
+          for (let k = 0; k < 20; k++) {
+            // Four panels of knobs, with plain metal between them.
+            if (k % 5 === 4) continue
+            const a = ((k + 0.5) / 20) * Math.PI * 2
+            const y = 0.81 + row * 0.068
+            const r = wideAt(outer, y)
+            b.stud([Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a), 0, Math.sin(a)], 0.024, { surface: 'bronze' })
+          }
+      // The loops it hangs from.
+      for (const turn of kind === 'church' ? [0, Math.PI / 2] : [0])
+        b.group({ at: [0, top - 0.01, 0], turn }, () =>
+          b.tube(
+            Array.from({ length: 9 }, (_, i): V3 => {
+              const a = (i / 8) * Math.PI
+              return [Math.cos(a) * 0.085, Math.sin(a) * (loops + 0.02), 0]
+            }),
+            kind === 'church' ? 0.02 : 0.03,
+          ),
+        )
+      if (kind === 'church') {
+        const iron: PartOptions = { surface: 'iron', bevel: 0 }
+        b.log(
+          [
+            [0, top - wall[1], 0],
+            [0.012, 0.13, 0.01],
+          ],
+          0.013,
+          iron,
+        )
+        b.ball(0.05, { at: [0.013, 0.115, 0.01], ...iron })
+      }
+    })
+  })
+  return drop
+}
+
+defineProp({
+  name: 'bell',
+  about: 'A great bronze bell hanging in a low wooden frame: a flared one with a clapper, or a tall one that a log strikes.',
+  tags: ['civic', 'sacred', 'metal', 'sound'],
+  variants: ['church', 'temple'],
+  collide: 'pieces',
+  build(b, { variant }) {
+    const kind = variant === 'temple' ? 'temple' : 'church'
+    const size = kind === 'temple' ? 0.78 : 0.74
+    const [w, h] = [1.5, kind === 'temple' ? 2.05 : 1.55]
+    b.use({ surface: 'wood', bevel: 0.012 })
+    for (const s of [-1, 1]) {
+      b.piece('wood', () => b.box([0.16, 0.13, 1.15], { at: [s * (w / 2), 0, 0], from: 'base' }), { anchored: true })
+      b.piece('wood', () => b.box([0.15, h, 0.16], { at: [s * (w / 2), 0.1, 0], from: 'base' }))
+      for (const z of [-1, 1]) b.piece('wood', () => b.beam([s * (w / 2), 0.13, z * 0.47], [s * (w / 2), h * 0.62, z * 0.05], 0.09, 0.1))
+    }
+    b.piece('wood', () => b.box([w + 0.5, 0.18, 0.2], { at: [0, h + 0.17, 0] }))
+    b.group({ at: [0, h + 0.1, 0] }, () => {
+      hangingBell(b, size, kind)
+      // Iron straps over the beam.
+      for (const x of [-0.07, 0.07])
+        b.piece('metal', () => {
+          b.use({ surface: 'iron', bevel: 0.003 })
+          for (const z of [-1, 1]) b.box([0.035, 0.22, 0.012], { at: [x, 0.07, z * 0.107] })
+          b.box([0.035, 0.012, 0.226], { at: [x, 0.166, 0] })
+        })
+    })
+    if (kind === 'temple') {
+      // The log that rings it, on two ropes from a rail of its own.
+      const y = h - 0.95
+      b.piece('wood', () => b.box([0.12, 0.13, 1.5], { at: [0, h + 0.32, 0.72] }))
+      b.piece('wood', () =>
+        b.log(
+          [
+            [0, y, 0.56],
+            [0, y, 1.5],
+          ],
+          0.075,
+          { surface: 'bark-pine' },
+        ),
+      )
+      for (const z of [0.72, 1.32])
+        b.piece('cloth', () =>
+          b.rope(
+            [
+              [0, h + 0.27, z],
+              [0, y + 0.07, z],
+            ],
+            0.014,
+          ),
+        )
+      b.piece('wood', () => b.box([0.13, h + 0.3, 0.13], { at: [0, 0, 1.62], from: 'base' }), { anchored: true })
+    }
+    b.anchor('interact', [0, 0, kind === 'temple' ? 1.95 : 0.95], { dir: [0, 0, -1] })
   },
 })
 
