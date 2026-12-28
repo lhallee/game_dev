@@ -98,12 +98,21 @@ export class Magic extends Surroundings implements MagicService {
   readonly resources = new Map<string, Resource>()
   /** Weapons carrying a spell, by who holds them. */
   readonly imbued = new Map<Entity, Imbue>()
-  /** Trees that spells can cut, burn, and bring back. Set it to the game's plants, or leave it out. */
-  trees: Grove | null = null
+  private ownTrees: Grove | null | undefined
   private readonly treeFire = new TreeFire(this)
   private readonly prepared = new Set<SpellDef>()
   /** What spells grew that still stands, oldest first: root bridges and great trees. Fire and blades take them. */
   readonly grown: Grown[] = []
+  /**
+   * Trees that spells can cut, burn, and bring back: the game's plants, or
+   * whatever a game puts here. Null leaves trees alone.
+   */
+  get trees(): Grove | null {
+    return this.ownTrees === undefined ? ((this.game.maybe('plants') as Grove | undefined) ?? null) : this.ownTrees
+  }
+  set trees(grove: Grove | null) {
+    this.ownTrees = grove
+  }
   /** Where a caster's hand is, for characters with a skeleton. Return null to estimate it. */
   handOf: (e: Entity, out: Vector3) => Vector3 | null = () => null
   /** The visible model of someone, for afterimages. Return null if there isn't one. */

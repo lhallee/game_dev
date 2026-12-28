@@ -83,11 +83,7 @@ export async function installModules(
   await game.use(playerModule())
   if (screen && has('footprints')) await game.use(footprintsModule())
   await game.use(combatModule())
-  if (has('magic')) {
-    await game.use(magicModule(def.magic))
-    // Blades of light cut trees, fire scorches them, and life brings them back.
-    game.service('magic').trees = game.maybe('plants') ?? null
-  }
+  if (has('magic')) await game.use(magicModule(def.magic))
   if (has('ai')) await game.use(aiModule({ seed: def.world.seed ?? def.id }))
   if (screen && has('ai')) {
     // The models of the ready-made bosses. They cost nothing until one of them appears.

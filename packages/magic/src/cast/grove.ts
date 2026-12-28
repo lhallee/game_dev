@@ -13,11 +13,9 @@ export interface Tree {
 }
 
 /**
- * Trees that spells can cut, burn, throw down, and bring back. `PlantField`
- * from `@gf/world` fits as it is:
- *
- *   const plants = new PlantField(game, { biome: 'temperate deciduous' })
- *   game.service('magic').trees = plants
+ * Trees that spells can cut, burn, throw down, and bring back. The plants of
+ * `@gf/world` fit as they are, and spells find them by themselves. A game with
+ * trees of its own sets `game.service('magic').trees`.
  */
 export interface Grove {
   near(x: number, z: number, radius: number): Tree[]

@@ -77,7 +77,7 @@ Enemies are the same: give them `Caster` and a team. `@gf/ai` picks spells by th
 | Casting preferences | Write to `castAssist` (below) when a setting changes. |
 | Land | With `@gf/world`, nothing to do. A game with land of its own describes it: `magicModule({ ground: (x, z) => ({ height, fuel, water, waterLevel }) })`. Spells then land on it, stop at its water, and can burn or freeze it. |
 | Weather | Fire and ice follow the sky, the snow, and the wind. `magicModule({ climate: { dryness, warmth } })` sets them by hand. |
-| Trees | `magic.trees = plants`, because plants aren't a service. |
+| Trees | With `plantsModule()` from `@gf/world`, nothing to do. A game with trees of its own sets `magic.trees`. |
 | Sound | Spells emit `sound` with names from `@gf/audio`. Nothing to do. |
 | Saves | Scorched, frozen, and overgrown ground saves itself. Known spells and upgrades belong to your character save. |
 | Tests | Leave out the renderer and vfx. `game.advance(seconds)` plays the same rules. |
@@ -200,7 +200,7 @@ Beyond 64 m, scorched earth, ice, and growth are remembered every two meters and
 | `magic:sky` | The sky changed. People look up, animals run |
 | `magic:reflect`, `magic:imbue` | A ward turned something back, a weapon changed |
 
-Villagers and enemies in `@gf/ai` already listen. Trees need one line, because plants aren't a service: `magic.trees = plants`. Then cuts fell them, storms uproot them, fire spreads to them, and mending brings them back. `PlantField` from `@gf/world` fits as it is.
+Villagers and enemies in `@gf/ai` already listen, and so do the plants from `@gf/world`: cuts fell trees, storms uproot them, fire spreads to them, and mending brings them back.
 
 Breakable buildings (`Breakable` from `@gf/physics`) are cut, pulled apart, held, thrown, and mended.
 

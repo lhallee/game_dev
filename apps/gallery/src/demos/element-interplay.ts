@@ -126,7 +126,6 @@ export default demo({
     if (land) {
       // Something for the elements to act on: grass burns off, bends in the wind, and comes back green.
       await ctx.game.use(plantsModule({ biome: meadow, season: 'autumn', seed: 7, lowReach: 40 }))
-      stage.magic.trees = ctx.game.service('plants')
       await ctx.game.service('plants').settled()
     }
     const show = new Show(stage)
