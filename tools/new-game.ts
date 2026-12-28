@@ -90,7 +90,7 @@ main(async () => {
     p.description = values.pitch === '...' ? title : values.pitch
     return `${JSON.stringify(p, null, 2)}\n`
   })
-  edit('index.html', (s) => s.replace(/<title>.*?<\/title>/, `<title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>`))
+  edit('index.html', (s) => s.replace(/<title>.*?<\/title>/, () => `<title>${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>`))
   edit('src/game.ts', (s) => s.replace(/id: '[^']*'/, `id: '${slug}'`).replace(/title: '[^']*'/, () => `title: ${quoted(title)}`))
 
   if (land && tools) writeFileSync(join(dir, 'src/world.ts'), tools.worldFile(land, false))
