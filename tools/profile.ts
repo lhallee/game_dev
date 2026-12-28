@@ -10,13 +10,15 @@
  *   pnpm profile starter --after 20 --seconds 10 --rows 30
  *   pnpm profile starter --browser --inside render     look into one function, libraries included
  *   pnpm profile starter --eval "await kit.travel('old-road')"
+ *   pnpm profile starter --then "..."          do this half a second into measuring: a blast, a spell, a door
+ *   pnpm profile starter --browser --save .shots/profile     keep the recordings, to open in Chrome's developer tools
  *
  * Without --browser the game runs in Node and nothing is drawn. The graphics
  * card is never measured: add ?perf to the address on a real one for that.
  * Other computers are faster or slower, but the order stays the same, and so
  * does the garbage.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { Session } from 'node:inspector/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -46,6 +48,8 @@ const { values: o, positionals } = parseArgs({
     browser: { type: 'boolean' },
     quality: { type: 'string', default: 'medium' },
     eval: { type: 'string' },
+    then: { type: 'string' },
+    save: { type: 'string' },
   },
 })
 
@@ -53,8 +57,10 @@ interface Measured {
   costs: Costs
   cpu: CpuProfile
   heap: { head: HeapNode; frames: number }
-  /** Pauses of the garbage collector in ms. Only Node tells. */
-  pauses: number[] | null
+  /** Pauses of the garbage collector in ms. */
+  pauses: number[]
+  /** Times in ms that the game stood still because the graphics card hadn't caught up. */
+  waits: number[]
   /** What went to the graphics card during all frames. Only a page draws. */
   sent: Sent | null
 }
@@ -95,11 +101,12 @@ main(async () => {
     `time a frame     ${costs.median.toFixed(1)} ms, one in a hundred over ${costs.slow.toFixed(1)}${over(costs.slow, BUDGET.ms)}`,
   )
   console.log(`garbage a frame  ${trash.total.toFixed(0)} KB${over(trash.total, BUDGET.garbage)}`)
-  if (m.pauses?.length) {
-    const all = m.pauses.reduce((a, b) => a + b, 0)
-    console.log(
-      `collecting it    ${m.pauses.length} pauses, ${all.toFixed(0)} ms in all, the longest ${Math.max(...m.pauses).toFixed(1)} ms`,
-    )
+  const times = (list: number[], what: string) =>
+    `${list.length} ${what}, ${list.reduce((a, b) => a + b, 0).toFixed(0)} ms in all, the longest ${Math.max(...list).toFixed(1)} ms`
+  if (m.pauses.length) console.log(`collecting it    ${times(m.pauses, 'pauses')}`)
+  if (m.waits.length) {
+    const real = process.env.GF_GPU === '1' ? '' : `. The one here is software, so don't count that against the game`
+    console.log(`graphics card    held it up ${times(m.waits, 'times')}${real}`)
   }
   const n = Math.max(1, costs.frames)
   const sent = m.sent ? kinds(m.sent) : []
@@ -166,7 +173,26 @@ async function inNode(game: GameInfo, name: string | undefined, own: boolean, se
   const { profile } = await session.post('HeapProfiler.stopSampling')
   session.disconnect()
   kit.game.dispose()
-  return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses, sent: null }
+  save('cpu.cpuprofile', cpu)
+  save('memory.heapprofile', profile)
+  return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses, waits: [], sent: null }
+}
+
+/** Something the browser did, in microseconds. */
+interface TraceEvent {
+  name: string
+  ph: string
+  dur?: number
+}
+/** How many milliseconds each event of a kind took. */
+const lasting = (events: TraceEvent[], kind: RegExp) =>
+  events.filter((e) => e.ph === 'X' && kind.test(e.name)).map((e) => (e.dur ?? 0) / 1000)
+
+/** Keep a recording. In Chrome's developer tools, the Performance panel opens the first and the last kind and Memory the other. */
+function save(name: string, recording: unknown) {
+  if (o.save === undefined) return
+  mkdirSync(o.save, { recursive: true })
+  writeFileSync(join(o.save, name), JSON.stringify(recording))
 }
 
 /** Play on until a service has everything near the player ready. */
@@ -207,6 +233,8 @@ async function player(name: string | undefined, file: string | false, bots: () =
 
 /** Play for a while and time it. A scenario that goes on for longer is cut short. */
 async function timed(kit: Kit, play: Play, seconds: number): Promise<Costs> {
+  const { then } = o
+  if (then) kit.game.timeline.after(0.5, () => void evaluate(then, kit))
   const stop = watch(kit.game, seconds * 60)
   await play(kit, seconds)
   return stop()
@@ -279,9 +307,10 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
     )
     const run = () =>
       page.evaluate(
-        async ({ name, own, seconds, seed }) => {
+        async ({ name, own, seconds, seed, then }) => {
           const w = window as any
-          const { game, playtest } = w.__gf
+          const { game, kit, playtest } = w.__gf
+          if (then) game.timeline.after(0.5, () => new Function('game', 'kit', `return (async () => { ${then} })()`)(game, kit))
           const stop = w.__gfWatch(game, seconds * 60)
           if (name === undefined)
             for (let i = 0; i < seconds * 60; i++) {
@@ -298,7 +327,7 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
           }
           return stop() as Costs
         },
-        { name, own, seconds, seed: Number(o.seed) },
+        { name, own, seconds, seed: Number(o.seed), then: o.then },
       )
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Profiler.enable')
@@ -308,14 +337,21 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
       const w = window as any
       w.__gfSent = w.__gfSent()
     })
+    await browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'gpu'] })
     const costs = await run()
+    const trace = JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: TraceEvent[] }
     const cpu = (await cdp.send('Profiler.stop')).profile as CpuProfile
     const sent = (await page.evaluate(() => (window as any).__gfSent())) as Sent
     await cdp.send('HeapProfiler.enable')
     await cdp.send('HeapProfiler.startSampling', SAMPLING)
     const { frames } = await run()
     const { profile } = await cdp.send('HeapProfiler.stopSampling')
-    return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses: null, sent }
+    save('cpu.cpuprofile', cpu)
+    save('memory.heapprofile', profile)
+    save('page.json', trace)
+    const pauses = lasting(trace.traceEvents, /^(Minor|Major)GC$/)
+    const waits = lasting(trace.traceEvents, /^CommandBufferProxyImpl::WaitFor/).filter((ms) => ms > 2)
+    return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses, waits, sent }
   } finally {
     await browser.close()
     server.stop()

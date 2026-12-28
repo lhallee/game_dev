@@ -209,6 +209,7 @@ function boxes(species: string, how: GrowOptions & { season: PlantSeason }) {
   const box = { geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardNodeMaterial() }
   return {
     ...plantBody(sp, how.season, buildPlant(sp, how)),
+    lods: [{ wood: box.geometry, leaves: [box] }],
     mesh: () => new THREE.Group(),
     model: () => ({ name: species, lods: [{ parts: [box], until: 80 }], center: [0, 1, 0], radius: 1 }),
   }

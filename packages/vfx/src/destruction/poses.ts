@@ -19,14 +19,25 @@ export class PoseTable {
   /** The frame in which each part last moved. */
   private stamp: Uint32Array
   private frame = 1
-  private moved: number[] = []
-  private before: number[] = []
-  private readonly dirty: number[] = []
+  /** The last batch of changes each part was in. */
+  private listed: Uint32Array
+  private batch = 1
+  // Lists with room for everyone, and how much of each is in use. Lists that empty and fill again make garbage.
+  private moved: Int32Array
+  private movedCount = 0
+  private before: Int32Array
+  private beforeCount = 0
+  private dirty: Int32Array
+  private dirtyCount = 0
 
   constructor(capacity: number) {
     this.slots = new Ranges(capacity)
     this.data = new Float32Array(capacity * FLOATS)
     this.stamp = new Uint32Array(capacity)
+    this.listed = new Uint32Array(capacity)
+    this.moved = new Int32Array(capacity)
+    this.before = new Int32Array(capacity)
+    this.dirty = new Int32Array(capacity)
     this.attr = new THREE.StorageBufferAttribute(this.data, 4)
     this.node = storage(this.attr as any, 'vec4', capacity * POSE_VEC4S).toReadOnly()
   }
@@ -53,26 +64,67 @@ export class PoseTable {
   private grow(capacity: number) {
     const data = new Float32Array(capacity * FLOATS)
     data.set(this.data)
-    const stamp = new Uint32Array(capacity)
-    stamp.set(this.stamp)
+    const wider = <T extends Uint32Array | Int32Array>(old: T): T => {
+      const next = new (old.constructor as new (n: number) => T)(capacity)
+      next.set(old)
+      return next
+    }
     this.data = data
-    this.stamp = stamp
+    this.stamp = wider(this.stamp)
+    this.listed = wider(this.listed)
+    this.moved = wider(this.moved)
+    this.before = wider(this.before)
+    this.dirty = wider(this.dirty)
     this.attr = new THREE.StorageBufferAttribute(data, 4)
     this.node.value = this.attr
     this.slots.grow(capacity)
-    this.dirty.length = 0
+    // The new buffer goes to the card whole.
+    this.dirtyCount = 0
+    this.batch++
+  }
+
+  /** Remember to send this part. */
+  private note(i: number) {
+    if (this.listed[i] === this.batch) return
+    this.listed[i] = this.batch
+    this.dirty[this.dirtyCount++] = i
+  }
+
+  /** The numbers of a part that is about to move. */
+  private step(i: number): number {
+    const o = i * FLOATS
+    if (this.stamp[i] !== this.frame) {
+      this.stamp[i] = this.frame
+      this.data.copyWithin(o + 8, o, o + 8)
+      this.moved[this.movedCount++] = i
+    }
+    this.note(i)
+    return o
   }
 
   /** Move a part. Motion blur gets the path from where it was last frame. */
-  move(i: number, x: number, y: number, z: number, scale: number, qx: number, qy: number, qz: number, qw: number) {
-    const o = i * FLOATS
+  move(i: number, at: THREE.Vector3, scale: number, turn: THREE.Quaternion) {
+    const o = this.step(i)
     const { data } = this
-    if (this.stamp[i] !== this.frame) {
-      this.stamp[i] = this.frame
-      data.copyWithin(o + 8, o, o + 8)
-      this.moved.push(i)
-      this.dirty.push(i)
-    }
+    data[o] = at.x
+    data[o + 1] = at.y
+    data[o + 2] = at.z
+    data[o + 3] = scale
+    data[o + 4] = turn.x
+    data[o + 5] = turn.y
+    data[o + 6] = turn.z
+    data[o + 7] = turn.w
+  }
+  /** The same from eight numbers in a row: position, scale, turn. */
+  moveTo(i: number, p: ArrayLike<number>, from: number) {
+    const o = this.step(i)
+    for (let k = 0; k < 8; k++) this.data[o + k] = p[from + k]
+  }
+
+  /** Put a part somewhere without a path leading there. */
+  place(i: number, x: number, y: number, z: number, scale: number, qx: number, qy: number, qz: number, qw: number) {
+    const o = this.step(i)
+    const { data } = this
     data[o] = x
     data[o + 1] = y
     data[o + 2] = z
@@ -81,24 +133,19 @@ export class PoseTable {
     data[o + 5] = qy
     data[o + 6] = qz
     data[o + 7] = qw
-  }
-
-  /** Put a part somewhere without a path leading there. */
-  place(i: number, x: number, y: number, z: number, scale: number, qx: number, qy: number, qz: number, qw: number) {
-    this.move(i, x, y, z, scale, qx, qy, qz, qw)
     this.settle(i)
   }
   /** Forget the path that led to where a part is now. */
   settle(i: number) {
     const o = i * FLOATS
     this.data.copyWithin(o + 8, o, o + 8)
-    this.dirty.push(i)
+    this.note(i)
   }
 
   hide(i: number) {
     const o = i * FLOATS
     this.data[o + 3] = this.data[o + 11] = 0
-    this.dirty.push(i)
+    this.note(i)
   }
 
   /** How burned, frozen, glowing, and wet it is, each 0..1. */
@@ -110,7 +157,7 @@ export class PoseTable {
     data[o + 1] = frost
     data[o + 2] = heat
     data[o + 3] = wet
-    this.dirty.push(i)
+    this.note(i)
   }
 
   begin() {
@@ -120,27 +167,29 @@ export class PoseTable {
   /** Send what changed. */
   end() {
     // Whatever moved last frame and not this one has stopped, so its path ends here.
-    for (const i of this.before) {
-      if (this.stamp[i] === this.frame) continue
-      const o = i * FLOATS
-      this.data.copyWithin(o + 8, o, o + 8)
-      this.dirty.push(i)
+    for (let k = 0; k < this.beforeCount; k++) {
+      const i = this.before[k]
+      if (this.stamp[i] !== this.frame) this.settle(i)
     }
-    const { dirty, attr } = this
     const spare = this.before
     this.before = this.moved
+    this.beforeCount = this.movedCount
     this.moved = spare
-    spare.length = 0
-    if (!dirty.length) return
+    this.movedCount = 0
+    const { attr, dirtyCount } = this
+    if (dirtyCount === 0) return
+    this.dirtyCount = 0
+    this.batch++
     // Frames that aren't drawn don't upload. Rather than collect endless ranges, send it all once.
     if (attr.updateRanges.length > 96) {
       attr.clearUpdateRanges()
       attr.addUpdateRange(0, this.slots.end * FLOATS)
     } else {
-      dirty.sort((a, b) => a - b)
+      const dirty = this.dirty.subarray(0, dirtyCount).sort()
       let from = dirty[0]
       let to = from
-      for (const i of dirty) {
+      for (let k = 1; k < dirtyCount; k++) {
+        const i = dirty[k]
         if (i > to + 24) {
           attr.addUpdateRange(from * FLOATS, (to - from + 1) * FLOATS)
           from = i
@@ -150,6 +199,5 @@ export class PoseTable {
       attr.addUpdateRange(from * FLOATS, (to - from + 1) * FLOATS)
     }
     attr.needsUpdate = true
-    dirty.length = 0
   }
 }

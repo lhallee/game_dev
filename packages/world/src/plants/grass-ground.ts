@@ -1,6 +1,7 @@
 import { clamp } from '@gf/core'
 import { worldRepeat } from '@gf/procgen/surfaces/mapping'
 import { noiseAt, type RenderService } from '@gf/render'
+import { sendPatch } from '@gf/render/patch'
 import { floor, fract, int, ivec2, mix, type N, texture, textureLoad, uniform, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import type { GrassGround, GrassSpot } from './grass.ts'
@@ -32,6 +33,8 @@ export interface GrassMapOptions {
 
 /** Cells per side of the squares that are filled together. */
 const BLOCK = 16
+/** With more changed blocks than this, sending the whole map is faster. */
+const PATCHES = 64
 
 /**
  * Grass on any land: ask two plain functions about height and growth, and keep
@@ -54,6 +57,10 @@ export class GrassMap implements GrassGround {
   private readonly holds: Int32Array
   private readonly stale: Uint8Array
   private left = 0
+  /** Blocks to send to the graphics card, and for each block whether all of it changed (2), only its colors (1), or nothing. */
+  private readonly outbox: Int32Array
+  private readonly changed: Uint8Array
+  private waiting = 0
   private readonly uOrigin: N = uniform(0)
   private readonly look: GrassLook = { color: new THREE.Color(), amount: 0, tall: 1, dry: 0, flowers: 0 }
 
@@ -83,6 +90,8 @@ export class GrassMap implements GrassGround {
     const blocks = (this.cells / BLOCK) ** 2
     this.holds = new Int32Array(blocks * 2).fill(0x7fffffff)
     this.stale = new Uint8Array(blocks).fill(1)
+    this.outbox = new Int32Array(blocks)
+    this.changed = new Uint8Array(blocks)
   }
 
   sample(xz: N): GrassSpot {
@@ -181,6 +190,7 @@ export class GrassMap implements GrassGround {
           this.stale[b] = 0
           this.left--
           this.fillBlock(cx + i, cz + j)
+          this.note(b, 2)
           changed = true
         }
     if (changed) this.upload()
@@ -192,6 +202,12 @@ export class GrassMap implements GrassGround {
     const x0 = (b % n) * BLOCK
     const z0 = Math.floor(b / n) * BLOCK
     for (let j = z0; j < z0 + BLOCK; j++) for (let i = x0; i < x0 + BLOCK; i++) this.colors[(j * this.cells + i) * 4 + 3] = 0
+    this.note(b, 1)
+  }
+
+  private note(b: number, how: 1 | 2) {
+    if (this.changed[b] === 0) this.outbox[this.waiting++] = b
+    if (this.changed[b] < how) this.changed[b] = how
   }
 
   private fillBlock(bx: number, bz: number) {
@@ -220,7 +236,19 @@ export class GrassMap implements GrassGround {
   }
 
   private upload() {
-    for (const t of this.textures) t.needsUpdate = true
+    const [, colors] = this.textures
+    const whole = this.waiting > PATCHES
+    if (whole) for (const t of this.textures) t.needsUpdate = true
+    const n = this.cells / BLOCK
+    for (let k = 0; k < this.waiting; k++) {
+      const b = this.outbox[k]
+      const all = this.changed[b] === 2
+      this.changed[b] = 0
+      if (whole) continue
+      const [x, y] = [(b % n) * BLOCK, Math.floor(b / n) * BLOCK]
+      for (const t of this.textures) if (all || t === colors) sendPatch(this.render.renderer, t, x, y, BLOCK, BLOCK)
+    }
+    this.waiting = 0
   }
 }
 

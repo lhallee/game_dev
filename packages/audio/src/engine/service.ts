@@ -572,7 +572,7 @@ export class AudioEngine {
   private occlusion(at: Vector3): number {
     const from = this.ears.center
     if (this.options.occlusion) return Number(this.options.occlusion(from, at))
-    const physics = soft<{ clear?(a: Vector3, b: Vector3): boolean }>(this.game, 'physics')
+    const physics = soft<{ clear?(a: Vector3, b: Vector3, o: { stale: boolean }): boolean }>(this.game, 'physics')
     if (!physics?.clear) return 0
     const d = from.distanceTo(at)
     if (d < 2.5 || d > 150) return 0
@@ -580,7 +580,8 @@ export class AudioEngine {
     A.copy(at).sub(from).normalize()
     B.copy(from).addScaledVector(A, 1)
     C.copy(at).addScaledVector(A, -1)
-    return physics.clear(B, C) ? 0 : 1
+    // A wall that went up or down this very instant doesn't matter, and falling rubble makes many sounds at once.
+    return physics.clear(B, C, { stale: true }) ? 0 : 1
   }
 
   // --- starting up ---

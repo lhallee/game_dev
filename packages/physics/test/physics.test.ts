@@ -66,6 +66,19 @@ describe('queries', () => {
     s.remove()
     expect(p.raycast(new Vector3(0, 5, 0), down, 10)).toBeNull()
   })
+  it('makes do with what the last step knew when told to', () => {
+    const wall = (x: number) => p.addStatic({ kind: 'box', half: [1, 1, 1] }, new Vector3(x, 0, 0))
+    const open = (x: number, stale: boolean) => p.clear(new Vector3(x, 5, 0), new Vector3(x, -5, 0), { stale })
+    const old = wall(0)
+    game.advance(0.1)
+    wall(10)
+    expect(open(0, true)).toBe(false)
+    // This one went up after the last step, so only a proper look finds it.
+    expect(open(10, true)).toBe(true)
+    expect(open(10, false)).toBe(false)
+    old.remove()
+    expect(open(0, true)).toBe(true)
+  })
   it('never loses ground that was already there when more is added or removed', () => {
     for (let i = 0; i < 4; i++) game.world.spawn(at(i * 9, 4, 3), Body({ type: 'dynamic', shape: { kind: 'sphere', radius: 0.4 } }))
     const tile = (n: number) => ({ n, h: p.addStatic({ kind: 'box', half: [16, 1, 16] }, new Vector3(n * 32, 0, 0)) })
@@ -85,6 +98,18 @@ describe('queries', () => {
       game.advance(0.1)
     }
     expect(missing).toEqual([])
+  })
+  it('can leave out whatever moves', () => {
+    const above = new Vector3(0, 9, 0)
+    p.addStatic({ kind: 'box', half: [1, 1, 1] }, new Vector3(0, 0, 0))
+    game.world.spawn(at(0, 3, 0), Body({ type: 'dynamic', gravityScale: 0 }))
+    game.world.spawn(at(0, 5, 0), Body({ type: 'kinematic' }))
+    const fixed = game.world.spawn(at(0, 2, 0), Body({ type: 'fixed', shape: { kind: 'box', half: [0.5, 0.25, 0.5] } }))
+    expect(p.raycast(above, down, 20)?.point.y).toBeCloseTo(5.5)
+    expect(p.raycast(above, down, 20, { still: true })?.entity).toBe(fixed)
+    expect(p.capsuleFits(new Vector3(0, 4, 0), 0.5, 0.3)).toBe(false)
+    expect(p.capsuleFits(new Vector3(0, 4, 0), 0.5, 0.3, { still: true })).toBe(true)
+    expect(p.overlapSphere(new Vector3(0, 3, 0), 6, { still: true })).toEqual([fixed])
   })
   it('filters by layer, entity, and predicate', () => {
     const e = game.world.spawn(at(0, 0, 0), Body({ type: 'fixed', layer: Layer.character }))

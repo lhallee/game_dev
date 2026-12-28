@@ -1,6 +1,6 @@
 import type { Entity, Game } from '@gf/core'
 import { hypot } from '@gf/core'
-import { Layer, type PhysicsService } from '@gf/physics'
+import { Layer, type PhysicsService, type QueryFilter } from '@gf/physics'
 import type { Land } from '@gf/world'
 import { Vector3 } from 'three'
 
@@ -59,6 +59,9 @@ const WADE = 0.75
 /** Obstacles lower than this are stepped over. */
 const STEP = 0.4
 const SOLID = Layer.terrain | Layer.static
+/** Ticks without a change before a tile is measured again, and the most it waits when changes don't stop. */
+const REST = 15
+const MOST = 120
 
 /** Flags for one floor of one cell. */
 export const Cell = { walk: 1, water: 2 } as const
@@ -74,6 +77,11 @@ export class NavTile {
   ready = false
   /** Next cell to measure while building. */
   next = 0
+  /** Ticks left until it's worth measuring again. */
+  rest = 0
+  most = 0
+  /** Something changed while it was being measured. */
+  again = false
   /** Height the tile was built around, for places with no land underneath. */
   around: number
   /** Something stands here besides the land itself, so physics has to be asked. */
@@ -108,13 +116,27 @@ export class NavGrid {
   /** @internal Measure queued tiles, a set number of cells at a time so every machine does the same work. */
   _update(cells: number) {
     this.connect()
-    while (cells > 0 && this.queue.length > 0) {
-      const t = this.queue[0]
+    const { queue } = this
+    const all = cells === Number.POSITIVE_INFINITY
+    for (const t of queue) {
+      t.rest--
+      t.most--
+    }
+    for (let i = 0; i < queue.length && cells > 0; ) {
+      const t = queue[i]
+      if (t.rest > 0 && t.most > 0 && !all) {
+        i++
+        continue
+      }
       const built = t.next === 0 ? (t.built = !this.land || this.built(t)) : t.built
       // Probing walls costs far more than reading the land, so it uses up the budget faster.
       const price = built ? 4 : 1
       cells -= this.measure(t, Math.max(1, Math.floor(cells / price))) * price
-      if (t.next >= TILE * TILE) this.queue.shift()
+      if (t.next < TILE * TILE) continue
+      queue.splice(i, 1)
+      if (!t.again) continue
+      t.again = false
+      this.remeasure(t)
     }
   }
 
@@ -154,10 +176,24 @@ export class NavGrid {
       for (let tx = lo(at.x); tx <= hi(at.x); tx++) {
         const t = this.tiles.get(key(tx, tz))
         if (!t) continue
-        // The old measurements stay in use until the new ones replace them.
-        t.next = 0
-        if (!this.queue.includes(t)) this.queue.push(t)
+        const waiting = this.queue.includes(t)
+        // Somebody needs it, or it has waited long enough. Let it finish, and look again after that.
+        if (waiting && t.most <= 0) t.again = true
+        else this.remeasure(t, waiting)
       }
+  }
+
+  /**
+   * The old measurements stay in use until the new ones replace them. A house
+   * takes a second or two to come down, and measuring it in the middle of that
+   * would be for nothing, so this waits until nothing has changed for a moment.
+   */
+  private remeasure(t: NavTile, waiting = false) {
+    t.next = 0
+    t.rest = REST
+    if (waiting) return
+    t.most = MOST
+    this.queue.push(t)
   }
 
   /** Forget tiles far from everyone, so memory stays flat on a long journey. */
@@ -257,8 +293,7 @@ export class NavGrid {
   open(ax: number, ay: number, az: number, bx: number, by: number, bz: number, up: number): boolean {
     const p = this.physics
     if (!p) return true
-    const filter = { layers: SOLID, accept: this.fixed }
-    for (const h of [0.6, 0.9 + up]) if (!p.clear(this.from.set(ax, ay + h, az), this.to.set(bx, by + h, bz), filter)) return false
+    for (const h of [0.6, 0.9 + up]) if (!p.clear(this.from.set(ax, ay + h, az), this.to.set(bx, by + h, bz), this.walls())) return false
     return true
   }
 
@@ -296,8 +331,9 @@ export class NavGrid {
     let found = false
     p.overlapBox(this.from.set(x, land.heightAt(x, z), z), [TILE_SIZE / 2 + 0.6, 30, TILE_SIZE / 2 + 0.6], null, {
       layers: Layer.static,
-      accept: (e, c) => {
-        if (this.fixed(e, c)) found = true
+      still: true,
+      accept: (e) => {
+        if (this.solid(e)) found = true
         return false
       },
     })
@@ -306,9 +342,13 @@ export class NavGrid {
 
   /** Colliders to ignore: doors, which open when someone gets there. */
   readonly passable = new Set<Entity>()
+  private readonly solid = (e: Entity | null) => e === null || !this.passable.has(e)
   /** Only things that stay put belong in the grid. Bodies that move are avoided as they come. */
-  private readonly fixed = (e: Entity | null, c: { parent(): { isFixed(): boolean } | null }) =>
-    c.parent()?.isFixed() !== false && !(e !== null && this.passable.has(e))
+  private readonly filter: QueryFilter = { layers: SOLID, still: true }
+  private walls(): QueryFilter {
+    this.filter.accept = this.passable.size > 0 ? this.solid : undefined
+    return this.filter
+  }
 
   private fromLand(t: NavTile, c: number, x: number, z: number) {
     const land = this.land as Land
@@ -349,7 +389,7 @@ export class NavGrid {
     let dig = 0.45
     // Walk down through everything solid, noting each surface that can be stood on.
     for (let tries = 0; tries < 24 && level < LEVELS && y > bottom; tries++) {
-      const h = p.raycast(this.from.set(x, y, z), this.down, y - bottom, { layers: SOLID, accept: this.fixed })
+      const h = p.raycast(this.from.set(x, y, z), this.down, y - bottom, this.walls())
       if (!h) break
       if (h.distance < 1e-3) {
         // Inside something. Step down until out of it, in longer strides the thicker it is.
@@ -392,7 +432,7 @@ export class NavGrid {
     const s = SIZES[size]
     const low = floor + STEP + s.radius / up
     const high = Math.max(low, floor + s.height - s.radius)
-    return p.capsuleFits(this.from.set(x, (low + high) / 2, z), (high - low) / 2, s.radius, { layers: SOLID, accept: this.fixed })
+    return p.capsuleFits(this.from.set(x, (low + high) / 2, z), (high - low) / 2, s.radius, this.walls())
   }
 }
 

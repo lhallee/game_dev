@@ -2,15 +2,19 @@ import { defineSound, type SoundDef } from '../synth/types.ts'
 
 const byName = new Map<string, SoundDef>()
 const aliases = new Map<string, string>()
+/** What each name turned out to mean. Games ask for the same few hundred again and again. */
+const known = new Map<string, SoundDef | undefined>()
 
 /** Add sounds, or replace ones with the same name. Games call this with their own definitions. */
 export function registerSounds(...defs: SoundDef[]) {
   for (const d of defs) byName.set(d.name, defineSound(d))
+  known.clear()
 }
 
 /** Let another name mean the same sound. `*` matches the rest: `aliasSound('step/meadow-*', 'step/grass-*')`. */
 export function aliasSound(from: string, to: string) {
   aliases.set(from, to)
+  known.clear()
 }
 
 export const allSounds = (): SoundDef[] => [...byName.values()]
@@ -28,6 +32,11 @@ export function matchSounds(pattern: string): string[] {
  * `swing-heavy` also works for `swing/heavy`.
  */
 export function findSound(name: string): SoundDef | undefined {
+  if (!known.has(name)) known.set(name, lookUp(name))
+  return known.get(name)
+}
+
+function lookUp(name: string): SoundDef | undefined {
   let n = name.includes('/') ? name : name.replace('-', '/')
   for (let hops = 0; hops < 12; hops++) {
     const d = byName.get(n)

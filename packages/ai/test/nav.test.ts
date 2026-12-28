@@ -53,6 +53,31 @@ describe('paths', () => {
     expect(through.points.length).toBe(2)
   })
 
+  it('measure fallen walls once, when the dust has settled', async () => {
+    const a = await Arena.create()
+    const { grid } = a.ai
+    const here = new Vector3(0, 0, 0)
+    grid.prepare(here, 5)
+    const measured = grid.version
+    // A second of rubble coming down, with something new to notice every tick.
+    for (let i = 0; i < 60; i++) {
+      grid.invalidate(here, 2)
+      a.run(1 / 60)
+    }
+    expect(grid.version).toBe(measured)
+    expect(grid.pending).toBeGreaterThan(0)
+    a.run(5)
+    expect(grid.version).toBeGreaterThan(measured)
+    expect(grid.pending).toBe(0)
+    // Where it never stops, the map can't wait forever.
+    const again = grid.version
+    for (let i = 0; i < 480; i++) {
+      if (i % 5 === 0) grid.invalidate(here, 2)
+      a.run(1 / 60)
+    }
+    expect(grid.version).toBeGreaterThan(again)
+  })
+
   it('go as near as they can when the goal is sealed off', async () => {
     const a = await Arena.create()
     a.box([0, 1.5, 3], [6, 3, 0.5])

@@ -421,6 +421,7 @@ export class PlantField {
 
   private draw({ scatter, flora }: PlantView, species: string, how: { seed: number; season: PlantSeason; snow: number }): Kind {
     const plant = flora.make(species, how)
+    this.rehearse(plant)
     const def = plant.model()
     // Nothing may end beyond where its square loads, or it would pop in.
     const tall = plant.species.height[1] > 3
@@ -429,6 +430,20 @@ export class PlantField {
     for (const l of def.lods) l.until = Math.min(l.until, limit)
     return { body: plant, art: { plant, id: scatter.model(def) } }
   }
+
+  /**
+   * A plant that falls is drawn on its own, with shaders nothing else uses.
+   * One that stays hidden has them made while the game loads, by
+   * `render.warm`, and not when the first tree tips over.
+   */
+  private rehearse(p: Plant) {
+    if (this.stand || !p.lods[0].wood || p.lods[0].leaves.length === 0) return
+    this.stand = p.mesh(1)
+    this.stand.visible = false
+    this.render?.add(this.stand)
+    this.offs.push(() => this.stand?.removeFromParent())
+  }
+  private stand: THREE.Group | null = null
 
   // --- streaming ---
 

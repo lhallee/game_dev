@@ -145,7 +145,7 @@ export class Shards {
     const { pose: p, poses, first } = this
     for (let i = 0; i < this.list.length; i++) {
       const o = i * 8
-      poses.move(first + i, p[o], p[o + 1], p[o + 2], p[o + 3], p[o + 4], p[o + 5], p[o + 6], p[o + 7])
+      poses.moveTo(first + i, p, o)
       if (this.fresh) poses.settle(first + i)
     }
     this.fresh = false

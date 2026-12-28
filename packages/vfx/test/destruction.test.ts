@@ -223,17 +223,52 @@ describe('the material of things that come apart', () => {
 })
 
 describe('the pose table', () => {
+  const spot = (x: number, y = 0, z = 0) => new Vector3(x, y, z)
+  const still = new Quaternion()
+  /** Which parts the next upload covers. */
+  const sent = (t: PoseTable) => {
+    const a = t.node.value as { updateRanges: { start: number; count: number }[]; clearUpdateRanges(): void }
+    const out = a.updateRanges.flatMap((r) => Array.from({ length: r.count / 20 }, (_, k) => r.start / 20 + k))
+    a.clearUpdateRanges()
+    return out
+  }
+
+  it('sends what changed once, whenever it changed', () => {
+    const t = new PoseTable(100)
+    t.take(100)
+    // Where they came from is forgotten one frame after they arrived.
+    for (let i = 0; i < 2; i++) {
+      t.begin()
+      t.end()
+    }
+    sent(t)
+    t.begin()
+    t.move(70, spot(1), 1, still)
+    t.look(70, 1, 0, 0, 0)
+    t.move(3, spot(2), 1, still)
+    t.end()
+    expect(sent(t)).toEqual([3, 70])
+    // Hidden after this frame's changes went out, so it belongs to the next.
+    t.hide(70)
+    t.begin()
+    t.end()
+    expect(sent(t)).toContain(70)
+    t.begin()
+    t.end()
+    expect(sent(t)).toEqual([])
+  })
+
   it('remembers where a part was one frame ago, and forgets once it stops', () => {
     const t = new PoseTable(4)
     const data = () => (t.node.value as { array: Float32Array }).array
     const i = t.take(1)
     t.begin()
-    t.move(i, 1, 0, 0, 1, 0, 0, 0, 1)
+    t.move(i, spot(1), 1, still)
     t.end()
     expect([data()[0], data()[8]]).toEqual([1, 0])
     t.begin()
-    t.move(i, 2, 0, 0, 1, 0, 0, 0, 1)
-    t.move(i, 3, 0, 0, 1, 0, 0, 0, 1)
+    t.move(i, spot(2), 1, still)
+    t.move(i, spot(3), 1, still)
     t.end()
     expect([data()[0], data()[8]]).toEqual([3, 1])
     t.begin()
@@ -245,7 +280,7 @@ describe('the pose table', () => {
     const t = new PoseTable(2)
     const a = t.take(2)
     t.begin()
-    t.move(a + 1, 5, 6, 7, 1, 0, 0, 0, 1)
+    t.move(a + 1, spot(5, 6, 7), 1, still)
     t.end()
     const b = t.take(30)
     expect(b).toBeGreaterThanOrEqual(2)

@@ -147,7 +147,8 @@ export class Skin {
   private rescan(w: Workshop) {
     const { nodes, version } = this.structure
     this.version = version
-    this.waiting.clear()
+    // Clearing a map that's already empty makes a new one inside.
+    if (this.waiting.size) this.waiting.clear()
     for (const n of nodes) {
       const p = this.shown.get(n.id)
       if (n.state === 'split') continue
@@ -271,11 +272,11 @@ export class Skin {
       }
       if (near !== n) P.add(t.subVectors(n.center, near.center).applyQuaternion(Q))
       if (p.leaning) {
-        const [x, y, z, a, b, g] = p.lean
-        P.add(t.set(x, y, z).applyQuaternion(s.quaternion))
+        const { lean } = p
+        P.add(t.fromArray(lean).applyQuaternion(s.quaternion))
         // Turn about the structure's own axes.
         r.copy(s.quaternion)
-          .multiply(small.set(a / 2, b / 2, g / 2, 1).normalize())
+          .multiply(small.set(lean[3] / 2, lean[4] / 2, lean[5] / 2, 1).normalize())
           .multiply(this.back)
         Q.premultiply(r)
       }
@@ -330,7 +331,7 @@ export class Skin {
       r.copy(this.back).multiply(Q).multiply(inv.fromArray(s.plan.pieces[piece].quaternion).conjugate())
       P.sub(s.position).applyQuaternion(this.back).sub(t.copy(home).applyQuaternion(r).multiplyScalar(scale))
     }
-    w.poses.move(p.slot, P.x, P.y, P.z, scale, r.x, r.y, r.z, r.w)
+    w.poses.move(p.slot, P, scale, r)
     if (p.fresh) w.poses.settle(p.slot)
     p.fresh = false
   }

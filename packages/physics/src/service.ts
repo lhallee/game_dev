@@ -88,9 +88,11 @@ export interface QueryFilter {
   /** Combine with `|`: `Layer.terrain | Layer.static`. Defaults to `Solid`. */
   layers?: number
   ignore?: Entity
+  /** Only what never moves: no loose bodies, and none that something else moves. Asking `accept` about each one costs several times as much. */
+  still?: boolean
   /** Return false to look past a collider. */
   accept?: (entity: Entity | null, collider: RAPIER.Collider) => boolean
-  /** Overlaps only: make do with what was there after the last step, and miss colliders added since. Cheaper while many things are breaking. */
+  /** Rays and overlaps only: make do with what was there after the last step, and miss colliders added since. Much cheaper while things are breaking. */
   stale?: boolean
 }
 
@@ -135,6 +137,7 @@ const settings = tune('physics', { gravity: 13.5, substeps: 1 })
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 }
 const UP = new Vector3(0, 1, 0)
 const STILL = { x: 0, y: 0, z: 0 }
+const flagsOf = (f: QueryFilter) => (f.still ? RAPIER.QueryFilterFlags.ONLY_FIXED : undefined)
 const within = (f: Field, x: number, z: number) => Math.abs(x - f.x) <= f.half && Math.abs(z - f.z) <= f.half
 
 /**
@@ -169,13 +172,13 @@ export class PhysicsService {
   // --- queries ---
 
   raycast(from: Vector3, dir: Vector3, maxDistance: number, filter: QueryFilter = {}): Hit | null {
-    this.refresh()
+    if (!filter.stale) this.refresh()
     const ray = new RAPIER.Ray(this.local(from), dir)
     const h = this.world.castRayAndGetNormal(
       ray,
       maxDistance,
       true,
-      undefined,
+      flagsOf(filter),
       queryGroups(filter.layers ?? Solid),
       undefined,
       undefined,
@@ -250,7 +253,7 @@ export class PhysicsService {
       this.local(center),
       IDENTITY,
       s,
-      undefined,
+      flagsOf(filter),
       queryGroups(filter.layers ?? Solid),
       undefined,
       undefined,
@@ -556,7 +559,7 @@ export class PhysicsService {
       0,
       max,
       true,
-      undefined,
+      flagsOf(f),
       queryGroups(f.layers ?? Solid),
       undefined,
       undefined,
@@ -577,7 +580,7 @@ export class PhysicsService {
         if (e != null) found.add(e)
         return true
       },
-      undefined,
+      flagsOf(f),
       queryGroups(f.layers ?? AnyLayer),
       undefined,
       undefined,

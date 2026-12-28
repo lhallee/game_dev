@@ -76,9 +76,9 @@ export function hullSolid(points: ArrayLike<number>): ConvexSolid {
     const d = f.constant
     // The hull comes as triangles. Flat areas should be one face, or cuts leave needless seams.
     if (faces.some((g) => g.nx * nx + g.ny * ny + g.nz * nz > 1 - 1e-6 && Math.abs(g.d - d) < tol)) continue
-    const rim: number[] = []
-    for (const p of v) if (Math.abs(p.x * nx + p.y * ny + p.z * nz - d) < tol) rim.push(p.x, p.y, p.z)
-    const loop = cornersOnly(orderLoop(rim, nx, ny, nz, tol), nx, ny, nz, tol)
+    const flat: number[] = []
+    for (const p of v) if (Math.abs(p.x * nx + p.y * ny + p.z * nz - d) < tol) flat.push(p.x, p.y, p.z)
+    const loop = cornersOnly(orderLoop(flat, flat.length, nx, ny, nz, tol), nx, ny, nz, tol)
     if (loop.length >= 9) faces.push({ nx, ny, nz, d, loop, tag: OUTER })
   }
   if (faces.length < 4) throw new Error('These points have no volume, so there is no solid to break')
@@ -124,6 +124,21 @@ export function solidOf(shape: Shape): ConvexSolid {
 
 // --- cutting ---
 
+/**
+ * A blast makes hundreds of cells, and each is cut by a dozen planes. Working
+ * in the same few lists every time keeps that from making megabytes of garbage.
+ */
+const scratch = () => {
+  const list: number[] = []
+  for (let i = 0; i < 288; i++) list.push(0.5)
+  return list
+}
+const kept = scratch()
+const rim = scratch()
+const ring = scratch()
+const angles = scratch()
+const starts: number[] = []
+
 /** Keep the part of a solid where n·p <= d. Returns the same solid if the plane misses it, or null if nothing is left. */
 export function clip(s: ConvexSolid, nx: number, ny: number, nz: number, d: number, tag: number): ConvexSolid | null {
   let out = false
@@ -140,10 +155,10 @@ export function clip(s: ConvexSolid, nx: number, ny: number, nz: number, d: numb
   if (!inside) return null
 
   const faces: Face[] = []
-  const rim: number[] = []
+  let edge = 0
   for (const f of s.faces) {
     const l = f.loop
-    const kept: number[] = []
+    let n = 0
     let cut = false
     for (let i = 0; i < l.length; i += 3) {
       const j = i + 3 < l.length ? i + 3 : 0
@@ -156,8 +171,14 @@ export function clip(s: ConvexSolid, nx: number, ny: number, nz: number, d: numb
       const ka = ax * nx + ay * ny + az * nz - d
       const kb = bx * nx + by * ny + bz * nz - d
       if (ka <= EPS) {
-        kept.push(ax, ay, az)
-        if (ka >= -EPS) rim.push(ax, ay, az)
+        kept[n++] = ax
+        kept[n++] = ay
+        kept[n++] = az
+        if (ka >= -EPS) {
+          rim[edge++] = ax
+          rim[edge++] = ay
+          rim[edge++] = az
+        }
       } else cut = true
       if ((ka > EPS && kb < -EPS) || (ka < -EPS && kb > EPS)) {
         // Two faces share this edge and walk it in opposite directions. Always measuring from
@@ -167,15 +188,19 @@ export function clip(s: ConvexSolid, nx: number, ny: number, nz: number, d: numb
         const x = flip ? bx + (ax - bx) * t : ax + (bx - ax) * t
         const y = flip ? by + (ay - by) * t : ay + (by - ay) * t
         const z = flip ? bz + (az - bz) * t : az + (bz - az) * t
-        kept.push(x, y, z)
-        rim.push(x, y, z)
+        kept[n++] = x
+        kept[n++] = y
+        kept[n++] = z
+        rim[edge++] = x
+        rim[edge++] = y
+        rim[edge++] = z
         cut = true
       }
     }
     if (!cut) faces.push(f)
-    else if (kept.length >= 9) faces.push({ nx: f.nx, ny: f.ny, nz: f.nz, d: f.d, loop: kept, tag: f.tag })
+    else if (n >= 9) faces.push({ nx: f.nx, ny: f.ny, nz: f.nz, d: f.d, loop: kept.slice(0, n), tag: f.tag })
   }
-  const loop = orderLoop(rim, nx, ny, nz, EPS)
+  const loop = orderLoop(rim, edge, nx, ny, nz, EPS)
   if (loop.length >= 9) faces.push({ nx, ny, nz, d, loop, tag })
   return faces.length >= 4 ? { faces } : null
 }
@@ -185,14 +210,14 @@ export function slice(s: ConvexSolid, nx: number, ny: number, nz: number, d: num
   return [clip(s, nx, ny, nz, d, INNER), clip(s, -nx, -ny, -nz, -d, INNER)]
 }
 
-/** Put the corners of a convex polygon in order around its normal and drop repeats. */
-function orderLoop(rim: number[], nx: number, ny: number, nz: number, tol: number): number[] {
-  const n = rim.length / 3
+/** Put the corners of a convex polygon in order around its normal and drop repeats. `length` says how much of the list to read. */
+function orderLoop(rim: number[], length: number, nx: number, ny: number, nz: number, tol: number): number[] {
+  const n = length / 3
   if (n < 3) return []
   let cx = 0
   let cy = 0
   let cz = 0
-  for (let i = 0; i < rim.length; i += 3) {
+  for (let i = 0; i < length; i += 3) {
     cx += rim[i]
     cy += rim[i + 1]
     cz += rim[i + 2]
@@ -218,30 +243,35 @@ function orderLoop(rim: number[], nx: number, ny: number, nz: number, tol: numbe
   const vx = ny * uz - nz * uy
   const vy = nz * ux - nx * uz
   const vz = nx * uy - ny * ux
-  const order: { a: number; i: number }[] = []
-  for (let i = 0; i < rim.length; i += 3) {
+  // Sorted by angle as they come. There are rarely more than ten.
+  let count = 0
+  for (let i = 0; i < length; i += 3) {
     const x = rim[i] - cx
     const y = rim[i + 1] - cy
     const z = rim[i + 2] - cz
-    order.push({ a: Math.atan2(x * vx + y * vy + z * vz, x * ux + y * uy + z * uz), i })
+    const a = Math.atan2(x * vx + y * vy + z * vz, x * ux + y * uy + z * uz)
+    let at = count++
+    for (; at > 0 && angles[at - 1] > a; at--) {
+      angles[at] = angles[at - 1]
+      starts[at] = starts[at - 1]
+    }
+    angles[at] = a
+    starts[at] = i
   }
-  order.sort((p, q) => p.a - q.a)
-  const out: number[] = []
-  const same = (i: number, j: number, list: number[]) =>
-    Math.abs(rim[i] - list[j]) <= tol && Math.abs(rim[i + 1] - list[j + 1]) <= tol && Math.abs(rim[i + 2] - list[j + 2]) <= tol
-  for (const { i } of order) {
-    if (out.length && same(i, out.length - 3, out)) continue
-    out.push(rim[i], rim[i + 1], rim[i + 2])
+  let m = 0
+  for (let k = 0; k < count; k++) {
+    const i = starts[k]
+    if (m > 0 && same(rim, i, ring, m - 3, tol)) continue
+    ring[m++] = rim[i]
+    ring[m++] = rim[i + 1]
+    ring[m++] = rim[i + 2]
   }
-  if (
-    out.length > 3 &&
-    Math.abs(out[0] - out[out.length - 3]) <= tol &&
-    Math.abs(out[1] - out[out.length - 2]) <= tol &&
-    Math.abs(out[2] - out[out.length - 1]) <= tol
-  )
-    out.length -= 3
-  return out
+  if (m > 3 && same(ring, 0, ring, m - 3, tol)) m -= 3
+  return ring.slice(0, m)
 }
+
+const same = (p: number[], i: number, q: number[], j: number, tol: number) =>
+  Math.abs(p[i] - q[j]) <= tol && Math.abs(p[i + 1] - q[j + 1]) <= tol && Math.abs(p[i + 2] - q[j + 2]) <= tol
 
 /** Drop points that lie inside a flat face or along its edges, which hull input often has. */
 function cornersOnly(l: number[], nx: number, ny: number, nz: number, tol: number): number[] {
@@ -305,7 +335,9 @@ export function measure(s: ConvexSolid): Measure {
   let z = 0
   for (const { loop: l } of s.faces) {
     for (let i = 3; i + 5 < l.length; i += 3) {
-      const [ax, ay, az] = l
+      const ax = l[0]
+      const ay = l[1]
+      const az = l[2]
       const bx = l[i]
       const by = l[i + 1]
       const bz = l[i + 2]
@@ -420,6 +452,8 @@ export function voronoi(solid: ConvexSolid, sites: ArrayLike<number>, stretch?: 
     p[i + 2] = z
   }
 
+  // Clipping never changes a face, so every cell can start from the same ones.
+  const whole: ConvexSolid = { faces: space.faces.map((f) => (f.tag >= 0 ? { ...f, tag: INNER } : f)) }
   const found: (ConvexSolid | null)[] = []
   const order = Array.from({ length: n }, (_, i) => i)
   const dist = new Float64Array(n)
@@ -429,7 +463,7 @@ export function voronoi(solid: ConvexSolid, sites: ArrayLike<number>, stretch?: 
     const z = p[i * 3 + 2]
     for (let j = 0; j < n; j++) dist[j] = (p[j * 3] - x) ** 2 + (p[j * 3 + 1] - y) ** 2 + (p[j * 3 + 2] - z) ** 2
     order.sort((a, b) => dist[a] - dist[b] || a - b)
-    let cell: ConvexSolid | null = { faces: space.faces.map((f) => (f.tag >= 0 ? { ...f, tag: INNER } : f)) }
+    let cell: ConvexSolid | null = whole
     let reach = farthest(cell, x, y, z)
     for (const j of order) {
       if (j === i || !cell) continue
@@ -488,7 +522,7 @@ function scaleAlong(s: ConvexSolid, [ax, ay, az]: [number, number, number], by: 
   const k = by - 1
   return {
     faces: s.faces.map((f) => {
-      const loop = new Array<number>(f.loop.length)
+      const loop = f.loop.slice()
       for (let i = 0; i < loop.length; i += 3) {
         const t = (f.loop[i] * ax + f.loop[i + 1] * ay + f.loop[i + 2] * az) * k
         loop[i] = f.loop[i] + ax * t

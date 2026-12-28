@@ -39,6 +39,8 @@ pnpm profile <slug> --from <beat>                    # in Node, a few seconds: s
 pnpm profile <slug> --from <beat> --browser          # in a page, two minutes: with drawing, and what is sent to the graphics card
 pnpm profile <slug> wander                           # while a bot plays
 pnpm profile <slug> --browser --inside markDraws     # look into one function, libraries included
+pnpm profile <slug> --browser --then "<code>"         # do something half a second into measuring: a blast, a spell
+pnpm profile <slug> --browser --save .shots/profile  # keep the recordings, to open in Chrome's developer tools
 ```
 
 Three things to read off it:
@@ -47,7 +49,7 @@ Three things to read off it:
 - **The longest frames** name the systems that caused them. The same name again and again is a spike to spread over several frames.
 - **Garbage** by function. What makes it without looking like it is listed in `docs/ARCHITECTURE.md` under "Performance budgets".
 
-With `--browser`, software drawing competes for the same processor. Trust the order and the amounts there, not the longest frames.
+With `--browser`, software drawing competes for the same processor, and now and then the game has to wait for it. The report says when it did. Trust the order and the amounts there more than the longest frames.
 
 ## 3. Find it
 
