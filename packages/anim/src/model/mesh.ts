@@ -29,7 +29,7 @@ export class MeshBuilder {
   readonly tint: number[] = []
   /** roughness, metalness, pattern, thinness */
   readonly surf: number[] = []
-  /** glow, ambient occlusion */
+  /** Glow and ambient occlusion. In hair, minus how closely it lies on the head takes the place of glow. */
   readonly extra: number[] = []
   readonly skinIndex: number[] = []
   readonly skinWeight: number[] = []

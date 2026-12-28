@@ -254,6 +254,8 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
       scatter: SKIN_SCATTER.mul(skin),
       scatterDepth: SKIN_DEPTH,
       translucency: tint.mul(surf.w).mul(0.8),
+      // The underside of a lock is the second half of the way around it. Lying on the head, it's in the dark.
+      covered: max(extra.x.negate(), 0).mul(step(0.5, fract(st.x))),
     },
   })
   const lit = base.mul(occlusion(extra.y))
@@ -267,7 +269,7 @@ export function makeBodyMaterial(tint: N): SurfaceMaterial {
   m.maskNode = d.mask.and(beforeLens())
   m.maskShadowNode = d.mask
   m.emissiveNode = tint
-    .mul(extra.x)
+    .mul(max(extra.x, 0))
     .add(f.xyz.mul(f.w).mul(styleUniforms.keyLuminance.mul(0.12)))
     .add(d.rim)
   m.aoNode = extra.y

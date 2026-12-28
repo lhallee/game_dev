@@ -7,7 +7,7 @@ import { noiseSource } from '@gf/world'
 import { Vector3 } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineGame, type GameDef, headless, type Kit } from '../src/index.ts'
-import { playScenario } from '../src/playtest.ts'
+import { type Bot, playScenario } from '../src/playtest.ts'
 
 const def = (more: Partial<GameDef> = {}): GameDef =>
   defineGame({
@@ -70,6 +70,20 @@ describe('a whole game without a screen', () => {
     game.system('fixed', 999, 'pull', () => void below.setY(-300))
     const report = await playScenario(game, { name: 'watch', about: '', run: (bot) => bot.wait(3) })
     expect(report.findings.map((f) => f.what)).toEqual(['Tilda fell through the world'])
+  })
+
+  it('has bots that leave the time for a picture out of the slowest step', async () => {
+    kit = await headless(def())
+    await settle(kit, 1)
+    const run = async (bot: Bot) => {
+      await bot.wait(3.5)
+      await bot.shot('slow')
+      await bot.wait(0.2)
+    }
+    const onShot = () => new Promise<void>((done) => setTimeout(done, 1500))
+    const { stats } = await playScenario(kit.game, { name: 'watch', about: '', run }, { onShot })
+    expect(stats.worstStepMs).toBeGreaterThan(0)
+    expect(stats.worstStepMs).toBeLessThan(1500)
   })
 
   it('brings the player back to the last checkpoint after a defeat', async () => {

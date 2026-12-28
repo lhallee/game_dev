@@ -29,18 +29,23 @@ main(async () => {
       .filter((f) => existsSync(f))
   }
   if (!files.length) throw new UserError('Name some pictures, or use --all.')
+  const missing = files.filter((f) => !existsSync(f))
+  if (missing.length) throw new UserError(`There is no picture at ${missing.join(', ')}. Make it with pnpm shot first.`)
   const browser = await launchBrowser()
-  const per = Number(o.per)
-  const pages = Math.ceil(files.length / per)
-  for (let i = 0; i < pages; i++) {
-    const base = o.out ?? join(root, '.shots/sheet.png')
-    const out = pages > 1 ? base.replace(/\.png$/, `-${i + 1}.png`) : base
-    const items = files.slice(i * per, (i + 1) * per).map((path) => ({ path, label: basename(path, '.png') }))
-    await contactSheet(browser, items, out, {
-      columns: o.columns ? Number(o.columns) : undefined,
-      width: o.width ? Number(o.width) : undefined,
-    })
-    console.log(out)
+  try {
+    const per = Number(o.per)
+    const pages = Math.ceil(files.length / per)
+    for (let i = 0; i < pages; i++) {
+      const base = o.out ?? join(root, '.shots/sheet.png')
+      const out = pages > 1 ? base.replace(/\.png$/, `-${i + 1}.png`) : base
+      const items = files.slice(i * per, (i + 1) * per).map((path) => ({ path, label: basename(path, '.png') }))
+      await contactSheet(browser, items, out, {
+        columns: o.columns ? Number(o.columns) : undefined,
+        width: o.width ? Number(o.width) : undefined,
+      })
+      console.log(out)
+    }
+  } finally {
+    await browser.close()
   }
-  await browser.close()
 })

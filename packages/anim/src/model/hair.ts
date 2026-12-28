@@ -253,6 +253,8 @@ export class Stylist {
     const p = new Vector3()
     const taper = o.taper ?? 2
     const outs: Vector3[] = []
+    /** 1 where the lock lies on the head, so that no sun gets under it. 0 where it hangs free. */
+    const lying: number[] = []
     mesh.grid(
       sides,
       n,
@@ -283,17 +285,21 @@ export class Stylist {
         const y = sq > 0 ? sq ** 0.9 * h * 0.72 : sq * h * 0.3
         p.copy(c).addScaledVector(S, x).addScaledVector(N, y)
         outs.push(N.clone())
+        const from = hypot(c.x / R.x, (c.y - C.y) / R.y, (c.z - C.z) / (c.z > C.z ? R.back : R.front))
+        lying.push(1 - smoothstep(1.25, 1.6, from))
         const col = this.color(o.plain ? Math.min(t, 0.35) : t, (o.shade ?? 1) * (sq < -0.2 ? 0.6 : 1))
         return mesh.vertex(this.toWorld(p), u + id, t, col, o.skin(t))
       },
       true,
     )
     mesh.smooth(start, first)
-    // Lean each normal toward the flow of the whole head, so light falls across the hair in broad shapes.
+    // Lean each normal toward the flow of the whole head, so light falls across the hair in broad shapes. The edges
+    // of a lock that lies on the head lean most: on the head's dark side they'd face the sun, and draw bright lines.
     const nn = mesh.normal
     for (let i = start; i < mesh.count; i++) {
       const o3 = outs[i - start]
-      const k = nn[i * 3] * o3.x + nn[i * 3 + 1] * o3.y + nn[i * 3 + 2] * o3.z > -0.1 ? 0.42 : 0
+      const out = nn[i * 3] * o3.x + nn[i * 3 + 1] * o3.y + nn[i * 3 + 2] * o3.z
+      const k = Math.max(out > -0.1 ? 0.42 : 0, 0.86 * lying[i - start] * (1 - clamp(out, 0, 1)))
       const x = lerp(nn[i * 3], o3.x, k)
       const y = lerp(nn[i * 3 + 1], o3.y, k)
       const z = lerp(nn[i * 3 + 2], o3.z, k)
@@ -301,6 +307,7 @@ export class Stylist {
       nn[i * 3] = x / l
       nn[i * 3 + 1] = y / l
       nn[i * 3 + 2] = z / l
+      mesh.extra[i * 2] = -lying[i - start]
       mesh.extra[i * 2 + 1] = lerp(0.72, 1, smoothstep(0, 0.4, mesh.uv[i * 2 + 1]))
     }
   }

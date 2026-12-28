@@ -342,6 +342,7 @@ export class Bot {
     if (!this.onShot) return
     this.note(`[picture: ${name}]`)
     await this.onShot(name)
+    this.watch.rested()
   }
   /** Take a picture a little later, whatever the bot is doing by then. Each name once. A fight says more after three seconds than on its first frame. */
   shotIn(seconds: number, name: string) {
@@ -399,6 +400,11 @@ class Watchdog {
       const key = h.attacker === bot.player ? 'damageDealt' : h.target === bot.player ? 'damageTaken' : null
       if (key) bot.report.stats[key] = (bot.report.stats[key] ?? 0) + h.damage
     })
+  }
+
+  /** The game stood still for a while, so the time since the last step says nothing about its speed. */
+  rested() {
+    this.last = performance.now()
   }
 
   step() {

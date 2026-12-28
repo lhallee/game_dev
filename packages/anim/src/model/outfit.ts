@@ -1430,8 +1430,8 @@ export class Tailor {
         cy + Math.cos(q) * tall * lerp(0.5, 1, close),
         z,
       )
-      // Soft pleats where the cloth gathers at the back.
-      p.x += 0.012 * Math.sin(v * 17 + side * 3) * side * smoothstep(0.3, 0.8, v)
+      // Soft pleats where the cloth gathers at the back. They end before the seam, or its two sides would come apart.
+      p.x += 0.012 * Math.sin(v * 17 + side * 3) * side * smoothstep(0.3, 0.8, v) * smoothstep(1, 0.86, v)
       p.multiplyScalar(s).add(o)
       // The lower edge spreads onto the shoulders.
       const down = smoothstep(1.45, rim, Math.abs(q))

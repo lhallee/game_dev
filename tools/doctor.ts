@@ -47,8 +47,9 @@ main(async () => {
         .join(', ') || 'none yet',
   })
 
+  let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined
   try {
-    const browser = await launchBrowser()
+    browser = await launchBrowser()
     const page = await browser.newPage()
     // WebGPU needs a secure page, and localhost-like URLs count.
     await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
@@ -81,7 +82,6 @@ main(async () => {
       detail: info ? (drew ? info : `${info}, but it crashes when it draws`) : 'no adapter',
       fix: 'Update Chrome, or unset GF_GPU to use the software device.',
     })
-    await browser.close()
   } catch (err) {
     report({
       ok: false,
@@ -89,6 +89,8 @@ main(async () => {
       detail: (err as Error).message.split('\n')[0],
       fix: 'Install Chrome, or run: pnpm exec playwright-core install chromium',
     })
+  } finally {
+    await browser?.close()
   }
 
   await Promise.all(

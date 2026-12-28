@@ -15,12 +15,16 @@ export async function contactSheet(
     const src = `data:image/png;base64,${readFileSync(path).toString('base64')}`
     return `<figure><img src="${src}"><figcaption>${label.replace(/[<&]/g, '')}</figcaption></figure>`
   })
-  await page.setContent(`<style>
+  await page.setContent(`<!doctype html><style>
     body { margin: 0; padding: 6px; background: #161616; display: grid; grid-template-columns: repeat(${columns}, 1fr); gap: 6px; font: 600 15px system-ui; color: #fff }
     figure { margin: 0; position: relative } img { width: 100%; display: block }
     figcaption { position: absolute; left: 0; bottom: 0; background: #000a; padding: 3px 8px }
   </style>${cells.join('')}`)
-  await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())))
-  await page.screenshot({ path: out, fullPage: true })
+  const height = await page.evaluate(async () => {
+    await Promise.all([...document.images].map((i) => i.decode()))
+    return Math.ceil(document.body.getBoundingClientRect().height)
+  })
+  await page.setViewportSize({ width, height })
+  await page.screenshot({ path: out })
   await page.close()
 }

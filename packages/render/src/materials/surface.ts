@@ -120,6 +120,8 @@ export interface SurfaceTraits {
   cel?: number
   /** Lets light wrap past the terminator, 0..1. Softens foliage and fur. */
   wrap?: number
+  /** Where no lamp and no sun can reach, 0..1: under a lock of hair, in a seam. Shadow maps are too coarse to see such gaps. */
+  covered?: N
   /** A planar mirror for still water, ice, and polished floors. Make one with `render.addMirror(mesh)`. */
   mirror?: PlanarReflection
   /** False keeps ink lines off it, in styles that draw them. For grass and other fine things, where lines are only noise. */
@@ -163,7 +165,9 @@ class SurfaceLightingModel extends PhysicalModel {
     super.start(builder)
   }
 
-  override direct(data: DirectLight, builder: any) {
+  override direct(from: DirectLight, builder: any) {
+    const { covered } = this.traits
+    const data = covered ? { ...from, lightColor: from.lightColor.mul(covered.oneMinus()) } : from
     const { lightDirection: L, lightColor, reflectedLight } = data
     const s = styleUniforms
     const { rim = 0.25, translucency, scatter, strands, wrap = 0 } = this.traits
@@ -388,7 +392,7 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
   override customProgramCacheKey(): any {
     const t = this.traits
-    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.skylight?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}|${t.ink}`
+    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.skylight?.id}|${t.covered?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}|${t.ink}`
   }
   override copy(source: this): this {
     super.copy(source as any)
