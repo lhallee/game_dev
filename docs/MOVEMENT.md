@@ -133,7 +133,7 @@ Player measurements are from [Dexerto](https://dexerto.com/apex-legends/apex-leg
 
 ## Profiles
 
-`hero`, `human`, `heavy`, `beast`, and `flyer` come with the package. AI and players use the same motor, so a profile fits either. Give only what differs:
+`hero`, `human`, `heavy`, `giant`, `beast`, and `flyer` come with the package. AI and players use the same motor, so a profile fits either. Give only what differs:
 
 ```ts
 defineMovement({ name: 'wolf', extends: 'beast', run: { sprint: 12 }, jump: { height: 2 } })
@@ -142,6 +142,7 @@ world.spawn(at(x, y, z), Motor({ profile: 'wolf' }))
 
 Every value is described in [`profile.ts`](../packages/movement/src/profile.ts) and can be changed while playing: `?tune=movement.hero.run.sprint:9`. `on: false` removes a move.
 
+- `run.spin` caps how fast the body can turn, so players can get behind something big.
 - `run.heading` gives a turning circle, for animals and vehicles.
 - `run.edge` keeps townsfolk from walking off drops deeper than that.
 - `body.mass` decides who gives way in a crowd, and `body.push` which crates move.

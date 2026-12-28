@@ -55,7 +55,7 @@ phases: [
 ]
 ```
 
-A giant walks on a small capsule between its legs, `walks`. Nobody can see that one, so nobody bumps into it: give its limbs `solid`
+A giant moves with the `giant` profile, which turns slowly enough to get behind, and walks on a small capsule between its legs, `walks`. Nobody can see that one, so nobody bumps into it: give its limbs `solid`
 shapes instead. A part passes on `share` of the damage it takes, and anything over 1 is a weak point.
 
 The three samples show three kinds: `pale-fencer` (a duel), `the-orrery` (magic that fills the arena), and `the-warden` (a giant with

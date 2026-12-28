@@ -229,6 +229,8 @@ sheet(
   .card-number { display: block; margin-block-end: 14u; }
   .card-line { height: 3u; width: 420u; margin-block: 26u 18u; background: var(--ornament); transform-origin: left; animation: gf-grow 1s 0.4s var(--ease) both; }
   .card h2 { animation: gf-rise 1.1s 0.15s var(--ease) both; }
+  /* In a small window letters shrink less than the picture does. A name mustn't take more than its half. */
+  .card .display { font-size: min(var(--size-title), 9.8vw); }
   .card-detail { animation: gf-rise 1.1s 0.55s var(--ease) both; font-size: var(--size-h3); }
   .card-boss .card-body { inset-block-end: 13%; }
   .card-boss .card-shade { background: linear-gradient(0deg, ${fade(90, 0, 4, 64)}); }

@@ -36,6 +36,8 @@ const hero = {
     back: 0.78,
     /** How quickly the body turns to face its heading. */
     turn: 16,
+    /** Fastest the body can turn, in degrees per second. 0 means no limit. The bigger something is, the slower this should be. */
+    spin: 0,
     /** Tightest turn while moving, in degrees per second. 0 means it can change direction on the spot. */
     heading: 0,
     /** Never walk off a drop deeper than this. 0 allows it. */
@@ -273,12 +275,19 @@ defineMovement({
   name: 'heavy',
   extends: 'human',
   body: { radius: 0.6, height: 2.6, crouch: 2, mass: 420, step: 0.6, push: 900 },
-  run: { speed: 3, sprint: 6.8, accel: 11, brake: 13, momentum: 2, turn: 4.5, edge: 0, unstick: 7 },
+  run: { speed: 3, sprint: 6.8, accel: 11, brake: 13, momentum: 2, turn: 4.5, spin: 270, edge: 0, unstick: 7 },
   jump: { height: 1.3, tap: 1.1, gravity: 24, fall: 34 },
   dash: { style: 'dash', speed: 14, seconds: 0.32, exit: 5, safe: 0, recharge: 3 },
   climb: { on: false },
   mantle: { reach: 2.4, base: 0.35, perMeter: 0.4 },
   swim: { on: false },
+})
+
+/** Anything the size of a house. Whoever is quick can get behind it. */
+defineMovement({
+  name: 'giant',
+  extends: 'heavy',
+  run: { spin: 100 },
 })
 
 /** Four-legged runners: fast in a line, wide in a turn, dangerous when they leap. */

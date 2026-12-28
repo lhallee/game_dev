@@ -1,6 +1,8 @@
 import {
   angleDelta,
   approach,
+  clamp,
+  DEG,
   dampAngle,
   type Entity,
   type Game,
@@ -435,7 +437,12 @@ export class MovementService {
       want = p.run.heading > 0 ? yawOf(v.x, v.z) : yawOf(v.x / speed + c.wish.x * 1.5, v.z / speed + c.wish.z * 1.5)
       if (m.mode === 'air' || m.mode === 'grapple') rate *= 0.7
     }
-    m.yaw = dampAngle(m.yaw, want, rate * Math.max(0.15, m.control), dt)
+    const { yaw } = m
+    m.yaw = dampAngle(yaw, want, rate * Math.max(0.15, m.control), dt)
+    if (p.run.spin > 0) {
+      const most = p.run.spin * DEG * dt
+      m.yaw = yaw + clamp(angleDelta(yaw, m.yaw), -most, most)
+    }
     m.yaw = angleDelta(0, m.yaw)
     t.quaternion.setFromAxisAngle(UP, m.yaw)
   }

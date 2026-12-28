@@ -1,6 +1,6 @@
 import { defineEffect } from '../effect.ts'
 import type { Triple } from '../particle-def.ts'
-import { dust, embers, gather, glints, gusts, inflow, rising, shards, smoke, sparks, stones, streaks } from './particles.ts'
+import { dust, embers, gather, glints, gusts, inflow, rising, shards, smoke, smokescreen, sparks, stones, streaks } from './particles.ts'
 import { crack, debris, gone, kick, rays, rush, scar, shock } from './phrases.ts'
 
 export const meleeEffects = [
@@ -644,29 +644,8 @@ export const movementEffects = [
     seconds: 2.6,
     build(fx) {
       fx.flare({ style: 'burst', palette: 'physical', size: 1.6, life: 0.09, erode: gone })
-        .billow({
-          count: 18,
-          form: 'dome',
-          life: 2.4,
-          spread: rush(1.5, 0.15),
-          size: [
-            [0, 0.3],
-            [0.2, 0.95, 'expoOut'],
-            [1, 1.25],
-          ],
-          rise: [
-            [0, 0],
-            [1, 0.8],
-          ],
-          heat: 0,
-          smoke: 'vapor',
-          erode: [
-            [0, 0],
-            [0.4, 0.12],
-            [1, 1, 'sineInOut'],
-          ],
-        })
-        .burst(smoke, 12, { spread: 3, palette: 'vapor' })
+        .burst(smokescreen, 40)
+        .burst(smoke, 8, { spread: 3 })
         .sound('collapse/dust')
     },
   }),

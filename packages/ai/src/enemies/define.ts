@@ -46,7 +46,7 @@ export interface EnemyDef {
    * one, so nobody bumps into it: give the limbs `solid` shapes instead.
    */
   walks?: { radius: number; height: number }
-  /** Movement profile: 'human', 'heavy', 'beast', 'flyer', or one of the game's own. */
+  /** Movement profile: 'human', 'heavy', 'giant', 'beast', 'flyer', or one of the game's own. */
   moves: string
   /** Multiplies its speed. */
   speed?: number

@@ -46,6 +46,12 @@ export const smoke = defineParticles({
   turbulence: { amount: 0.35, size: 2.4, speed: 0.4 }, sizeOver: [[0, 0.45], [0.4, 1.05], [1, 1.9]], alphaOver: [[0, 0], [0.1, 0.75], [0.5, 0.5], [1, 0]], erodeOver: [[0, 0.04], [1, 0.16]], glow: 0, lit: 1.2, cover: 0.85, crisp: 0.12, palette: 'smoke',
   spin: [-0.08, 0.08], soft: 0.8,
 })
+/** Smoke to hide in: thick, slow, and hardly moved by the wind. */
+export const smokescreen = defineParticles({
+  id: 'smokescreen', kind: 'soft', sprite: ['smoke', 'smoke2'], life: [1.5, 3], size: [1.1, 2], shape: { kind: 'cylinder', radius: 0.9, height: 1.3 }, aim: 'out', cone: 30, speed: [0.6, 3.2], drag: 2.6, gravity: -0.02, wind: 0.1,
+  turbulence: { amount: 0.25, size: 2.4, speed: 0.4 }, sizeOver: [[0, 0.3], [0.16, 1, 'quadOut'], [1, 1.5]], alphaOver: [[0, 0], [0.04, 0.95], [0.5, 0.75], [1, 0]], erodeOver: [[0, 0.02], [1, 0.3]], glow: 0, lit: 1.1, cover: 0.92, crisp: 0.14, palette: 'smoke',
+  spin: [-0.06, 0.06], soft: 0.6,
+})
 /** Wood smoke from a chimney: a pale thread that widens, leans with the wind, and is gone. */
 export const hearthSmoke = defineParticles({
   id: 'hearth-smoke', kind: 'soft', sprite: ['dust', 'bank'], life: [5, 8.5], size: [0.3, 0.55], shape: { kind: 'disc', radius: 0.05 }, aim: 'up', cone: 4, speed: [1, 1.3], drag: 0.12, gravity: -0.012, wind: 0.8,

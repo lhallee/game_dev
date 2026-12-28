@@ -439,6 +439,18 @@ describe('profiles', () => {
     expect(wolf.run.heading).toBe(movementProfile('beast').run.heading)
   })
 
+  it('lets nothing the size of a house spin around at once', async () => {
+    const turned = async (profile: string) => {
+      const lab = await ready(0, profile)
+      lab.m.yaw = 0
+      lab.m.intent.face = Math.PI * 0.9
+      lab.run(0.5)
+      return lab.m.yaw / Math.PI
+    }
+    expect(await turned('human')).toBeGreaterThan(0.85)
+    expect(await turned('giant')).toBeCloseTo(50 / 180, 1)
+  })
+
   it('gives beasts a turning circle', async () => {
     const lab = await ready(0, 'beast')
     lab.m.intent.sprint = true

@@ -1,4 +1,4 @@
-import { clamp, DEG, damp, hypot, saturate } from '@gf/core'
+import { angleDelta, clamp, DEG, damp, hypot, saturate } from '@gf/core'
 import { Vector3 } from 'three'
 import { area } from '../../attacks/area.ts'
 import { step } from '../../attacks/def.ts'
@@ -36,6 +36,9 @@ export interface Gait {
   leanTo: number
   /** Leg cycle in turns. */
   walk: number
+  /** Which way it faced a moment ago, and how fast it's turning, in radians per second. */
+  yaw: number
+  spin: number
   /** The foreleg being used to stomp: 0 left, 1 right. */
   leg: number
   /** 0 on the ground, 1 raised high. */
@@ -55,6 +58,8 @@ export const gaitOf = (b: Boss): Gait =>
     lean: 0,
     leanTo: 0,
     walk: 0,
+    yaw: b.mind.yaw,
+    spin: 0,
     leg: 0,
     lift: 0,
     liftTo: 0,
@@ -85,16 +90,21 @@ function pose(b: Boss, dt: number) {
   g.lean = damp(g.lean, down ? 1 : g.leanTo, down ? 5 : 3.2, dt)
   g.lift = damp(g.lift, down ? 0 : g.liftTo, g.liftTo > g.lift ? 4 : 26, dt)
   g.tail = damp(g.tail, g.tailTo, 14, dt)
-  g.walk = (g.walk + (speed * dt) / 4.2) % 1
+  if (dt > 0) g.spin = damp(g.spin, Math.abs(angleDelta(g.yaw, mind.yaw)) / dt, 9, dt)
+  g.yaw = mind.yaw
+  // Turning on the spot takes steps too. They go up and down instead of forward.
+  const pace = speed + g.spin * 1.6
+  g.walk = (g.walk + (pace * dt) / 4.2) % 1
   const stride = saturate(speed / 2.5)
+  const tread = saturate(pace / 2.5)
   // Its weight rises and falls with every step.
-  g.height = Math.sin(g.walk * Math.PI * 4) * 0.07 * stride
+  g.height = Math.sin(g.walk * Math.PI * 4) * 0.07 * tread
   LEGS.forEach((l, i) => {
     const p = b.part(l.id)
     // Opposite corners move together.
     const t = (g.walk + (i === 0 || i === 3 ? 0 : 0.5)) % 1
     const swing = t < 0.4 ? t / 0.4 : 1 - (t - 0.4) / 0.6
-    let y = HIP / 2 + (t < 0.4 ? Math.sin((t / 0.4) * Math.PI) * 0.55 : 0) * stride
+    let y = HIP / 2 + (t < 0.4 ? Math.sin((t / 0.4) * Math.PI) * 0.55 : 0) * tread
     let x: number = l.x
     let z = l.z - (swing - 0.5) * 1.3 * stride
     if (i === g.leg && g.lift > 0.01) {
@@ -432,7 +442,7 @@ export const theWarden = defineBoss({
   height: 4.6,
   weight: Number.POSITIVE_INFINITY,
   walks: { radius: 0.6, height: 1.5 },
-  moves: 'heavy',
+  moves: 'giant',
   speed: 1.05,
   shell: true,
   style: presets.boss({ spacing: 5, pause: [0.5, 1.2], reflex: 0.35, punish: 0.2 }),
@@ -567,6 +577,9 @@ export const theWarden = defineBoss({
       yield 1.9
       me.say('awake')
       g.leanTo = 0
+      // Then it turns to see who woke it.
+      const [who] = me.ai.crowd.players
+      if (who) me.legs.lookAt(who.entity)
     },
   },
   defeat: {

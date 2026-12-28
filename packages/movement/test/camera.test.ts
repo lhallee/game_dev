@@ -527,7 +527,11 @@ describe('rigs', () => {
       const away = 15
       const boss = s.game.world.spawn(at(0, 0, -away), LockTarget({ height: 2.3, half: 2.3 }))
       const face = new Vector3(0, 3.75, -away - 3.75)
-      bossIntro(s.cam, boss, { seconds: 5, top: 6.2, bars: 0.115, reach: 5, head: () => face })
+      let side: string | undefined
+      const reveal = (player?: string) => {
+        side = player
+      }
+      bossIntro(s.cam, boss, { seconds: 5, top: 6.2, bars: 0.115, reach: 5, head: () => face, reveal })
       for (let i = 0; i < 60 * 3; i++) frame(s)
       // It turns while the first shots play.
       face.set(Math.sin(turned * RAD) * 3.75, 3.75, -away + Math.cos(turned * RAD) * 3.75)
@@ -535,6 +539,8 @@ describe('rigs', () => {
       const it = screen(s.cam.steady, face)
       const me = screen(s.cam.steady, s.feet.clone().setY(1.5))
       expect(it && me && Math.abs(it.x - me.x), `turned ${turned}`).toBeGreaterThan(0.16)
+      // The name took the other half of the picture when it appeared.
+      expect(me && me.x * (side === 'right' ? 1 : -1), `turned ${turned}`).toBeGreaterThan(0.15)
       expect(inView(s.cam.steady, face, 0.9), `turned ${turned}`).toBe(true)
       expect(inView(s.cam.steady, s.feet.clone().setY(1.5), 0.9), `turned ${turned}`).toBe(true)
     }

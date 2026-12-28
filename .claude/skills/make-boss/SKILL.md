@@ -51,7 +51,7 @@ Change one number, use the same `--seed`, and run it again.
 
 ## 5. Stage it
 
-- **Entrance:** 4 to 7 seconds. Hide the size, then show it. `bossIntro` from `@gf/movement` moves the camera and brings up the name.
+- **Entrance:** 4 to 7 seconds. Hide the size, then show it. `bossIntro` from `@gf/movement` moves the camera and brings up the name. It films the face, so have the boss look at whoever came before the end: `me.legs.lookAt(me.ai.crowd.players[0].entity)`.
 - **Phase change:** the world goes quiet, something breaks, the light changes, and the music changes on the beat.
 - **The last hit:** slow motion, silence, then the sound of what's left.
 - **Music:** a cue such as `boss`, with phases as intensity. `sound-designer` can give it a melody of its own.

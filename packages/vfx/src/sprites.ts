@@ -36,6 +36,35 @@ const puff =
     return saturate(h * (1 - rough) + h * n * rough * 1.5 - (1 - h) * 0.04)
   }
 
+/**
+ * Smoke: lumps of very different sizes that melt into each other. Space is bent
+ * before anything is measured, so the outline curls and frays instead of being
+ * a row of balls, which people see as a shape and not as smoke.
+ */
+const plume = (seed: number, lumps: number, bend: number): Shape => {
+  const r = new Rng(seed)
+  const balls = Array.from({ length: lumps }, (_, i) => {
+    const a = i * 2.39996 + r.range(-0.5, 0.5)
+    const s = i === 0 ? 0.5 : 0.42 * r.range(0.35, 1)
+    const d = i === 0 ? 0 : (0.62 - s * 0.55) * r.range(0.75, 1.1)
+    return [Math.cos(a) * d, Math.sin(a) * d, s]
+  })
+  const curl = { octaves: 3, gain: 0.45 }
+  return (x, y) => {
+    const u = x + fbm2(x * 1.15 + seed * 5.1, y * 1.15 - seed, curl) * bend
+    const v = y + fbm2(x * 1.15 - seed * 2.3, y * 1.15 + seed * 3.7, curl) * bend
+    let mass = 0
+    let top = 0
+    for (const [bx, by, s] of balls) {
+      const k = Math.max(0, 1 - (((u - bx) ** 2 + (v - by) ** 2) / (s * s)) * 0.5) ** 1.6
+      mass += k * s
+      top = Math.max(top, k * (0.6 + s * 0.7))
+    }
+    const n = fbm2(u * 1.7 + seed * 7.1, v * 1.7 - seed * 3.3, { octaves: 3 }) * 0.5 + 0.5
+    return saturate(Math.min(1, 0.6 * top + 0.65 * mass) * (0.6 + 0.62 * n) - 0.02) * smoothstep(1.02, 0.8, len(x, y))
+  }
+}
+
 /** Strokes on a small grid: simple, sharp, and not from any real alphabet. */
 const rune =
   (seed: number): Shape =>
@@ -65,8 +94,8 @@ export const spriteShapes = {
     const d = saturate(1 - Math.abs(v) * 14 * (0.12 + Math.abs(u))) * saturate(1 - Math.abs(u) * 2)
     return saturate(Math.max(a, b, c * 0.7, d * 0.7) + saturate(1 - len(x, y) * 3.4) * 0.8)
   },
-  smoke: puff(3, 7, 0.32),
-  smoke2: puff(11, 6, 0.36),
+  smoke: plume(3, 7, 0.2),
+  smoke2: plume(11, 8, 0.24),
   puff: puff(5, 8, 0.25),
   /** A soft bank of fog, wispy at the ends and without lumps. */
   bank: (x, y) => {
@@ -209,6 +238,26 @@ export type SpriteName = keyof typeof spriteShapes
 export const spriteNames = Object.keys(spriteShapes) as SpriteName[]
 export const spriteIndex = (name: SpriteName) => spriteNames.indexOf(name)
 
+/** Light goes around smoke as if it were one round mass. Following every wisp makes it look like fur. */
+const airy = new Set<SpriteName>(['smoke', 'smoke2', 'bank', 'dust'])
+
+/** Averages a square picture over `r` texels each way, twice, which is close to a Gaussian blur. */
+function blur(from: Float32Array, size: number, r: number): Float32Array {
+  let a = from.slice()
+  let b = new Float32Array(a.length)
+  // Each round reads rows and writes columns, so four rounds blur both ways twice.
+  for (let round = 0; round < 4; round++) {
+    for (let j = 0; j < size; j++)
+      for (let i = 0; i < size; i++) {
+        let sum = 0
+        for (let k = -r; k <= r; k++) sum += i + k < 0 || i + k >= size ? 0 : a[j * size + i + k]
+        b[i * size + j] = sum / (r * 2 + 1)
+      }
+    ;[a, b] = [b, a]
+  }
+  return a
+}
+
 /** Up to four sprites as one number, for `pickSprite` to choose from in a shader. */
 export function packSprites(list: SpriteName | readonly SpriteName[]): number {
   const names = typeof list === 'string' ? [list] : list
@@ -236,6 +285,8 @@ export function bakeSprites(size = 96): THREE.DataArrayTexture {
         h[j * size + i] = Number.isFinite(v) ? v : 0
       }
     const at = (i: number, j: number) => h[clamp(j, 0, size - 1) * size + clamp(i, 0, size - 1)]
+    const mass = airy.has(name) ? blur(h, size, Math.round(size * 0.05)) : h
+    const slope = (i: number, j: number) => mass[clamp(j, 0, size - 1) * size + clamp(i, 0, size - 1)]
     for (let j = 0; j < size; j++)
       for (let i = 0; i < size; i++) {
         const o = (layer * size * size + j * size + i) * 4
@@ -243,8 +294,8 @@ export function bakeSprites(size = 96): THREE.DataArrayTexture {
         const border = i === 0 || j === 0 || i === size - 1 || j === size - 1
         data[o] = border ? 0 : at(i, j) * 255
         data[o + 1] = (fbm2(i * 0.11 + layer * 17, j * 0.11, { octaves: 3 }) * 0.5 + 0.5) * 255
-        const dx = (at(i + 2, j) - at(i - 2, j)) * size * 0.11
-        const dy = (at(i, j + 2) - at(i, j - 2)) * size * 0.11
+        const dx = (slope(i + 2, j) - slope(i - 2, j)) * size * 0.11
+        const dy = (slope(i, j + 2) - slope(i, j - 2)) * size * 0.11
         const k = 1 / Math.sqrt(dx * dx + dy * dy + 1)
         data[o + 2] = clamp(-dx * k * 0.5 + 0.5, 0, 1) * 255
         data[o + 3] = clamp(-dy * k * 0.5 + 0.5, 0, 1) * 255

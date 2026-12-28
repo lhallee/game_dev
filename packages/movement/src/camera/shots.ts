@@ -168,7 +168,7 @@ export function bossIntro(
     reveal?: (player?: 'left' | 'right') => void
     /** Meters from its middle to its furthest limb or snout. For anything longer than it's tall, or the camera would start under its belly. */
     reach?: number
-    /** Where its head is right now, if that's not above its middle. */
+    /** Where its head is right now, if that's not above its middle. The camera follows it, and stands where it's looking. */
     head?: () => Vector3
     /** Meters from its feet to its highest point, if that's more than it is tall for locking on. */
     top?: number
@@ -188,9 +188,10 @@ export function bossIntro(
   const feet = center.y - half
   const player = cam.target === null ? undefined : world.get(cam.target, Transform)
 
-  // Where it faces, flattened. Its face is what we want to see.
+  // Its face is what we want to see. Most turn to whoever comes, but something that lies asleep may look the other way.
   const ahead = new Vector3(0, 0, -1).applyQuaternion(t.viewQuaternion).setY(0)
-  if (player) ahead.subVectors(player.viewPosition, t.viewPosition).setY(0)
+  if (o.head && hypot(head.x - center.x, head.z - center.z) > half * 0.5) ahead.subVectors(head, center).setY(0)
+  else if (player) ahead.subVectors(player.viewPosition, t.viewPosition).setY(0)
   if (ahead.lengthSq() < 0.01) ahead.set(0, 0, 1)
   ahead.normalize()
   const side = new Vector3(-ahead.z, 0, ahead.x)
@@ -222,15 +223,17 @@ export function bossIntro(
     return () => now.copy(who.viewPosition).add(off)
   }
 
-  /** Which shoulder of the player the last shot looks over. */
+  const headNow: Anchor = o.head ?? beside(t, head)
+  /** Which shoulder of the player the last shot looks over. Settled for good when the name appears, which goes on the other side. */
   let way = sign
+  let settle = () => {}
   const near = Math.max(half * 1.5, 1.4, reach + half * 0.5)
   const shots: Shot[] = [
     {
       from: beside(t, clear(place(far * 0.8, far * 0.3 * sign, Math.max(0.35, half * 0.16)))),
       to: beside(t, clear(place(far * 0.72, far * 0.24 * sign, Math.max(0.5, half * 0.3)))),
       look: beside(t, center.clone().setY(feet + half * 0.5)),
-      lookTo: beside(t, head),
+      lookTo: headNow,
       seconds: seconds * 0.38,
       fov: 38,
       dutch: 5 * sign,
@@ -241,20 +244,23 @@ export function bossIntro(
     {
       from: beside(t, clear(place(near, near * 0.95 * sign, half * 1.62))),
       to: beside(t, clear(place(near * 1.15, near * 0.35 * sign, half * 1.7))),
-      look: beside(t, head),
+      look: headNow,
       seconds: seconds * 0.27,
       fov: 33,
       fovTo: 30,
       handheld: 0.8,
-      begin: () => o.reveal?.(player && (way > 0 ? 'right' : 'left')),
+      begin: () => {
+        settle()
+        o.reveal?.(player && (way > 0 ? 'right' : 'left'))
+      },
     },
   ]
   if (player) {
     const p = player.viewPosition
     // The player's own camera waits behind the cut, already facing it.
     const face = () => cam.face(yawOf(t.viewPosition.x - p.x, t.viewPosition.z - p.z), 2 * DEG)
-    /** From behind the player and low, so both are in the picture and their sizes compare. */
-    const over = (loyal: number): Pick<Shot, 'from' | 'to' | 'look' | 'fov'> => {
+    /** From behind the player and low, so both are in the picture and their sizes compare. Looks over the better shoulder, unless that's settled. */
+    const over = (settled: boolean): Pick<Shot, 'from' | 'to' | 'look' | 'fov'> => {
       const middle = (focusOf(cam, boss) ?? box).center.clone()
       const face = o.head?.().clone() ?? middle.clone().setY(middle.y + half * 0.75)
       const floor = middle.y - half
@@ -262,12 +268,13 @@ export function bossIntro(
       if (away.lengthSq() < 0.01) away.copy(ahead)
       away.normalize()
       const across = new Vector3(-away.z, 0, away.x)
+      let aside = 0.9 + half * 0.12
       const stand = (way: number, further = 0) =>
         clear(
           p
             .clone()
             .addScaledVector(away, 3 + half * 0.7 + further)
-            .addScaledVector(across, (0.9 + half * 0.12) * way)
+            .addScaledVector(across, aside * way)
             .setY(p.y + 1.1 + further * 0.57),
           face,
         )
@@ -277,7 +284,9 @@ export function bossIntro(
         const x = (face.x - from.x) * (p.z - from.z) - (face.z - from.z) * (p.x - from.x)
         return Math.min(12 * DEG, Math.abs(x) / (hypot(face.x - from.x, face.z - from.z) * hypot(p.x - from.x, p.z - from.z) || 1))
       }
-      if (apart(-way) > apart(way) + loyal * DEG) way = -way
+      if (!settled && apart(-way) > apart(way) + 2 * DEG) way = -way
+      // It may have walked behind them since. Then step further aside.
+      for (let k = 0; k < 5 && apart(way) < 9 * DEG; k++) aside *= 1.3
       const eye = stand(way)
       // Fit the player's feet at the bottom of the frame and the top of the boss at the top.
       const low = Math.atan2(p.y - 0.15 - eye.y, hypot(p.x - eye.x, p.z - eye.z))
@@ -293,13 +302,14 @@ export function bossIntro(
         fov: clamp((2 * Math.atan(Math.tan(((high - low) / 2) * 1.12) / open)) / DEG, 34, 70),
       }
     }
+    settle = () => void over(false)
     const last: Shot = {
-      ...over(2),
+      ...over(false),
       seconds: seconds * 0.35,
       handheld: 0.3,
       // Both may have moved since the introduction began.
       begin: () => {
-        Object.assign(last, over(6))
+        Object.assign(last, over(true))
         face()
       },
     }
