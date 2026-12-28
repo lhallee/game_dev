@@ -15,6 +15,12 @@ export function foesIn(content: Content): Set<string> {
 }
 export const foeNamed = (id: string): EnemyDef | undefined => enemies.get(id) ?? bosses.get(id)
 
+/** ' Did you mean "x"?', or nothing if no name comes close. */
+export function didYouMean(id: string, all: Iterable<string>): string {
+  const close = [...all].filter((k) => k.includes(id) || id.includes(k) || distance(k, id) <= Math.max(1, id.length / 4))
+  return close.length ? ` Did you mean ${close.slice(0, 3).map(quote).join(' or ')}?` : ''
+}
+
 /**
  * Reads a game's content against what the engine knows, and lists everything
  * it names that doesn't exist: enemies, bodies, movesets, spells, music, and
@@ -27,10 +33,7 @@ export function checkGame(game: Game, def: GameDef, cast: Cast): string[] {
   const anim = game.maybe('anim')
   const hero = def.hero ?? {}
 
-  const near = (id: string, all: Iterable<string>) => {
-    const close = [...all].filter((k) => k.includes(id) || id.includes(k) || distance(k, id) <= Math.max(1, id.length / 4))
-    return close.length ? ` Did you mean ${close.slice(0, 3).map(quote).join(' or ')}?` : ''
-  }
+  const near = didYouMean
   const body = (look: string, who: string) => {
     if (anim && !anim.has(look))
       problems.push(`${who} looks like "${look}", and nothing by that name can be drawn. Make it with defineCharacter or defineCreature.`)

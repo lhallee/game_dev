@@ -4,8 +4,15 @@
  *   pnpm shot rim-lighting                      one demo
  *   pnpm shot rim-lighting --query style=cel    extra URL parameters
  *   pnpm shot rune-circles --at 0.3,0.8,1.4     the same scene at several moments, and a sheet of all of them
- *   pnpm shot --game starter --at 3             a game, three seconds in
+ *   pnpm shot --game starter --at 3             a new game, three seconds in
+ *   pnpm shot --game starter --title            its title screen
  *   pnpm shot --all --thumbs                    every demo, and refresh the gallery's pictures
+ *
+ * --eval runs code in the page first, with `game` in scope. In a game it also has
+ * `kit`, and `ahead(8, 2)`: the ground 8 m in front of the player and 2 m to
+ * their right.
+ *
+ *   pnpm shot --game starter --at 6 --eval "game.service('ai').spawn('raider', ahead(8))"
  *
  * Works without a GPU by using a software WebGPU device. Slow, but exact.
  */
@@ -23,6 +30,7 @@ const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     game: { type: 'string' },
+    title: { type: 'boolean' },
     all: { type: 'boolean' },
     /** Seconds into the scene. Several values, separated by commas, give one image each. */
     at: { type: 'string' },
@@ -32,13 +40,15 @@ const { values: o, positionals } = parseArgs({
     query: { type: 'string', multiple: true, default: [] },
     eval: { type: 'string' },
     out: { type: 'string' },
-    timeout: { type: 'string', default: '150' },
+    /** Seconds. A whole game takes longer to load than a gallery page. */
+    timeout: { type: 'string' },
     thumbs: { type: 'boolean' },
     jobs: { type: 'string', default: '2' },
     quiet: { type: 'boolean' },
   },
 })
 
+const patience = Number(o.timeout ?? (o.game ? 600 : 150))
 const root = resolve(import.meta.dirname, '..')
 const outDir = join(root, '.shots')
 mkdirSync(outDir, { recursive: true })
@@ -62,7 +72,7 @@ process.exit(failed ? 1 : 0)
 async function render(name: string): Promise<boolean> {
   const t0 = Date.now()
   const query = new URLSearchParams([
-    ...(o.game ? [] : [['demo', name]]),
+    ...(!o.game ? [['demo', name]] : o.title ? [] : [['play', '1']]),
     ['shot', '1'],
     ...o.query.flatMap((q) => [...new URLSearchParams(q)]),
   ])
@@ -73,7 +83,7 @@ async function render(name: string): Promise<boolean> {
   })
   const moments = o.at?.split(',').map(Number) ?? [null]
   try {
-    page.setDefaultTimeout(Number(o.timeout) * 1000)
+    page.setDefaultTimeout(patience * 1000)
     let previous = 0
     const taken: { path: string; label: string }[] = []
     for (const at of moments) {
@@ -112,15 +122,15 @@ async function capture({ advance, frames, code }: { advance: number | null; fram
   const gf = (window as any).__gf
   await gf.ready
   const game = gf.game
-  if (code) await new Function('game', 'gf', `return (async () => { ${code} })()`)(game, gf)
+  const ahead = (forward: number, right = 0) => gf.kit.ahead(forward, right)
+  if (code) await new Function('game', 'kit', 'ahead', 'gf', `return (async () => { ${code} })()`)(game, gf.kit, ahead, gf)
   if (!game) return
   game.advance(Math.max(0, advance ?? gf.shotAt ?? 1))
   await (window as any).__gfShow(frames)
 }
 
 function within<T>(work: Promise<T>): Promise<T> {
-  const seconds = Number(o.timeout)
-  return Promise.race([work, new Promise<T>((_, no) => setTimeout(() => no(new Error(`Timed out after ${seconds}s`)), seconds * 1000))])
+  return Promise.race([work, new Promise<T>((_, no) => setTimeout(() => no(new Error(`Timed out after ${patience}s`)), patience * 1000))])
 }
 
 /** Small WebP pictures for the gallery's front page. */

@@ -28,9 +28,24 @@ if (!wanted) {
   })
 }
 
+/** The folder of the whole factory, from the Vite config. */
+declare const __FACTORY__: string
+
+/**
+ * Loads a game's own definitions, so that any page can show them:
+ * `?demo=model-sheet&of=props&only=lantern&with=games/my-game/src/props.ts`.
+ */
+async function bring(files: string[]) {
+  const out: Record<string, unknown> = {}
+  for (const file of files) Object.assign(out, await import(/* @vite-ignore */ `/@fs${__FACTORY__}/${file}`))
+  return out
+}
+
 async function run(name: string) {
   const load = demos[`./demos/${name}.ts`]
   if (!load) throw new Error(`No demo named "${name}"`)
+  // Before the page, since some read what there is as soon as they load.
+  const brought = await bring(params.get('with')?.split(',').filter(Boolean) ?? [])
   const { default: d } = await load()
   document.title = d.title
   tunablesFromQuery(location.search)
@@ -52,6 +67,7 @@ async function run(name: string) {
     game,
     render,
     target,
+    brought,
     look(from, at, fov) {
       render.view.position.set(...from)
       target.set(...at)

@@ -1,3 +1,4 @@
+import { Combatant } from '@gf/combat'
 import { applyTunables, type Entity, Game, MemoryStorage, Order, Player, Transform, yawToDir } from '@gf/core'
 import { Motor, OrbitRig } from '@gf/movement'
 import type { LandService, LandSource, LatLon, Towns } from '@gf/world'
@@ -16,6 +17,7 @@ import { Bodies } from './bodies.ts'
 import { Cast } from './cast.ts'
 import { checkGame } from './check.ts'
 import { keepClear, lane } from './clearings.ts'
+import { bindConsole } from './console.ts'
 import type { GameDef, StartOptions } from './define.ts'
 import { clearFallen } from './feel/fallen.ts'
 import { bindFoes } from './foes.ts'
@@ -25,6 +27,9 @@ import { installModules, installUi, type Screen } from './modules.ts'
 import { Sky } from './sky.ts'
 import { Stage } from './stage.ts'
 import { groundAt } from './who.ts'
+
+/** Meters an hour on foot, for how late it is after traveling. */
+const STROLL = 4500
 
 export type KitState = 'loading' | 'title' | 'playing' | 'fallen' | 'over'
 
@@ -50,7 +55,7 @@ export class Kit {
   private readonly curtain: Curtain
   private readonly clock: PlayClock
   private readonly orbit: OrbitRig | null
-  private readonly ahead: Ahead
+  private readonly soon: Ahead
   private readonly doors: Doorsteps
   /** Counts comings and goings, so whatever was still on its way when the player left does nothing on arrival. */
   private turn = 0
@@ -116,13 +121,14 @@ export class Kit {
     bindFoes(game)
     clearFallen(game)
     keepClear(game, housedPlaces(def, this.land.source))
-    this.ahead = new Ahead(game)
+    this.soon = new Ahead(game)
     bindSettings(game, { quality: o.quality })
     bindHud(game)
     bindMenus(game)
     bindBosses(game, this.bodies)
     this.curtain = bindTalk(game).curtain
-    bindMap(game)
+    bindMap(game, def.world.fastTravel === false ? undefined : (place) => this.depart(place))
+    bindConsole(this)
     bindPhoto(game)
     this.saves = bindSaves(game, this.clock, (slot) => void this.load(slot))
     this.orbit = game.maybe('camera') ? new OrbitRig({ interactive: false }) : null
@@ -162,6 +168,24 @@ export class Kit {
       return { x: p.x, z: p.z }
     }
     return { x: at[0], z: at[1] }
+  }
+  /**
+   * The ground this many meters in front of the player, and to their right.
+   * Front is where the camera looks, or without one where they face. For
+   * tests, tools, and surprises.
+   */
+  ahead(forward: number, right = 0): Vector3 {
+    const e = this.player
+    const p = new Vector3()
+    if (e !== undefined) p.copy(this.game.world.need(e, Transform).position)
+    const turned = e === undefined ? 0 : (this.game.world.get(e, Motor)?.yaw ?? 0)
+    const way = this.game.maybe('camera')?.forward() ?? yawToDir(turned, new Vector3())
+    const length = Math.hypot(way.x, way.z) || 1
+    const [x, z] = [way.x / length, way.z / length]
+    p.x += x * forward - z * right
+    p.z += z * forward + x * right
+    p.y = groundAt(this.game, p.x, p.z, p.y)
+    return p
   }
   private get start() {
     const first = this.def.content?.all('campaign')[0]?.begin?.place
@@ -246,6 +270,48 @@ export class Kit {
     story?.checkpoints.set()
   }
 
+  /**
+   * Take the player somewhere else, behind the loading screen. The clock moves
+   * on by as long as the walk would take, unless `hours` says otherwise.
+   */
+  async travel(to: Parameters<Kit['spot']>[0], o: { hours?: number } = {}): Promise<boolean> {
+    const { game } = this
+    const e = this.player
+    if (e === undefined || this.state !== 'playing') return false
+    const story = game.maybe('story')
+    const from = game.world.need(e, Transform).position.clone()
+    const mine = await this.leave(typeof to === 'string' && story ? story.nameOf(to, 'place') : '')
+    const middle = this.spot(to)
+    await this.doors.learn(middle.x, middle.z)
+    const { x, z } = this.spot(to, true)
+    await this.land.load(x, z, 48)
+    if (mine !== this.turn) return false
+    const yaw = game.world.get(e, Motor)?.yaw ?? 0
+    placeHero(game, this.def.hero ?? {}, x, z, yaw)
+    const hours = o.hours ?? Math.hypot(x - from.x, z - from.z) / STROLL
+    if (hours > 0) story?.clock.advance(hours)
+    this.followPlayer(yaw)
+    this.sky.jump()
+    if (!(await this.show(mine))) return false
+    this.state = 'playing'
+    return true
+  }
+  /** Travel from the map. Not out of a fight, and not in the middle of a scene. */
+  private depart(place: string) {
+    const { game } = this
+    const me = this.player
+    const combat = game.maybe('combat')
+    if (me === undefined) return
+    const here = game.world.need(me, Transform).position
+    const hunted = combat?.near(here, 45, (e) => combat.hostile(e, me) && !game.world.get(e, Combatant)?.dead).length
+    if (hunted || game.maybe('story')?.busy) {
+      const { hud, t } = game.service('ui')
+      hud.toast.emit({ icon: 'warning', title: t('travel.notNow'), tone: 'bad' })
+      return
+    }
+    void this.travel(place)
+  }
+
   /** Continue from a saved game. */
   async load(slot: string): Promise<boolean> {
     const { game } = this
@@ -313,7 +379,7 @@ export class Kit {
       this.cast.gather()
       const me = this.player
       const at = me === undefined ? undefined : game.world.need(me, Transform).position
-      await this.ahead.prepare([...this.bodies.looks(), ...(at ? this.ahead.looksNear(at.x, at.z) : [])])
+      await this.soon.prepare([...this.bodies.looks(), ...(at ? this.soon.looksNear(at.x, at.z) : [])])
       if (mine !== this.turn) return false
       step('shaders', 0.92)
       const render = game.service('render')

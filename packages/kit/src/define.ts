@@ -41,6 +41,8 @@ export interface WorldDef {
    * land brings villages of its own. False for a world without houses.
    */
   towns?: TownsDef | false
+  /** Whether the map can take the player to `safe` places they have found. On unless you turn it off, as a journey might. */
+  fastTravel?: boolean
   seed?: number
 }
 
@@ -103,7 +105,7 @@ export interface GameDef {
   /** Text by language and id, for translations and for changing the engine's own words: `{ fr: { 'pause.quit': 'Quitter' } }`. */
   strings?: Readonly<Record<string, Readonly<Record<string, string>>>>
   settings?: SettingDef[]
-  /** How this game feels: values for tunables, by group. The tuning panel (`?dev`) can copy a session in this form. */
+  /** How this game feels: values for tunables, by group. The tuning panel (backquote key) can copy a session in this form. */
   tuning?: Readonly<Record<string, TuneGroup>>
   credits?: readonly { heading: string; names: readonly { name: string; role?: string }[] }[]
   /** More modules, installed after the usual ones. */

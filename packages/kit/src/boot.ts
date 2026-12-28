@@ -23,7 +23,9 @@ interface Handle {
  *
  * In the address, `?play=1` skips the title screen, `?quality=low` picks a
  * quality level, `?tune=group.key:value` changes a tunable, and `?shot=1` lets
- * a tool decide when time passes.
+ * a tool decide when time passes. The backquote key opens the tuning panel, a
+ * console, and an inspector: always under `pnpm dev`, and with `?dev` in a
+ * built game.
  */
 export function play(def: GameDef): Promise<Kit | null> {
   const query = new URLSearchParams(location.search)
@@ -44,7 +46,9 @@ export function play(def: GameDef): Promise<Kit | null> {
       if (!(canvas instanceof HTMLCanvasElement) || !root)
         throw new Error('index.html needs <canvas id="view"> and <div id="ui">. Copy them from the starter game.')
       const quality = (query.get('quality') as QualityName | null) ?? undefined
-      const kit = await Kit.create(def, { canvas, root, quality, instant: stepped }, { quality, forget: stepped })
+      const env = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
+      const dev = query.has('dev') || !!env?.DEV
+      const kit = await Kit.create(def, { canvas, root, quality, dev, instant: stepped }, { quality, forget: stepped })
       handle.kit = kit
       handle.game = kit.game
       kit.game.service('ui').pointer = kit.game.attachInput(canvas)

@@ -33,6 +33,7 @@ export const kitStrings: StringTable = {
   'cast.channel': 'Hold to keep it going',
   'cast.ritual': 'Hold until every circle is complete',
   'cast.imbue': 'Press to enchant your weapon',
+  'travel.notNow': 'You can’t leave in the middle of this',
   'load.engine': 'Starting up',
   'load.land': 'Drawing the land',
   'load.towns': 'Raising the roofs',

@@ -1,10 +1,10 @@
 import { defineColorScript, ParallaxScene, type RenderService } from '@gf/render'
-import { broadside, builtInScreens, folio, meridian, strike, type UiService, uiModule } from '@gf/ui'
+import { broadside, builtInScreens, folio, meridian, type ScreenDef, strike, type Theme, type UiService, uiModule } from '@gf/ui'
 import { fillSample } from '@gf/ui/sample'
 import type { DemoContext } from '../../demo.ts'
 
-const themes = { folio, strike, broadside, meridian }
-type ThemeName = keyof typeof themes
+const themes: Record<string, Theme> = { folio, strike, broadside, meridian }
+type ThemeName = string
 
 const query = new URLSearchParams(location.search)
 const shooting = query.has('shot')
@@ -31,14 +31,19 @@ export function show(ui: UiService, id: string) {
 /**
  * The interface, filled with a made-up game. From the address:
  * `&theme=folio|strike|broadside|meridian`, `&lang=pseudo|he|…`, `&text=1.4`,
- * `&contrast=1`, `&device=keyboard|gamepad|touch`, `&pad=playstation`.
+ * `&contrast=1`, `&device=keyboard|gamepad|touch`, `&pad=playstation`. Themes
+ * and screens from a game's own files join these: `&with=games/x/src/menus.tsx`.
  */
-export async function uiStage({ game }: DemoContext, o: { screens?: boolean } = {}): Promise<UiService> {
+export async function uiStage({ game, brought }: DemoContext, o: { screens?: boolean } = {}): Promise<UiService> {
+  const things = Object.values(brought)
+  const mine = things.filter(isScreen)
+  for (const t of things.filter(isTheme)) themes[t.id] = t
   const wanted = query.get('theme')
   const theme = known(wanted) ? wanted : 'folio'
   game.attachInput(document.getElementById('view') as HTMLCanvasElement)
   await game.use(uiModule({ theme: themes[theme], root: document.getElementById('ui'), instant: shooting, devTools: !shooting }))
   const ui = game.service('ui')
+  for (const s of mine) ui.screens.define(s)
   fillSample(ui)
   if (query.get('text')) ui.settings.set('accessibility.textSize', Number(query.get('text')))
   if (query.get('contrast')) ui.settings.set('accessibility.highContrast', true)
@@ -46,13 +51,17 @@ export async function uiStage({ game }: DemoContext, o: { screens?: boolean } = 
   if (query.get('pad') === 'playstation') ui.pad.value = 'playstation'
   const device = query.get('device')
   if (device === 'gamepad' || device === 'touch' || device === 'keyboard') game.input.device = device
-  if (!shooting) picker(ui, theme, o.screens ?? false)
+  if (!shooting) picker(ui, theme, o.screens ? [...mine, ...builtInScreens].map((s) => s.id) : [])
   await document.fonts.ready
   return ui
 }
 
+const isObject = (x: unknown): x is object => typeof x === 'object' && x !== null
+const isScreen = (x: unknown): x is ScreenDef => isObject(x) && 'id' in x && 'view' in x
+const isTheme = (x: unknown): x is Theme => isObject(x) && 'id' in x && 'color' in x && 'type' in x
+
 /** Menus for whoever is browsing: which theme, and which screen. */
-function picker(ui: UiService, theme: ThemeName, screens: boolean) {
+function picker(ui: UiService, theme: ThemeName, screens: string[]) {
   const bar = document.createElement('div')
   bar.style.cssText = 'position:absolute;left:50%;top:6px;translate:-50% 0;display:flex;gap:6px;opacity:.55'
   const select = (label: string, options: string[], now: string, pick: (v: string) => void) => {
@@ -67,10 +76,10 @@ function picker(ui: UiService, theme: ThemeName, screens: boolean) {
     bar.append(s)
   }
   select('Theme', Object.keys(themes), theme, (v) => ui.setTheme(themes[v as ThemeName]))
-  if (screens)
+  if (screens.length)
     select(
       'Screen',
-      builtInScreens.map((s) => s.id).filter((id) => id !== 'cutscene'),
+      screens.filter((id) => id !== 'cutscene'),
       query.get('screen') ?? 'inventory',
       (v) => show(ui, v),
     )
@@ -116,7 +125,7 @@ const lights = defineColorScript({
 /** A drowned harbor in flat layers. The left third stays quiet, because that is where titles and menus go. */
 export function coast(render: RenderService, ui: UiService) {
   const colors = render.playColorScript(lights)
-  const follow = () => colors.goTo(known(ui.theme.value.id) ? (ui.theme.value.id as ThemeName) : 'folio')
+  const follow = () => colors.goTo((ui.theme.value.id in lights ? ui.theme.value.id : 'folio') as keyof typeof lights)
   new ParallaxScene(render, {
     fov: 32,
     layers: [

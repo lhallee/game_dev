@@ -10,6 +10,11 @@ export interface DemoContext {
   look(from: [number, number, number], at: [number, number, number], fov?: number): void
   /** The current look-at target, for orbiting. */
   target: Vector3
+  /**
+   * What the files named in the address with `&with=` export. Characters,
+   * props, and other things that register themselves only need to be loaded.
+   */
+  brought: Record<string, unknown>
 }
 
 export interface Demo {

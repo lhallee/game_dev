@@ -12,7 +12,8 @@ ai.spawn('raider', [4, 0, -12], { squad: 'camp' })
 ai.fight('the-orrery', [0, 0, -40], { start: true })
 ```
 
-See it on the gallery's `crowd-ai` and `boss-fight` pages. F2 shows what everyone sees, wants, and is doing.
+See it on the gallery's `crowd-ai` and `boss-fight` pages. F2 there, or `minds` in a game's console, shows what everyone sees, wants,
+and is doing.
 
 ## Make an enemy
 

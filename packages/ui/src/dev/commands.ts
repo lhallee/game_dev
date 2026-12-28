@@ -41,39 +41,59 @@ const readTunable = (path: string) => {
 /** The commands every game starts with. Games add their own with `ui.command(name, help, run)`. */
 export function addDevCommands(ui: UiService, themes: Record<string, () => Promise<unknown>> = {}) {
   const { game } = ui
-  const add = (name: string, help: string, run: (args: string[]) => unknown) => {
-    if (!ui.commands.has(name)) ui.command(name, help, run)
+  const add = (name: string, help: string, run: (args: string[]) => unknown, offer?: () => readonly string[]) => {
+    if (!ui.commands.has(name)) ui.command(name, help, run, offer)
   }
   add('help', 'List commands', () => [...ui.commands].map(([n, c]) => `${n.padEnd(10)} ${c.help}`).join('\n'))
-  add('get', 'get <path>: read tunables whose path contains the text', ([q = '']) => {
-    const found = tunablePaths().filter((p) => p.includes(q))
-    return found.length
-      ? found
-          .slice(0, 40)
-          .map((p) => `${p} = ${readTunable(p)}`)
-          .join('\n')
-      : `No tunable matches "${q}"`
-  })
-  add('set', 'set <path> <value>: change a tunable', ([path, value]) => {
-    if (!path || value === undefined) throw new Error('Usage: set <path> <value>')
-    setTunable(path, parseValue(value))
-    return `${path} = ${readTunable(path)}`
-  })
+  add(
+    'get',
+    'get <path>: read tunables whose path contains the text',
+    ([q = '']) => {
+      const found = tunablePaths().filter((p) => p.includes(q))
+      return found.length
+        ? found
+            .slice(0, 40)
+            .map((p) => `${p} = ${readTunable(p)}`)
+            .join('\n')
+        : `No tunable matches "${q}"`
+    },
+    tunablePaths,
+  )
+  add(
+    'set',
+    'set <path> <value>: change a tunable',
+    ([path, value]) => {
+      if (!path || value === undefined) throw new Error('Usage: set <path> <value>')
+      setTunable(path, parseValue(value))
+      return `${path} = ${readTunable(path)}`
+    },
+    tunablePaths,
+  )
   add('changes', 'Print the tunables you changed, as a preset', () => JSON.stringify(changedTunables(), null, 2))
   add('reset', 'Put every tunable back', () => {
     resetTunables()
     return 'Everything is back to its default'
   })
   add('screens', 'List screens', () => ui.screens.ids.join('  '))
-  add('open', 'open <screen> [json]: open a screen', ([id, props]) => {
-    if (!id || !ui.screens.definition(id)) throw new Error(`No screen called "${id ?? ''}". Try: screens`)
-    ui.screens.open(id, props ? JSON.parse(props) : {})
-  })
+  add(
+    'open',
+    'open <screen> [json]: open a screen',
+    ([id, props]) => {
+      if (!id || !ui.screens.definition(id)) throw new Error(`No screen called "${id ?? ''}". Try: screens`)
+      ui.screens.open(id, props ? JSON.parse(props) : {})
+    },
+    () => ui.screens.ids,
+  )
   add('close', 'Close every screen', () => ui.screens.closeAll())
-  add('setting', 'setting <id> [value]: read or change a setting', ([id = '', value]) => {
-    if (value !== undefined) ui.settings.set(id, parseValue(value) as never)
-    return `${id} = ${ui.settings.text(id)}`
-  })
+  add(
+    'setting',
+    'setting <id> [value]: read or change a setting',
+    ([id = '', value]) => {
+      if (value !== undefined) ui.settings.set(id, parseValue(value) as never)
+      return `${id} = ${ui.settings.text(id)}`
+    },
+    () => [...ui.settings.defs.keys()],
+  )
   add('speed', 'speed <n>: run the game slower or faster', ([n]) => {
     if (n !== undefined) game.time.baseScale = Number(n)
     return `Speed is ${game.time.baseScale}`
@@ -128,16 +148,7 @@ export async function runCommand(ui: UiService, line: string): Promise<{ text: s
 export function complete(ui: UiService, line: string): string[] {
   const parts = line.split(/\s+/)
   const last = parts[parts.length - 1] ?? ''
-  const pool =
-    parts.length <= 1
-      ? [...ui.commands.keys()]
-      : parts[0] === 'open'
-        ? ui.screens.ids
-        : parts[0] === 'set' || parts[0] === 'get'
-          ? tunablePaths()
-          : parts[0] === 'setting'
-            ? [...ui.settings.defs.keys()]
-            : []
+  const pool = parts.length <= 1 ? [...ui.commands.keys()] : parts.length === 2 ? (ui.commands.get(parts[0])?.offer?.() ?? []) : []
   return pool
     .filter((p) => p.startsWith(last) || (last.length > 1 && p.includes(last)))
     .sort((a, b) => Number(b.startsWith(last)) - Number(a.startsWith(last)))

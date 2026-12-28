@@ -43,7 +43,7 @@ Every feel number is registered with `tune('path', {...})`.
 pnpm shot --game <slug> --query "tune=movement.air.gravity:26"    # try without editing
 ```
 
-- Find names by searching for `tune('` in the package, or in the in-game tuning panel (`?dev`).
+- Find names by searching for `tune('` in the package. A person can press the backquote key in the game for sliders, and copy what they changed.
 - Move by at least 20%. Smaller changes are hard to feel, and overshooting tells you the direction is right.
 - If two numbers seem tied together, look for the ratio that matters, such as jump height to body height.
 

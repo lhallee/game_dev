@@ -26,6 +26,8 @@ export interface Screen {
   quality?: QualityName
   /** Finish interface animations at once, for screenshots. */
   instant?: boolean
+  /** Tuning panel, console, and inspector, on the backquote key. */
+  dev?: boolean
 }
 
 /** The menus. They depend on nothing else, so a loading screen can cover everything that follows. */
@@ -33,7 +35,13 @@ export async function installUi(game: Game, def: GameDef, screen: Screen | null)
   game.strings.add('en', kitStrings)
   for (const [language, table] of Object.entries(def.strings ?? {})) game.strings.add(language, table)
   await game.use(
-    uiModule({ theme: def.look?.theme ?? folio, root: screen?.root ?? null, settings: def.settings, instant: screen?.instant }),
+    uiModule({
+      theme: def.look?.theme ?? folio,
+      root: screen?.root ?? null,
+      settings: def.settings,
+      instant: screen?.instant,
+      devTools: screen?.dev,
+    }),
   )
 }
 

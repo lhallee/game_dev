@@ -114,7 +114,7 @@ export class UiService {
    */
   project: (p: WorldPoint) => { x: number; y: number } | null
   /** Commands for the developer console, by name. */
-  readonly commands = new Map<string, { help: string; run: (args: string[]) => unknown }>()
+  readonly commands = new Map<string, { help: string; run: (args: string[]) => unknown; offer?: () => readonly string[] }>()
   private readonly frames = new Set<(dt: number) => void>()
   private readonly repeater = new Repeater()
 
@@ -196,8 +196,9 @@ export class UiService {
     return codeForAction(this.game.input.bindings, action, device)
   }
 
-  command(name: string, help: string, run: (args: string[]) => unknown) {
-    this.commands.set(name, { help, run })
+  /** Add a command to the developer console. `offer` lists what Tab can fill in after the name. */
+  command(name: string, help: string, run: (args: string[]) => unknown, offer?: () => readonly string[]) {
+    this.commands.set(name, { help, run, offer })
   }
 
   /** @internal */
