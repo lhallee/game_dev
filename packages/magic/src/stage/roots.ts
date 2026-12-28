@@ -58,6 +58,17 @@ export interface StrandOptions {
 const LEAF = 1
 const SPRAY = 2
 const BLOSSOM = 3
+const LANTERN = 4
+
+/** Outline of a lantern flower: radius, and how far below its stalk, in meters. */
+const BELL = [
+  [0.02, 0],
+  [0.1, 0.05],
+  [0.155, 0.17],
+  [0.14, 0.29],
+  [0.105, 0.36],
+  [0.15, 0.42],
+] as const
 
 const c = new Vector3()
 const d = new Vector3()
@@ -171,6 +182,55 @@ export class RootBuilder {
     }
   }
 
+  /**
+   * A flower full of light, hanging from a stalk as tall as `height`. `foot` is
+   * where the stalk leaves the wood, and `lean` the level way it bows.
+   */
+  lantern(foot: Vector3, lean: Vector3, height: number, when: number, seed: number) {
+    // Up, over, and a little down again.
+    const bow = (t: number, out: Vector3) => {
+      out.copy(foot).addScaledVector(lean, height * 0.6 * t * t)
+      out.y += height * Math.sin(t * 2.1)
+      return out
+    }
+    this.strand({
+      at: bow,
+      radius: (t) => 0.034 * (1 - 0.6 * t),
+      when: (t) => when + t * 0.03,
+      length: height * 1.4,
+      rings: 9,
+      around: 5,
+      seed,
+    })
+    const hang = bow(1, new Vector3())
+    const sides = 7
+    const first = this.pos.length / 3
+    const kind = LANTERN + hash01(seed, 9) * 0.9
+    BELL.forEach(([r, down], i) => {
+      for (let j = 0; j <= sides; j++) {
+        const q = (j / sides) * Math.PI * 2
+        n.set(Math.cos(q), 0, Math.sin(q))
+        this.corner(
+          c
+            .copy(hang)
+            .addScaledVector(n, r)
+            .setY(hang.y - down),
+          n,
+          j / sides,
+          i / (BELL.length - 1),
+          hang,
+          when + 0.04,
+          kind,
+        )
+      }
+    })
+    for (let i = 0; i < BELL.length - 1; i++)
+      for (let j = 0; j < sides; j++) {
+        const k = first + i * (sides + 1) + j
+        this.index.push(k, k + 1, k + sides + 1, k + 1, k + sides + 2, k + sides + 1)
+      }
+  }
+
   private corner(p: Vector3, normal: Vector3, u: number, w: number, from: Vector3, when: number, kind: number) {
     this.pos.push(p.x, p.y, p.z)
     this.normal.push(normal.x, normal.y, normal.z)
@@ -215,13 +275,17 @@ export function rootMaterial(magic: Magic): SurfaceMaterial {
   if (made) return made
   const kind = varying(attribute('kind', 'float'))
   const isLeaf = kind.greaterThan(0.5)
-  const isSpray = kind.greaterThan(1.95)
-  const isBlossom = kind.greaterThan(2.95)
+  const isLantern = kind.greaterThan(3.95)
+  const isSpray = kind.greaterThan(1.95).and(isLantern.not())
+  const isBlossom = kind.greaterThan(2.95).and(isLantern.not())
   const st = uv()
   const m = new SurfaceMaterial({
     roughness: 0.9,
     side: THREE.DoubleSide,
-    traits: { rim: 0.3, translucency: isLeaf.select(isBlossom.select(vec3(0.5, 0.42, 0.3), vec3(0.2, 0.34, 0.05)), vec3(0)) },
+    traits: {
+      rim: 0.3,
+      translucency: isLeaf.select(isBlossom.or(isLantern).select(vec3(0.5, 0.42, 0.3), vec3(0.2, 0.34, 0.05)), vec3(0)),
+    },
   })
   m.name = 'magic:roots'
   const surfaces = game.maybe('surfaces')
@@ -272,7 +336,8 @@ export function rootMaterial(magic: Magic): SurfaceMaterial {
   const shade = kind.fract().div(0.9)
   const blade = mix(vec3(0.03, 0.085, 0.018), vec3(0.17, 0.27, 0.045), shade.mul(isSpray.select(along.mul(0.35).add(0.75), 1)).add(vein))
   const petal = mix(vec3(0.62, 0.5, 0.3), vec3(0.95, 0.88, 0.72), along)
-  const alive = isLeaf.select(isBlossom.select(petal, blade), mix(base, green, moss.mul(0.85)))
+  const paper = mix(vec3(0.12, 0.2, 0.04), vec3(0.85, 0.6, 0.28), smoothstep(0.05, 0.4, st.y))
+  const alive = isLeaf.select(isLantern.select(paper, isBlossom.select(petal, blade)), mix(base, green, moss.mul(0.85)))
   m.colorNode = mix(alive, vec3(0.012, 0.01, 0.009), char.mul(0.94))
   m.roughnessNode = isLeaf.select(float(0.55), float(0.92))
   const lit = transformNormalToView(normalGeometry)
@@ -281,7 +346,14 @@ export function rootMaterial(magic: Magic): SurfaceMaterial {
   if (surfaces) m.aoNode = null
 
   // New wood glows with the force that raised it. Burning wood glows from its cracks.
-  const fresh = varying(smoothstep(0.16, 0.0, past).mul(smoothstep(0, 0.02, past)))
+  // A lantern lights up once it has opened, and breathes.
+  const breath = sin(beat.mul(0.9).add(root.x.add(root.z).mul(1.7)))
+    .mul(0.16)
+    .add(1)
+  const glowing = varying(vec2(smoothstep(0.16, 0.0, past).mul(smoothstep(0, 0.02, past)), smoothstep(0.02, 0.07, past).mul(breath)))
+  const fresh = glowing.x
+  const ribs = st.x.mul(7).fract().sub(0.5).abs().mul(2)
+  const lamp = vec3(1, 0.66, 0.22).mul(smoothstep(0.08, 0.75, st.y).mul(mix(2.1, 3.1, ribs)))
   const cracks = smoothstep(0.58, 0.72, noiseAt(vec2(st.x.mul(2), st.y.mul(0.6))).z)
     .mul(char)
     .mul(gone.oneMinus())
@@ -289,7 +361,7 @@ export function rootMaterial(magic: Magic): SurfaceMaterial {
   m.emissiveNode = vec3(0.35, 1, 0.22)
     .mul(fresh)
     .mul(0.8)
-    .add(isBlossom.select(vec3(1, 0.82, 0.45).mul(0.22).mul(char.oneMinus()), vec3(0)))
+    .add(isLantern.select(lamp.mul(glowing.y), isBlossom.select(vec3(1, 0.82, 0.45).mul(0.22), vec3(0))).mul(char.oneMinus()))
     .add(vec3(1, 0.26, 0.04).mul(cracks).mul(1.4))
     .mul(display)
   const eaten = noiseAt(vec2(st.x.mul(0.7), st.y.mul(0.4))).x.greaterThan(gone.mul(isLeaf.select(1.7, 1.1)).sub(0.05))

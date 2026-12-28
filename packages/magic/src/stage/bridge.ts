@@ -10,6 +10,10 @@ import { type Grown, type Growth, RootBuilder, rootMaterial } from './roots.ts'
 const HALF = 1.15
 /** Meters per second that roots grow. */
 const PACE = 17
+/** Meters between the flowers that light the way. */
+const LANTERNS = 3.4
+/** Every so many of them casts light on the wood. The others only glow. */
+const CASTS = 3
 
 /**
  * A walkway of braided roots between two places. It grows from the first end
@@ -31,6 +35,8 @@ export class RootBridge implements Grown {
   private readonly boards: StaticHandle[] = []
   private burning = 0
   private fire: Effect[] = []
+  private readonly lamps: { at: Vector3; t: number }[] = []
+  private lit: Effect[] = []
 
   constructor(magic: Magic, by: Entity, from: Vector3, to: Vector3, seed: number, width = 1) {
     this.magic = magic
@@ -63,6 +69,9 @@ export class RootBridge implements Grown {
       const turn = new Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(b, a, Y))
       this.steps.push({ at: a.clone().lerp(b, 0.5), turn, half, t: (i + 0.5) / n })
     }
+    lanternsOf(this.length).forEach(({ t }, i) => {
+      if (i % CASTS === 1) this.lamps.push({ at: this.path.getPointAt(t).setY(this.path.getPointAt(t).y + 1.3), t })
+    })
     const render = magic.game.maybe('render')
     if (!render) return
     const mesh = new THREE.Mesh(braid(this.path, this.length, seed, width), rootMaterial(magic))
@@ -84,6 +93,10 @@ export class RootBridge implements Grown {
         physics.addStatic({ kind: 'box', half: [HALF, 0.16, s.half + 0.06] }, s.at.clone().setY(s.at.y - 0.1), s.turn, { surface: 'wood' }),
       )
     }
+    while (!this.burning && this.lit.length < this.lamps.length && this.lamps[this.lit.length].t < g.front - 0.08) {
+      const fx = this.magic.vfx.spawn({ at: this.lamps[this.lit.length].at, palette: 'gold', seconds: Number.POSITIVE_INFINITY, scale: 1 })
+      this.lit.push(fx.light({ bright: 0.28, reach: 8, priority: 0, enter: 0.7, exit: 0.5 }))
+    }
     if (!this.burning) return
     this.burning += dt
     g.char = clamp(this.burning / 2.5, 0, 1)
@@ -103,6 +116,7 @@ export class RootBridge implements Grown {
   burn() {
     if (this.burning || this.growth.front < 0.2) return
     this.burning = 0.001
+    this.darken()
     for (let i = 0; i < this.steps.length; i += 2) {
       const s = this.steps[i]
       const fx = this.magic.vfx.spawn({ at: s.at, palette: 'fire', seconds: Number.POSITIVE_INFINITY, scale: 1 })
@@ -122,7 +136,13 @@ export class RootBridge implements Grown {
     }
   }
 
+  private darken() {
+    for (const f of this.lit) f.stop(0.5)
+    this.lit = []
+  }
+
   private drop() {
+    this.darken()
     for (const b of this.boards) b.remove()
     this.boards.length = 0
     this.steps.length = 0
@@ -140,6 +160,12 @@ export class RootBridge implements Grown {
 }
 
 const Y = new Vector3(0, 1, 0)
+
+/** Where lantern flowers grow, by share of the way: left and right in turn. */
+function lanternsOf(length: number): { t: number; side: number }[] {
+  const n = Math.max(3, Math.round(length / LANTERNS))
+  return Array.from({ length: n }, (_, i) => ({ t: (i + 0.5) / n, side: i % 2 ? 1 : -1 }))
+}
 
 interface Strand {
   /** Where it runs beside the path, and how far above it, by share of the way. */
@@ -232,6 +258,18 @@ function braid(path: CatmullRomCurve3, length: number, seed: number, width: numb
       out.multiplyScalar(size * 1.5).addScaledVector(along, (h(l, si + 73) - 0.5) * size * 2)
       roots.leaf(c.clone(), out.clone(), size, t * 0.94 + 0.07 + h(l, si + 74) * 0.08, h(l, si + 75))
     }
+  })
+  // Lanterns bow the way the bridge leads, and a little outward, clear of whoever walks here.
+  const lean = new Vector3()
+  lanternsOf(length).forEach(({ t, side: e }, i) => {
+    const rail = strands[deck + (e < 0 ? 0 : 3) + 1]
+    center(rail, t, c)
+    lean
+      .copy(along)
+      .addScaledVector(side, e * 0.55)
+      .setY(0)
+      .normalize()
+    roots.lantern(c.clone(), lean.clone(), 0.85 + h(i, 90) * 0.4, t * 0.94 + 0.07, seed + 200 + i)
   })
   return roots.build()
 }

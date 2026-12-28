@@ -3,7 +3,7 @@ import { at } from '@gf/core'
 import { Breakable, towerPlan } from '@gf/physics'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { castBody, castTime, GreatTree, type Grove, type Tree } from '../src/index.ts'
+import { castBody, castTime, GreatTree, type Grove, RootBridge, type Tree } from '../src/index.ts'
 import { realWorld, until } from './world.ts'
 
 /** Trees that only keep notes. */
@@ -181,6 +181,29 @@ describe('spells that answer the world', { timeout: 60_000 }, () => {
 
     w.magic.paint(0, -16.5, 3, { heat: 1 })
     expect(until(w.game, 14, () => great.done)).toBe(true)
+    w.game.dispose()
+  })
+
+  it('Root Bridge carries weight, lights the way, and goes dark as it burns', async () => {
+    const w = await realWorld()
+    const physics = w.game.service('physics')
+    const middle = () => physics.raycast(new Vector3(0, 9, -17), new Vector3(0, -1, 0), 20)?.point.y ?? 0
+    // Everything else the spell shows ends by itself.
+    const lamps = () =>
+      w.magic.vfx.active.filter((f) => f.palette === 'gold' && f.seconds === Number.POSITIVE_INFINITY && !f.stopping).length
+    w.magic.cast(w.hero, 'root-bridge', { point: new Vector3(0, 0, -32), direction: new Vector3(0, 0, -1) })
+    w.game.advance(castTime(w.magic.spell('root-bridge')) + 0.5)
+    const [bridge] = w.magic.grown.filter((g) => g instanceof RootBridge)
+    const early = lamps()
+    expect(until(w.game, 4, () => bridge.near(new Vector3(0, 0, -32)) < 2 && middle() > 1)).toBe(true)
+    w.game.advance(bridge.takes)
+    expect(lamps()).toBeGreaterThan(early)
+    expect(lamps()).toBeLessThan(6)
+
+    w.magic.paint(0, -3, 3, { heat: 1 })
+    expect(until(w.game, 14, () => bridge.done)).toBe(true)
+    expect(lamps()).toBe(0)
+    expect(middle()).toBeLessThan(0.1)
     w.game.dispose()
   })
 

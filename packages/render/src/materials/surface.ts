@@ -11,6 +11,7 @@ import {
   exp,
   F_Schlick,
   float,
+  length,
   luminance,
   max,
   metalness,
@@ -73,6 +74,19 @@ export const surfaceSun: { shadow: SunShadow | null; color: N; direction: N; sky
   sky: uniform(new THREE.Color(0, 0, 0)),
 }
 
+const lampSizes = new WeakMap<THREE.Light, N>()
+
+/**
+ * Radius of a lamp's source in meters. Set its `value` for lamps larger than a
+ * candle. Smooth things mirror the source, so a strong light that is small shows
+ * up in water and wet stone as a spark, brighter than the lamp itself.
+ */
+export function lampSize(light: THREE.Light): { value: number } {
+  let size = lampSizes.get(light)
+  if (!size) lampSizes.set(light, (size = uniform(0.06)))
+  return size
+}
+
 /** Combed fibers: hair, fur, silk, a horse's tail. They shine in a ring across the strands instead of a spot. */
 export interface Strands {
   /** Direction the fibers run, in view space. Leave it out if the texture's V axis runs along them. */
@@ -126,7 +140,11 @@ interface DirectLight {
   lightDirection: N
   lightColor: N
   reflectedLight: any
-  lightNode?: { light?: THREE.Light & { isDirectionalLight?: boolean } }
+  lightNode?: {
+    light?: THREE.Light & { isDirectionalLight?: boolean; isPointLight?: boolean; isSpotLight?: boolean }
+    /** From the surface to the light, in view space. */
+    getLightVector(builder: any): N
+  }
 }
 
 class SurfaceLightingModel extends PhysicalModel {
@@ -207,7 +225,12 @@ class SurfaceLightingModel extends PhysicalModel {
     // Let the physical model produce its highlights, clearcoat, sheen, and anisotropy.
     const before = reflectedLight.directDiffuse.toVar()
     const specBefore = reflectedLight.directSpecular.toVar()
+    const own = roughness.toVar()
+    const ball = this.ballOf(data, builder)
+    if (ball) roughness.assign(sqrt(max(own, 0.045).pow2().add(ball).min(1)))
     super.direct(data, builder)
+    const blunt = max(roughness, 0.045).toVar()
+    if (ball) roughness.assign(own)
     reflectedLight.directDiffuse.assign(before)
     let spec = reflectedLight.directSpecular.sub(specBefore).toVar()
     const graphic = s.specularCel.mul(cel)
@@ -215,7 +238,7 @@ class SurfaceLightingModel extends PhysicalModel {
     else {
       // A graphic highlight keeps the energy but gives it an edge, at a fixed share of the brightest it could be.
       // Brushed surfaces spread the same light over a streak, so their brightest is dimmer.
-      const across = max(roughness, 0.045).pow2()
+      const across = blunt.pow2()
       const wide = this.brushed ? max(alphaT, across) : across
       const peak = float(1 / (4 * Math.PI)).div(across.mul(wide))
       const level = luminance(spec).div(
@@ -227,7 +250,7 @@ class SurfaceLightingModel extends PhysicalModel {
         ),
       )
       // On rough ground the highlight is as wide as the ground itself, so its edge would be a line across the scene.
-      const crisp = smoothstep(0.85, 0.5, roughness)
+      const crisp = smoothstep(0.85, 0.5, blunt)
       spec = mix(spec, spec.mul(smoothstep(0.05, 0.16, level).mul(1.25)), graphic.mul(crisp))
     }
     reflectedLight.directSpecular.assign(specBefore.add(spec))
@@ -246,6 +269,13 @@ class SurfaceLightingModel extends PhysicalModel {
           .mul(rim * 0.42),
       )
     }
+  }
+
+  /** How much a lamp's size widens its highlight, seen from here. Nothing for the sun, which is too far to matter. */
+  private ballOf(data: DirectLight, builder: any): N | null {
+    const light = data.lightNode?.light
+    if (!data.lightNode || !(light?.isPointLight || light?.isSpotLight)) return null
+    return (lampSize(light) as N).div(max(length(data.lightNode.getLightVector(builder)), 1e-3).mul(2))
   }
 
   /**

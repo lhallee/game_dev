@@ -1,5 +1,5 @@
 import { hypot } from '@gf/core'
-import type { RenderService } from '@gf/render'
+import { lampSize, type RenderService } from '@gf/render'
 import { Color, type Vector3 } from 'three'
 import * as THREE from 'three/webgpu'
 import { SWELL } from './mood.ts'
@@ -92,6 +92,8 @@ export class LightPool {
       const near = r.bright * shade.display.value * (r.reach * 0.33) ** 2
       l.intensity = near * Math.PI
       l.distance = r.reach
+      // At this size, a mirror shows it about as bright as the glow that casts it.
+      lampSize(l).value = r.reach * 0.1
       shade.lampAt[i].set(l.position.x, l.position.y, l.position.z, 1 / r.reach ** 2)
       shade.lampColor[i].set(r.color.r * near, r.color.g * near, r.color.b * near, (r.reach * 0.1) ** 2)
     }

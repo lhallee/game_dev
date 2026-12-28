@@ -111,7 +111,7 @@ export const candleToSun = defineSpell({
 })
 
 function sunburst(c: Cast, l: Landing) {
-  const fx = c.fx({ at: l.at, normal: l.normal, seconds: 3.2 })
+  const fx = c.fx({ at: l.at, normal: l.normal, seconds: 4 })
   crack(fx, 12, { at: [0, 1.4, 0] })
   shock(fx, 10, 0.5)
   kick(fx, 5.5)
@@ -147,6 +147,79 @@ function sunburst(c: Cast, l: Landing) {
       [1, 1, 'sineIn'],
     ],
   })
+    // The sun stands up out of its own blast: a pillar far taller than the fire is wide.
+    .billow({
+      count: 20,
+      form: 'column',
+      height: 11,
+      delay: 0.06,
+      life: 1.9,
+      spread: [
+        [0, 0.5],
+        [0.3, 1.1, 'expoOut'],
+        [1, 1.5],
+      ],
+      size: [
+        [0, 0.4],
+        [0.18, 1.7, 'expoOut'],
+        [1, 2.1],
+      ],
+      rise: [
+        [0, -4],
+        [0.2, 0.4, 'expoOut'],
+        [1, 2.4],
+      ],
+      heat: [
+        [0, 1],
+        [0.16, 0.92],
+        [0.45, 0.46],
+        [0.75, 0.1],
+        [1, 0],
+      ],
+      smoke: 'soot',
+      erode: [
+        [0, 0],
+        [0.45, 0.04],
+        [1, 1, 'sineIn'],
+      ],
+      stagger: 0.14,
+    })
+    // What the fire turns into starts inside it and outlives it.
+    .billow({
+      count: 18,
+      form: 'cap',
+      delay: 0.3,
+      life: 3.4,
+      roll: 0.5,
+      spread: [
+        [0, 0.8],
+        [0.3, 2.6, 'cubicOut'],
+        [1, 3.6],
+      ],
+      size: [
+        [0, 0.5],
+        [0.25, 1.7, 'cubicOut'],
+        [1, 2.3],
+      ],
+      rise: [
+        [0, 5],
+        [0.3, 10.5, 'cubicOut'],
+        [1, 13],
+      ],
+      heat: [
+        [0, 0.8],
+        [0.14, 0.5],
+        [0.34, 0.1],
+        [1, 0],
+      ],
+      smoke: 'soot',
+      erode: [
+        [0, 0],
+        [0.4, 0.1],
+        [1, 1, 'sineIn'],
+      ],
+      wind: 0.4,
+    })
     .ring({ style: 'line', radius: rush(15, 0.04), width: 0.05, life: 0.7, erode: gone })
     .flames({
       count: 30,
