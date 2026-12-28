@@ -48,12 +48,10 @@ describe('land that is not solid yet', () => {
       const cells = 64
       const heights = new Float32Array((cells + 1) ** 2)
       for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) heights[j * (cells + 1) + i] = height(i * 2 - 64, j * 2 - 64)
-      return lab.game
-        .service('physics')
-        .addStatic({ kind: 'heightfield', cells, size: 128, heights }, new Vector3(0, 0, 0), null, {
-          layer: Layer.terrain,
-          surface: 'grass',
-        })
+      return lab.game.service('physics').addStatic({ kind: 'heightfield', cells, size: 128, heights }, new Vector3(0, 0, 0), null, {
+        layer: Layer.terrain,
+        surface: 'grass',
+      })
     }
     return { lab, harden, above: () => lab.feet.y - height(lab.feet.x, lab.feet.z) }
   }
