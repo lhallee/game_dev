@@ -6,6 +6,7 @@ import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
 import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import * as THREE from 'three/webgpu'
 import type { Environment } from '../environment.ts'
+import { inkless } from '../materials/surface.ts'
 import type { Quality } from '../quality.ts'
 import { planarShare } from '../reflection.ts'
 import type { SunShadow } from '../sky/sun-shadow.ts'
@@ -97,6 +98,9 @@ export interface ScreenUniforms {
 const overlay = new THREE.BlendMode(THREE.CustomBlending)
 overlay.blendSrc = THREE.OneFactor
 overlay.blendDst = THREE.OneMinusSrcAlphaFactor
+
+/** How far below zero the emissive image goes where ink lines stay away. Small, so reading between two pixels doesn't darken a glow. */
+const NO_INK = 0.01
 
 /** What the environment contributes to the frame. Menus and other bare scenes leave it out. */
 export interface SkyInputs {
@@ -342,7 +346,8 @@ export class FramePipeline {
     const outputs: Record<string, N> = {
       output,
       normal: over(vec3(packNormal(normalView), roughness)),
-      emissive: vec4(emissive, output.a),
+      // Just below zero marks what ink lines leave alone.
+      emissive: vec4(emissive.sub(inkless.mul(NO_INK)), output.a),
     }
     if (moving) outputs.velocity = over(vec3(velocity, mirror))
     const targets = mrt(outputs)
@@ -521,7 +526,9 @@ export class FramePipeline {
         const n1 = normalAt.sample(screenUV.add(o1)).sub(normalAt.sample(screenUV.sub(o1)))
         const n2 = normalAt.sample(screenUV.add(o2)).sub(normalAt.sample(screenUV.sub(o2)))
         const dn = dot(n1, n1).add(dot(n2, n2))
-        const edge = max(smoothstep(0.02, 0.08, dz.div(max(z, 1e-5))), smoothstep(0.35, 0.9, dn))
+        const plain = (o: N) => step(emissiveTex.sample(screenUV.add(o)).r, NO_INK / -4)
+        const free = plain(vec2(0, 0)).max(plain(o1)).max(plain(o1.negate())).max(plain(o2)).max(plain(o2.negate()))
+        const edge = max(smoothstep(0.02, 0.08, dz.div(max(z, 1e-5))), smoothstep(0.35, 0.9, dn)).mul(free.oneMinus())
         // Distant lines clutter the picture, so let them fade.
         const near = smoothstep(900, 60, z)
         c.rgb.assign(mix(c.rgb, g.outlineColor.mul(luminance(c.rgb).mul(0.4).add(0.02)), edge.mul(near).mul(g.outlineOpacity)))
@@ -545,7 +552,7 @@ export class FramePipeline {
     const source = Fn(() => {
       const c = hdrTex.sample(screenUV).rgb.mul(g.exposure)
       const over = max(luminance(c).sub(g.bloomThreshold), 0).div(max(luminance(c), 1e-3))
-      const e = emissiveTex.sample(screenUV).rgb.mul(g.exposure)
+      const e = max(emissiveTex.sample(screenUV).rgb, 0).mul(g.exposure)
       return vec4(min(c.mul(over).add(e.mul(0.6)), vec3(24)), 1)
     })()
     const bloomPass = bloom(source as any, 1, 0.5, 0) as any

@@ -45,7 +45,7 @@ material.colorNode = Fn(() => {
 | Leaves and grass with borrowed normals | `side: DoubleSide` and `normalNode = normalViewGeometry`, or three flips the normal on back faces |
 | Glow | `emissiveNode`. Bloom starts at 1.6 and up. Multiply by `env.u.display`, or the automatic exposure makes it blinding by day and dull at night |
 | Cutouts | `opacityNode` with `alphaTest`, or `maskNode` |
-| How light behaves | `traits` on `SurfaceMaterial`: rim, translucency, scatter, strands, wrap, cel, mirror |
+| How light behaves | `traits` on `SurfaceMaterial`: rim, translucency, scatter, strands, wrap, cel, mirror, ink |
 | The whole picture | `render.pipeline.addStage(name, order, (hdr, ctx) => newHdr)`, before bloom. `ctx` has depth, normals (`ctx.normalAt.sample(uv)`), glow, and velocity |
 | Particles, culling, simulation | `Fn(() => {...})().compute(count)`, run with `renderer.compute` before drawing |
 

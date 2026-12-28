@@ -21,6 +21,7 @@ import {
   positionViewDirection,
   positionWorld,
   pow,
+  property,
   roughness,
   saturate,
   smoothstep,
@@ -59,6 +60,9 @@ export function applyStyleUniforms(s: StyleProfile) {
   u.rimPower.value = s.rim.power
   u.rimColor.value.set(s.rim.color)
 }
+
+/** 1 on surfaces that ink lines must leave alone. See `SurfaceTraits.ink`. */
+export const inkless: N = property('float', 'Inkless')
 
 /** The key light without its shadow, for light that travels through things. The render service sets it. */
 export const surfaceSun: { shadow: SunShadow | null; color: N; direction: N } = {
@@ -100,6 +104,8 @@ export interface SurfaceTraits {
   wrap?: number
   /** A planar mirror for still water, ice, and polished floors. Make one with `render.addMirror(mesh)`. */
   mirror?: PlanarReflection
+  /** False keeps ink lines off it, in styles that draw them. For grass and other fine things, where lines are only noise. */
+  ink?: boolean
 }
 
 // three's types don't cover the lighting model's internals, so describe the parts we build on.
@@ -131,6 +137,7 @@ class SurfaceLightingModel extends PhysicalModel {
 
   override start(builder: any) {
     this.lit = float(0).toVar('surfaceLit')
+    if (this.traits.ink === false) inkless.assign(1)
     super.start(builder)
   }
 
@@ -343,7 +350,7 @@ export class SurfaceMaterial extends THREE.MeshPhysicalNodeMaterial {
   }
   override customProgramCacheKey(): any {
     const t = this.traits
-    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}`
+    return `${super.customProgramCacheKey()}|${t.rim}|${t.cel}|${t.wrap}|${t.translucency?.id}|${t.scatter?.id}|${t.scatterDepth}|${t.mirror?.target.texture.id}|${strandKey(t.strands)}|${t.ink}`
   }
   override copy(source: this): this {
     super.copy(source as any)

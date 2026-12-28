@@ -1,9 +1,10 @@
-import { clamp, hash01, lerp, Order, Rng } from '@gf/core'
+import { clamp, hash01, lerp, Rng } from '@gf/core'
 import { type GradeProfile, mixGrades, noiseAt, SurfaceMaterial, styles } from '@gf/render'
 import { abs, attribute, fract, max, mix, positionLocal, positionWorld, sin, smoothstep, vec2, vec3 } from '@gf/render/tsl'
 import * as THREE from 'three/webgpu'
 import { demo } from '../demo.ts'
 import { boat } from './lib/boat.ts'
+import { choices } from './lib/choices.ts'
 import { house } from './lib/house.ts'
 import { color, moving, oak, place, rolling, traveler } from './lib/props.ts'
 import { pool } from './lib/water.ts'
@@ -54,7 +55,8 @@ export default demo({
   title: 'Color grading',
   about: 'The same finished frame, regraded. Color tells the viewer what to feel before anything happens.',
   techniques: ['color-grading'],
-  setup({ game, render, look }) {
+  setup(ctx) {
+    const { game, render, look } = ctx
     // A canal between two rows of houses, with a bridge and a tower beyond.
     pool(render, { size: 150, y: 0, tint: '#17323a', roughness: 0.05, ripple: 0.8, height: 0.03 })
     const at = positionWorld
@@ -230,33 +232,6 @@ export default demo({
     let shown = GRADES[now]
     let from = shown
     let fade = 1
-    const bar = document.createElement('div')
-    bar.style.cssText =
-      'position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:center;gap:10px;padding:0 16px;font:500 11.5px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000c;letter-spacing:.03em'
-    const frames = names.map((name) => {
-      const b = document.createElement('button')
-      b.type = 'button'
-      b.style.cssText = 'all:unset;cursor:pointer;pointer-events:auto;text-align:center;flex:0 1 128px'
-      const picture = document.createElement('img')
-      picture.alt = ''
-      picture.style.cssText =
-        'display:block;width:100%;aspect-ratio:16/9;border-radius:6px;margin-bottom:7px;background:#0006;transition:box-shadow .3s'
-      b.append(picture, name)
-      b.onclick = () => {
-        from = shown
-        fade = 0
-        now = name
-        mark()
-      }
-      bar.append(b)
-      return { name, picture }
-    })
-    const mark = () => {
-      for (const f of frames)
-        f.picture.style.boxShadow = f.name === now ? '0 0 0 2px #fff,0 6px 18px #000a' : '0 0 0 1px #ffffff45,0 4px 12px #0007'
-    }
-    mark()
-    document.getElementById('ui')?.append(bar)
     render.pipeline.setGrade(shown)
     game.system('update', 0, 'grade:fade', () => {
       if (fade >= 1) return
@@ -264,17 +239,15 @@ export default demo({
       shown = mixGrades(from, GRADES[now], fade * fade * (3 - 2 * fade))
       render.pipeline.setGrade(shown)
     })
-    // Take the little pictures from the real thing, once it has settled.
-    let wait = 2
-    game.system('render', Order.render.after, 'grade:frames', () => {
-      if (wait-- !== 0) return
-      const source = render.renderer.domElement
-      for (const f of frames) {
-        render.pipeline.setGrade(GRADES[f.name])
-        render._draw()
-        f.picture.src = source.toDataURL('image/jpeg', 0.8)
-      }
-      render.pipeline.setGrade(shown)
+    choices(ctx, {
+      names,
+      now,
+      show: (name) => render.pipeline.setGrade(GRADES[name]),
+      pick(name) {
+        from = shown
+        fade = 0
+        now = name
+      },
     })
     look([1.15, 2.15, 6.6], [-0.35, 3.5, -16], 50)
   },
