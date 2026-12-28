@@ -53,7 +53,7 @@ git remote add origin <the new repository's URL>
 git push -u origin HEAD:main
 ```
 
-Your game lives in `games/<name>`, and the factory never touches that folder. When the engine improves, bring the changes in with `pnpm factory:sync`.
+Your game lives in `games/<name>`, and the factory never touches that folder. When the engine improves, bring the changes in with `pnpm factory:sync`. The game keeps its own README, and the lockfile is merged for you.
 
 ## What's inside
 

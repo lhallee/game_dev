@@ -19,7 +19,7 @@ pnpm install && pnpm check
 
 Then make sure the game still looks and plays the same: `pnpm playtest <slug>`, plus screenshots of two or three key scenes to compare with before.
 
-If there are conflicts, the factory's version usually wins for engine files. Before accepting it, look at why this repository changed that file. If the change is still needed, it probably belongs upstream.
+The game's own `README.md` stays, and pnpm merges the lockfile. If other files conflict, the factory's version usually wins for engine files. Before accepting it, look at why this repository changed that file. If the change is still needed, it probably belongs upstream.
 
 ## Send improvements back
 
