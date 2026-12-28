@@ -19,10 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # Before Node, because setting up Node asks pnpm where it keeps its downloads.
+      - run: corepack enable
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm typecheck
       - run: pnpm test
@@ -42,10 +43,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - run: corepack enable
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm shot --all --width 640 --height 360 --query quality=low
       - uses: actions/upload-artifact@v5
