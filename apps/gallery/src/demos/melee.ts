@@ -32,7 +32,7 @@ export default demo({
     const bout = new Bout(game)
     const cast = duelists(ctx)
     bout.onSpawn = (e, foe) => void cast.add(e, (foe?.who ?? 'swordsman') as CastName, foe ? 'heavy' : 'plain')
-    combatFx(ctx, { palette: (e) => (e === bout.hero ? 'blade' : 'threat'), bodies: () => cast.list })
+    combatFx(ctx, { palette: (e) => (e === bout.hero ? 'hero-steel' : 'threat'), bodies: () => cast.list })
     /** Who the hero is busy with: whoever the script says, or the nearest one alive. */
     const focus = (): Entity | null => {
       const told = bout.director?.focus ?? (bout.alive(bout.hero) ? game.world.need(bout.hero, Fighter).attack?.target : null) ?? null

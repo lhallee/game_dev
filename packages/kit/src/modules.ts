@@ -45,6 +45,21 @@ export async function installUi(game: Game, def: GameDef, screen: Screen | null)
       devTools: screen?.dev,
     }),
   )
+  game.service('ui').screens.remove(...emptyPages(def))
+}
+
+/** Menu pages this game has nothing to show on. If its own modules or `setup` define one of them later, that one stays. */
+function emptyPages(def: GameDef): string[] {
+  const { content } = def
+  const without = (p: Part) => def.without?.includes(p) === true
+  const none = (kind: 'quest' | 'codex' | 'skillTree') => !content?.all(kind).length
+  const out: string[] = []
+  if (!content || without('rpg')) out.push('inventory', 'character', 'skills', 'shop', 'craft')
+  else if (none('skillTree')) out.push('skills')
+  if (without('magic')) out.push('spellbook')
+  if (none('quest')) out.push('journal')
+  if (none('codex')) out.push('codex')
+  return out
 }
 
 /**

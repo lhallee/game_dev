@@ -45,6 +45,13 @@ export function checkGame(game: Game, def: GameDef, cast: Cast): string[] {
     if (id && !movesets.has(id)) problems.push(`${who} fights with "${id}", which isn't a moveset.${near(id, movesets.keys())}`)
   }
 
+  if (!game.maybe('ai'))
+    for (const [kind, what] of [
+      ['person', 'people'],
+      ['encounter', 'fights'],
+    ] as const)
+      if (content.all(kind).length) problems.push(`The story has ${what}, and they need the AI. Take 'ai' out of \`without\`.`)
+
   // Who is in it.
   body(hero.look ?? 'traveler', 'The hero')
   for (const id of foesIn(content)) {

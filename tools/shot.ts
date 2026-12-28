@@ -7,6 +7,7 @@
  *   pnpm shot --game starter --at 3             a new game, three seconds in
  *   pnpm shot --game starter --title            its title screen
  *   pnpm shot --game starter --from the-warden  at a later act, chapter, or beat of its story
+ *   pnpm shot --game starter --built            what `pnpm build` made, instead of the source
  *   pnpm shot --all --thumbs                    every demo, and refresh the gallery's pictures
  *
  * --eval runs code in the page first, with `game` in scope. In a game it also has
@@ -33,6 +34,7 @@ const { values: o, positionals } = parseArgs({
     game: { type: 'string' },
     title: { type: 'boolean' },
     from: { type: 'string' },
+    built: { type: 'boolean' },
     all: { type: 'boolean' },
     /** Seconds into the scene. Several values, separated by commas, give one image each. */
     at: { type: 'string' },
@@ -58,7 +60,7 @@ mkdirSync(outDir, { recursive: true })
 if (o.all) process.exit(await renderAll())
 
 await takeSlot(root)
-const base = await ensureServer(o.game ? join(root, 'games', o.game) : join(root, 'apps/gallery'))
+const base = await ensureServer(o.game ? join(root, 'games', o.game) : join(root, 'apps/gallery'), { built: o.built })
 const browser = await launchBrowser()
 let failed = 0
 try {

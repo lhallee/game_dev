@@ -41,7 +41,7 @@ export default demo({
     const stage = new Stage(game.service('combat') as Combat, (e, hero) =>
       cast.add(e, hero ? 'swordsman' : 'guard', hero ? 'plain' : 'heavy'),
     )
-    combatFx(ctx, { palette: (e) => (e === stage.hero ? 'blade' : 'threat'), bodies: () => cast.list, fade: 0 })
+    combatFx(ctx, { palette: (e) => (e === stage.hero ? 'hero-steel' : 'threat'), bodies: () => cast.list, fade: 0 })
 
     const cam = game.service('camera')
     cam.use(new SideRig(), { seconds: 0 })

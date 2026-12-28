@@ -14,7 +14,8 @@ const OVERHEAR = 6
  */
 export function bindChatter(game: Game, folk: Townsfolk | null): void {
   const story = game.maybe('story')
-  if (!story) return
+  const ai = game.maybe('ai')
+  if (!story || !ai) return
   const { world, events } = game
   const speaker = (e: Entity): string | Passerby | null => {
     const id = world.get(e, Actor)?.id
@@ -40,9 +41,9 @@ export function bindChatter(game: Game, folk: Townsfolk | null): void {
   const now = new Every(4, 6)
   game.system('fixed', Order.fixed.logic + 30, 'kit:chatter', (dt) => {
     if (!now.due(dt) || story.busy || game.time.elapsed < quiet) return
-    const near = game
-      .service('ai')
-      .life.people.filter((m) => !m.dead && !m.asleep && m.mood === 'calm' && m.recall('chat') === undefined && away(m.entity) < OVERHEAR)
+    const near = ai.life.people.filter(
+      (m) => !m.dead && !m.asleep && m.mood === 'calm' && m.recall('chat') === undefined && away(m.entity) < OVERHEAR,
+    )
     for (const m of near) {
       const who = speaker(m.entity)
       if (!who || !m.rng.chance(0.3)) continue

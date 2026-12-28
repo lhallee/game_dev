@@ -49,6 +49,8 @@ export class Cast {
     for (const id of Object.keys(roles)) {
       if (!game.service('story').content.find('person', id)) throw new Error(`The game casts "${id}", but the story has nobody by that id.`)
     }
+    // Bodies need a mind to move them. `checkGame` says so if the story has people.
+    if (!game.maybe('ai')) return
     game.events.on('story:activity', ({ person }) => this.direct(person))
     game.events.on('story:person', ({ person }) => {
       if (game.service('story').people.state(person).alive) return

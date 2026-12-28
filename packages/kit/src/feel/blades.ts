@@ -9,6 +9,7 @@ export const swing = defineEffect({
   palette: 'steel',
   reach: 2.4,
   seconds: 0.8,
+  peak: 0.08,
   frame: 'flight',
   build(fx) {
     const [strike, heavy, radius, roll, turn] = [
@@ -65,6 +66,7 @@ export const lunge = defineEffect({
   palette: 'steel',
   reach: 2.6,
   seconds: 0.6,
+  peak: 0.07,
   frame: 'flight',
   build(fx) {
     const [strike, heavy, reach] = [fx.param('strike', 0.06), fx.param('heavy', 0), fx.param('radius', 2.4)]
@@ -125,8 +127,8 @@ export const blow = defineEffect({
   about: 'A weapon connects: a flash held for a few frames, and sparks thrown the way it was going.',
   palette: 'steel',
   reach: 1.6,
-  peak: 0.05,
   seconds: 0.7,
+  peak: 0.07,
   frame: 'flight',
   build(fx) {
     const power = fx.param('power', 0.3)
@@ -175,6 +177,7 @@ export const splat = defineEffect({
   palette: 'physical',
   reach: 2,
   seconds: 1.4,
+  peak: 0.16,
   build(fx) {
     crack(fx, 1.8)
     shock(fx, 1.7, 0.35)
@@ -196,6 +199,7 @@ export const slam = defineEffect({
   palette: 'physical',
   reach: 2.6,
   seconds: 1.3,
+  peak: 0.18,
   build(fx) {
     crack(fx, 1.7)
     shock(fx, 2.6, 0.42)

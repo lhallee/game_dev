@@ -32,7 +32,9 @@ Aim for under 10 MB before the title screen appears. Large map tiles, music, and
 Test the build itself, not the dev server:
 
 ```bash
-pnpm exec vite preview --outDir dist games/<slug>
+pnpm shot --game <slug> --built --at 3
+pnpm playtest <slug> --built story
+pnpm exec vite preview --outDir dist games/<slug>     # to play it yourself
 ```
 
 ## 3. Publish

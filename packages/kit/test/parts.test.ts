@@ -35,6 +35,62 @@ if (!enemies.has('test-brute'))
     ],
   })
 
+describe('a game that leaves parts out', () => {
+  const land = noiseSource({ preset: 'plains', seed: 1 })
+  const world = { land, start: [0, 0] as [number, number], towns: false as const }
+  const without = ['magic', 'rpg', 'ai', 'audio', 'plants', 'destruction', 'footprints'] as const
+  const pages = (kit: Kit) =>
+    ['inventory', 'character', 'skills', 'spellbook', 'journal', 'codex', 'map'].filter((id) =>
+      kit.game.service('ui').screens.definition(id),
+    )
+
+  it('runs, falls, and gets up again with none of them', async () => {
+    const kit = await headless(defineGame({ id: 'bare', title: 'Bare', world, without }))
+    const { game } = kit
+    game.input.setMove(0, 1)
+    game.advance(3)
+    expect(game.world.need(kit.player as number, Transform).position.length()).toBeGreaterThan(8)
+    const blow = hitSpec({ damage: 1e6, blockable: false, parryable: false, dodgeable: false })
+    const at = game.world.need(kit.player as number, Transform).position
+    game.service('combat').strike(kit.player as number, blow, { attacker: null, at, direction: new Vector3(0, 0, 1) })
+    game.advance(6)
+    expect(kit.state).toBe('fallen')
+    game.service('ui').menus.death.actions.choose('retry')
+    for (let i = 0; i < 40 && kit.state !== 'playing'; i++) {
+      game.advance(0.25)
+      await new Promise((r) => setTimeout(r))
+    }
+    expect(kit.state).toBe('playing')
+    game.dispose()
+  })
+
+  it('has only menu pages with something on them', async () => {
+    const kit = await headless(defineGame({ id: 'bare', title: 'Bare', world, without }))
+    expect(pages(kit)).toEqual(['map'])
+    kit.game.dispose()
+  })
+
+  it('keeps a page that it brings itself', async () => {
+    const kit = await headless(
+      defineGame({
+        id: 'own-page',
+        title: 'Own page',
+        world,
+        without,
+        setup: ({ game }) =>
+          game.service('ui').screens.define({ id: 'journal', pause: true, layer: 'page', group: 'field', title: 'field.journal' }),
+      }),
+    )
+    expect(pages(kit)).toEqual(['journal', 'map'])
+    kit.game.dispose()
+  })
+
+  it('says so when the story needs what it left out', async () => {
+    const def = defineGame({ id: 'lonely', title: 'Lonely', world, content: story(), without: ['ai'] })
+    await expect(headless(def)).rejects.toThrow('The story has people, and they need the AI')
+  })
+})
+
 const camp = definePlace({ id: 'camp', name: 'The Camp', kind: 'camp', at: [40, 40], radius: 30, safe: true, known: true })
 const ford = definePlace({ id: 'ford', name: 'The Ford', kind: 'landmark', at: [90, 40], radius: 14 })
 const miller = defineNpc({ id: 'miller', name: 'Oda', role: 'villager', home: camp })

@@ -71,7 +71,7 @@ export default demo({
     const cast = dresser(game)
     const brawl = new Brawl(game)
     brawl.onSpawn = (e, kind) => cast.add(e, kind === 'hero' ? 'swordsman' : enemyById(kind).look)
-    combatFx(ctx, { palette: (e) => (e === brawl.hero ? 'blade' : 'threat'), bodies: () => cast.list, fade: 3 })
+    combatFx(ctx, { palette: (e) => (e === brawl.hero ? 'hero-steel' : 'threat'), bodies: () => cast.list, fade: 3 })
     brawl.start('watch')
     takeOver(ctx, brawl, new Overlook(brawl))
   },

@@ -56,7 +56,7 @@ export default demo({
     const duel = new Duel(game, params.get('boss') ?? 'the-orrery')
     duel.onHero = (e) => cast.add(e, 'swordsman')
     duel.onBoss = (b) => cast.add(b.entity, b.def.look)
-    combatFx(ctx, { palette: () => 'blade', bodies: () => cast.list })
+    combatFx(ctx, { palette: () => 'hero-steel', bodies: () => cast.list })
     hud(game, duel)
 
     duel.start('watch')

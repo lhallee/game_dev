@@ -10,7 +10,8 @@ import { groundAt } from './who.ts'
  */
 export function bindFoes(game: Game): void {
   const { events, world } = game
-  const ai = game.service('ai')
+  const ai = game.maybe('ai')
+  if (!ai) return
   /** Everyone sent for each fight that is still going on. */
   const sent = new Map<string, { foes: Entity[]; bosses: BossFight[]; fence: Fence | null }>()
 

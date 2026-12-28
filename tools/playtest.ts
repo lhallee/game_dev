@@ -6,6 +6,7 @@
  *   pnpm playtest starter --seed 7           different random choices
  *   pnpm playtest starter story --from the-warden   begin at a later act, chapter, or beat
  *   pnpm playtest starter --browser          play in a real page: pictures, and errors in drawing and menus
+ *   pnpm playtest starter --browser --built  the standard checks on what `pnpm build` made
  *
  * Standard scenarios: story follows the campaign to its end, wander runs
  * around, mash presses everything. A game's own live in
@@ -39,6 +40,7 @@ const { values: o, positionals } = parseArgs({
     seed: { type: 'string', default: '1' },
     from: { type: 'string' },
     browser: { type: 'boolean' },
+    built: { type: 'boolean' },
     query: { type: 'string', multiple: true, default: [] },
     timeout: { type: 'string', default: '600' },
     /** Play one scenario in this process and send the report to the parent. */
@@ -59,7 +61,8 @@ main(async () => {
     process.send?.(await playHere(game, name, own.includes(name)))
     process.exit(0)
   }
-  const names = positionals.slice(1).length ? positionals.slice(1) : [...STANDARD, ...own]
+  // A game's own scenarios are source code, so they aren't part of a build.
+  const names = positionals.slice(1).length ? positionals.slice(1) : o.built ? STANDARD : [...STANDARD, ...own]
   for (const n of names)
     if (![...STANDARD, ...own].includes(n)) {
       console.error(`No scenario named "${n}". There are: ${[...STANDARD, ...own].join(', ')}`)
@@ -67,7 +70,7 @@ main(async () => {
     }
   const out = join(root, '.shots', `playtest-${game.slug}`)
   mkdirSync(out, { recursive: true })
-  const reports = o.browser ? await playInBrowser(game, names, own, out) : await playInNode(names)
+  const reports = o.browser || o.built ? await playInBrowser(game, names, own, out) : await playInNode(names)
   const path = join(out, 'report.json')
   writeFileSync(path, `${JSON.stringify(reports, null, 2)}\n`)
   const bad = reports.filter((r) => !r.passed).length
@@ -128,14 +131,16 @@ async function playHere(game: GameInfo, name: string, own: boolean): Promise<Omi
   try {
     const def = await loadGame(game)
     // The game's own copy, whatever version that is.
-    const kit = await import(pathToFileURL(createRequire(join(game.dir, 'package.json')).resolve('@gf/kit')).href)
+    const theirs = createRequire(join(game.dir, 'package.json'))
+    const kit = await import(pathToFileURL(theirs.resolve('@gf/kit')).href)
+    const bots = await import(pathToFileURL(theirs.resolve('@gf/kit/playtest')).href)
     const scenario: Scenario | undefined = own
       ? (await import(pathToFileURL(join(game.dir, 'playtests', `${name}.ts`)).href)).default
-      : kit.standardScenarios.find((s: Scenario) => s.name === name)
+      : bots.standardScenarios.find((s: Scenario) => s.name === name)
     if (!scenario) throw new Error(`playtests/${name}.ts has no default export. End it with: export default defineScenario({ ... })`)
     const running = await kit.headless(def, { play: !scenario.fromTitle, from: o.from })
     if (scenario.fromTitle) await running.toTitle()
-    const report: PlaytestReport = await kit.playScenario(running.game, scenario, { seed: Number(o.seed) })
+    const report: PlaytestReport = await bots.playScenario(running.game, scenario, { seed: Number(o.seed) })
     return { ...report, passed: report.passed && !errors.some((e) => e.startsWith('error')), errors, pictures: [] }
   } catch (err) {
     return { ...failed(name, (err as Error).stack ?? String(err)), errors }
@@ -160,7 +165,7 @@ function failed(name: string, what: string): Result {
 
 async function playInBrowser(game: GameInfo, names: string[], own: string[], out: string): Promise<Result[]> {
   await takeSlot(root)
-  const server = await ensureServer(game.dir)
+  const server = await ensureServer(game.dir, { built: o.built })
   const browser = await launchBrowser()
   const reports: Result[] = []
   try {
