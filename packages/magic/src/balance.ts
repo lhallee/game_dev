@@ -4,7 +4,7 @@ import { Motor, movementModule } from '@gf/movement'
 import { Layer, physicsModule } from '@gf/physics'
 import { Vector3 } from 'three'
 import { Field } from './cast/field.ts'
-import { castTime, type SpellDef } from './cast/spell.ts'
+import { castTime, type SpellDef, waiveCosts } from './cast/spell.ts'
 import { magicModule } from './module.ts'
 import { Caster } from './types.ts'
 
@@ -24,7 +24,7 @@ export interface SpellNumbers {
   cast: number
   cooldown: number
   mana: number
-  /** Dealt by one casting to one enemy who starts 12 m away and doesn't resist. */
+  /** Dealt by one casting to one enemy who starts 12 m away, or as close as it has to be, and doesn't resist. */
   damage: number
   /** Of that, how much came from the ground it left burning, frozen, or charged, if the enemy just stands there. */
   lingering: number
@@ -40,6 +40,8 @@ export interface SpellNumbers {
 }
 
 const AWAY = 12
+/** Spells that don't reach that far get their enemy closer. */
+const distance = ({ aim }: SpellDef) => Math.min(AWAY, aim.at === 'self' ? (aim.radius ?? AWAY) * 0.6 : (aim.reach ?? AWAY))
 /** Spacing and half the width of the square of targets that measures area, in targets. */
 const GAP = 4
 const HALF = 6
@@ -75,6 +77,8 @@ async function trial(spell: SpellDef, others: SpellDef[], crowd: boolean): Promi
   const magic = game.service('magic')
   const combat = game.service('combat')
   const { world } = game
+  waiveCosts(magic, [spell])
+  const away = distance(spell)
   const hero = world.spawn(
     at(0, 0, 0),
     Motor(),
@@ -86,7 +90,7 @@ async function trial(spell: SpellDef, others: SpellDef[], crowd: boolean): Promi
   if (crowd)
     for (let j = -HALF; j <= HALF; j++)
       for (let i = -HALF; i <= HALF; i++) foes.push(world.spawn(at(i * GAP, 0, j * GAP - AWAY), Combatant(target)))
-  else foes.push(world.spawn(at(0, 0, -AWAY, Math.PI), Motor({ yaw: Math.PI }), Combatant({ ...target, poise: 60, maxPoise: 60 })))
+  else foes.push(world.spawn(at(0, 0, -away, Math.PI), Motor({ yaw: Math.PI }), Combatant({ ...target, poise: 60, maxPoise: 60 })))
   game.advance(0.2)
 
   const out: Trial = { damage: 0, lingering: 0, control: 0, healing: 0, reached: 0 }
@@ -117,7 +121,7 @@ async function trial(spell: SpellDef, others: SpellDef[], crowd: boolean): Promi
       if (held || !combat.canAct(foe)) out.control += dt
     }
   }
-  const aim = { point: new Vector3(0, 0, -AWAY), direction: new Vector3(0, 0, -1), target: spell.aim.at === 'target' ? foe : null }
+  const aim = { point: new Vector3(0, 0, -away), direction: new Vector3(0, 0, -1), target: spell.aim.at === 'target' ? foe : null }
   if (spell.aim.at === 'direction') aim.point.y = 1
   const full = castTime(spell) - (spell.timing.recover ?? 0.25)
   if (!magic.cast(hero, spell.id, aim)) throw new Error(`"${spell.id}" couldn't be cast on open ground: ${magic.why(hero, spell.id)}`)

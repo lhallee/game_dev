@@ -149,17 +149,17 @@ If a spell needs a mesh or a shape of its own, name it in `prepare`, which runs 
 
 **Deliveries**, in any number and order:
 
-| Kind | What it is |
-| --- | --- |
-| `bolt` | Something thrown: speed, gravity, homing, pierce, bounce, a trail of payloads |
-| `beam` | A line that hurts along its length, for a moment or while channeled |
-| `burst` | A payload at a place, now or after a delay |
-| `chain` | Leaps between bodies |
-| `field` | An area that lasts: pushes, lifts, attracts, slows, or freezes people, stones, and shots |
-| `wave` | A wall that travels, and can carry what it meets |
-| `rain` | Many bolts from above |
-| `ward` | Stops or reflects what comes at it. Raised just in time, it reflects everything |
-| `blink`, `imbue`, `mend`, `bind` | Teleport, enchant a weapon, put things back, hold someone in place |
+| Kind | What it is | Payloads |
+| --- | --- | --- |
+| `bolt` | Something thrown: speed, gravity, homing, pierce, bounce | `land`, `pass` for those it goes through, `trail` for the ground below |
+| `beam` | A line that hurts along its length, for a moment or while channeled | `hit`, `land` |
+| `burst` | A payload at a place, now or after a delay | `payload` |
+| `chain` | Leaps between bodies | `payload` |
+| `field` | An area that lasts: pushes, lifts, attracts, slows, or freezes people, stones, and shots | `payload`, `touch` |
+| `wave` | A wall that travels, and can carry what it meets | `hit`, `trail` |
+| `rain` | Many bolts from above | `bolt: { land }` |
+| `ward` | Stops or reflects what comes at it. Raised just in time, it reflects everything | `shatter` |
+| `blink`, `imbue`, `mend`, `bind` | Teleport, enchant a weapon, put things back, hold someone in place | `leave` and `arrive`, `payload`, none, `payload` |
 
 Add your own with `defineDelivery('custom:name', (cast, options) => constructs)`.
 
@@ -221,6 +221,7 @@ Rules that separate a strong frame from a glowing blur:
 - White cores, saturated edges, dark accents. If everything glows, nothing does.
 - Different clocks: a flash of 0.05 s, a shape of 0.4 s, debris for 2 s, smoke for 5.
 - Keep a light a meter or more from what it shines on. `bright` is what surfaces get a third of its `reach` away, and it grows with the square of nearness: a light with a reach of 9 m is 36 times too strong at half a meter.
+- A rune people stand on takes `at: underfoot(radius)`, or it paints their clothes as well as the ground.
 - Scale needs something small beside it. Frame the caster, a tree, or a tower with it.
 - Screen effects (`flash`, `impactFrame`, `radialBlur`, `chroma`) at the release only. They respect the player's flash setting.
 - Tier 3 changes the sky for everyone: `c.sky({ dark, tint, cover, stay })`. Tier 1 never does. Keep it rare.
@@ -233,13 +234,15 @@ Each **school** has its own rune circle, gestures, and sound, so players learn t
 
 ## Balance
 
-Cast the whole book headlessly and see what stands out:
+Cast the whole book headlessly and see what stands out. `--with` measures your own spells instead: every one those files export, or the ones you name, next to any default ones you want to compare with.
 
 ```bash
 node packages/magic/tools/balance.ts
+node packages/magic/tools/balance.ts --with games/my-game/src/spells.ts
+node packages/magic/tools/balance.ts quietus,stillwater --with games/my-game/src/spells.ts
 ```
 
-Add `--write` to update this page. `measureSpell` and `outliers` in `@gf/magic/balance` do the same for your own spells in a test. Damage is to one enemy who starts 12 m away and never dodges. An attack should stay within its tier: 10 to 45, 30 to 130, and 100 to 420. Spells that grow while held are judged one tier up.
+`--write` updates this page from the default book. `measureSpell` and `outliers` in `@gf/magic/balance` do the same in a test. Damage is to one enemy who never dodges and starts 12 m away, or closer if the spell doesn't reach that far. An attack should stay within its tier: 10 to 45, 30 to 130, and 100 to 420. Spells that grow while held are judged one tier up.
 
 <!-- numbers:start -->
 | Spell | Tier | Cast (s) | Cooldown (s) | Mana | Damage | From the ground | Per second | Per mana | Area (m²) | Control (s) | Heals |
@@ -270,12 +273,34 @@ Add `--write` to update this page. `measureSpell` and `outliers` in `@gf/magic/b
 
 ## Checking your work
 
-Photograph spells at gather, hold, release, peak, and linger, in one sheet:
+The tools and the tests take your own spells as they are. `--with` names the files that export them, separated by commas, from the root of the repo. An export can be a spell or a list of them.
+
+**Numbers:** see [Balance](#balance).
+
+**Pictures.** Photograph spells at gather, hold, release, peak, and linger, in one sheet:
 
 ```bash
 node packages/magic/tools/reel.ts storm-needle,stillwater
+node packages/magic/tools/reel.ts quietus --with games/my-game/src/spells.ts
 ```
 
-Add `--land --quality high` for finals. Scenes are in `book/scenes.ts`: where to stand, where to look, and when it peaks. The page takes `?spell=` and `?reel=a,b,c` too.
+Add `--land --quality high` for finals. Scenes are in `book/scenes.ts`: where to stand, where to look, and when it peaks. Your own spells get a view worked out from how they aim and how large they are. To choose a better one, set it in a file you pass to `--with`:
 
-`packages/magic/test/rules.test.ts` holds what must be true of every spell: wards can turn it, upgrades combine, breaking it at any moment leaves nothing behind, and the same seed gives the same result. Run your book through it.
+```ts
+import { spellScenes } from '@gf/magic/book/scenes'
+
+spellScenes.quietus = { aim: [0.5, -9], from: [-5, 2.3, 16], at: [0.7, 4.2, -3], fov: 58, peak: 0.4, linger: 3 }
+```
+
+To cast them by hand, open `?demo=magic&with=games/my-game/src/spells.ts` in the gallery. `&spell=` films one, and `&reel=a,b,c` several.
+
+**Rules.** What must be true of every default spell is checked by a function that takes any book, so this is a whole test file:
+
+```ts
+import { spellRules } from '@gf/magic/testing'
+import { spells } from '../src/spells.ts'
+
+spellRules(spells)
+```
+
+Each spell has to come back from a ward raised in time, work with every upgrade at once, and tidy up when it's broken at any moment. Together they have to end the same way twice, leave nothing behind after a thousand casts, and run with only `@gf/core` installed. If yours need services of your own, add them with `spellRules(spells, (game) => { ... })`. `testWorld` from the same place is a small headless world for testing what one spell promises.

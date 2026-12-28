@@ -88,7 +88,8 @@ export const orb: ShapeKind<OrbOptions> = {
     const age = f.age.mul(flat(e.y))
     const wide = even(boil(at, age, 0.42, 'x'))
     const fine = even(boil(at.add(wide.mul(0.16)), age.mul(2.1), 1.15, 'y'))
-    const facing = abs(dot(normalize(n), view))
+    // Rounding can put it a hair above 1, and a power of what's left below 0 is not a number: a black hole on screen.
+    const facing = abs(dot(normalize(n), view)).min(1)
     const cells = wide.mul(0.55).add(fine.mul(0.45))
     const crust = flat(e.z)
     // A sun is hottest in the middle of the disc. A crusted ball is hottest in its cracks.
@@ -168,8 +169,13 @@ export const veil: ShapeKind<VeilOptions> = {
     const ring = vec2(a.cos(), a.sin()).mul(count.mul(0.014))
     const threads = even(noiseAt(ring.add(vec2(f.seed, st.y.sub(run).mul(0.05)))).x)
     const wisps = even(noiseAt(ring.mul(2.3).add(vec2(st.y.sub(run.mul(1.7)).mul(0.11), f.seed.mul(5)))).y)
-    const fall = pow(st.y.oneMinus(), 1.8)
-    const graze = pow(abs(dot(normalize(n), view)).oneMinus(), 1.4)
+    const fall = pow(st.y.oneMinus().max(0), 1.8)
+    const graze = pow(
+      abs(dot(normalize(n), view))
+        .oneMinus()
+        .max(0),
+      1.4,
+    )
       .mul(0.7)
       .add(0.3)
     const line = smoothstep(0.03, 0.0, st.y)
@@ -406,3 +412,10 @@ function wingGeometry(): THREE.BufferGeometry {
   g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1))
   return g
 }
+
+/**
+ * Where to put a ground rune that people stand on: `at: underfoot(radius)`.
+ * Its light falls on whatever is inside a box, so the box is sunk until it
+ * reaches their ankles, and paints the ground instead of their clothes.
+ */
+export const underfoot = (radius: number): [number, number, number] => [0, 0.35 - Math.max(0.6, radius * 0.38), 0]

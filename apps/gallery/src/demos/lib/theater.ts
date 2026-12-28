@@ -1,7 +1,8 @@
 /** A valley to cast spells in: a lake, a wood, an old tower, and someone to aim at. */
 import { Combatant, combatModule, Fighter } from '@gf/combat'
 import { at, clamp, type Entity, hash01, lerp, Player, smoothstep, Transform } from '@gf/core'
-import { Caster, type Magic, magicModule } from '@gf/magic'
+import { Caster, type Magic, magicModule, type SpellDef, waiveCosts } from '@gf/magic'
+import { spellbook } from '@gf/magic/book/index'
 import { cameraModule, Motor, movementModule, playerModule } from '@gf/movement'
 import { Breakable, destructionModule, Layer, physicsModule, type Structure, towerPlan } from '@gf/physics'
 import { procgenModule } from '@gf/procgen'
@@ -107,6 +108,8 @@ export interface TheaterOptions {
   wood?: boolean
   /** Use the full land with its forest and grass. Without it the hills are one plain mesh, which draws many times faster. */
   land?: boolean
+  /** Spells to have besides the default book. */
+  spells?: SpellDef[]
   /** Put a person in the caster's shoes, with a camera that follows. */
   play?: boolean
 }
@@ -146,15 +149,22 @@ export async function theater({ game, render }: DemoContext, o: TheaterOptions =
   if (full) await game.use(landModule({ source, palette: 'autumn', viewDistance: 9000 }))
   await game.use(
     vfxModule(),
-    magicModule(
-      full ? {} : { ground: (x, z) => ({ height: groundHeight(x, z), fuel: 0.66, water: groundHeight(x, z) < WATER, waterLevel: WATER }) },
-    ),
+    magicModule({
+      spells: [...spellbook, ...(o.spells ?? [])],
+      ...(!full && {
+        ground: (x, z) => ({ height: groundHeight(x, z), fuel: 0.66, water: groundHeight(x, z) < WATER, waterLevel: WATER }),
+      }),
+    }),
     destructionViewModule(),
   )
   const land = game.maybe('land')
-  if (land) await land.load(0, 0, 60)
-  else plainGround(game, render)
+  if (land) {
+    // Land stays solid only around players and tracked places. Nobody plays here while a bot casts.
+    land.track(new THREE.Vector3(), 80)
+    await land.load(0, 0, 80)
+  } else plainGround(game, render)
   const magic = game.service('magic')
+  waiveCosts(magic, o.spells ?? [])
   const env = render.environment
   env.setTimeOfDay(o.hour ?? 19.35)
   Object.assign(env.clouds, { cover: 0.42, cirrus: 0.8 })

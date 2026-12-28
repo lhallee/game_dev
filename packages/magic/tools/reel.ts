@@ -5,8 +5,11 @@
  *   node packages/magic/tools/reel.ts stillwater,thunderhead
  *   node packages/magic/tools/reel.ts all --moments release,peak
  *   node packages/magic/tools/reel.ts fallen-ember --land --quality high --width 960 --height 540
+ *   node packages/magic/tools/reel.ts quietus --with games/my-game/src/spells.ts
  *
  * Without `--land` the hills are one plain mesh, which draws many times faster.
+ * Spells of your own are filmed from a view worked out for them. Set
+ * `spellScenes.quietus` (from `@gf/magic/book/scenes`) in your file to choose one.
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -15,7 +18,8 @@ import { parseArgs } from 'node:util'
 import { launchBrowser } from '../../../tools/lib/browser.ts'
 import { contactSheet } from '../../../tools/lib/sheet.ts'
 import { spellbook } from '../src/book/index.ts'
-import { MOMENTS, momentsOf, type SpellMoment, sceneLength, spellScenes } from '../src/book/scenes.ts'
+import { MOMENTS, momentsOf, type SpellMoment, sceneLength, sceneOf } from '../src/book/scenes.ts'
+import { brought, pick } from './brought.ts'
 
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
@@ -26,13 +30,16 @@ const { values: o, positionals } = parseArgs({
     width: { type: 'string', default: '480' },
     height: { type: 'string', default: '270' },
     query: { type: 'string', multiple: true, default: [] },
+    with: { type: 'string' },
     out: { type: 'string' },
     timeout: { type: 'string', default: '400' },
   },
 })
 const root = resolve(import.meta.dirname, '../../..')
 const wanted = positionals.join(',')
-const ids = wanted === 'all' || wanted === '' ? spellbook.map((s) => s.id) : wanted.split(',')
+const mine = await brought(o.with)
+const spells = wanted && wanted !== 'all' ? pick(wanted.split(','), mine) : mine.length ? mine : spellbook
+const ids = spells.map((s) => s.id)
 const moments = (o.moments?.split(',') ?? MOMENTS) as SpellMoment[]
 
 /** Frames drawn for each picture. They move the clock too. */
@@ -41,10 +48,9 @@ const DRAWN = 2
 let start = 0
 let last = 0
 const shots: { at: string; label: string }[] = []
-for (const id of ids) {
-  const spell = spellbook.find((s) => s.id === id)
-  const scene = spellScenes[id]
-  if (!spell || !scene) throw new Error(`No spell and scene named "${id}". Pick from: ${Object.keys(spellScenes).join(', ')}`)
+for (const spell of spells) {
+  const { id } = spell
+  const scene = sceneOf(spell)
   const when = momentsOf(spell, scene)
   for (const m of moments) {
     // Counted in whole frames, or every rounding would make the rest of the reel later. No two pictures can share one.
@@ -74,7 +80,14 @@ const args = [
   '--out',
   base,
 ]
-for (const q of [`reel=${ids.join(',')}`, `quality=${o.quality}`, ...(o.land ? [] : ['land=0']), ...o.query]) args.push('--query', q)
+const query = [
+  `reel=${ids.join(',')}`,
+  `quality=${o.quality}`,
+  ...(o.land ? [] : ['land=0']),
+  ...(o.with ? [`with=${o.with}`] : []),
+  ...o.query,
+]
+for (const q of query) args.push('--query', q)
 const run = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' })
 
 const browser = await launchBrowser()

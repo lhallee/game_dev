@@ -5,6 +5,8 @@
  *   node packages/magic/tools/balance.ts                 the whole book
  *   node packages/magic/tools/balance.ts storm-needle    some of it
  *   node packages/magic/tools/balance.ts --write         and update docs/MAGIC.md
+ *   node packages/magic/tools/balance.ts --with games/my-game/src/spells.ts             every spell of your own
+ *   node packages/magic/tools/balance.ts quietus --with games/my-game/src/spells.ts     or the ones you name
  *
  * `--write` fills in the spell list and the table of numbers. The rest of that
  * page is written by hand.
@@ -15,16 +17,21 @@ import { parseArgs } from 'node:util'
 import { balanceTable, measureSpell, outliers, type SpellNumbers } from '../src/balance.ts'
 import { spellbook } from '../src/book/index.ts'
 import { schoolOf } from '../src/stage/schools.ts'
+import { brought, pick } from './brought.ts'
 
-const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { write: { type: 'boolean' } } })
+const { values: o, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { write: { type: 'boolean' }, with: { type: 'string' } },
+})
 const ids = positionals.join(',').split(',').filter(Boolean)
-const chosen = ids.length ? spellbook.filter((s) => ids.includes(s.id)) : spellbook
-if (chosen.length === 0) throw new Error(`No spells named ${ids.join(', ')}. Pick from: ${spellbook.map((s) => s.id).join(', ')}`)
+if (o.write && (ids.length || o.with)) throw new Error('--write needs the whole default book, so leave out the spell names and --with.')
+const mine = await brought(o.with)
+const chosen = ids.length ? pick(ids, mine) : mine.length ? mine : spellbook
 
 const list: SpellNumbers[] = []
 for (const s of chosen) {
   const start = Date.now()
-  list.push(await measureSpell(s, spellbook))
+  list.push(await measureSpell(s, [...spellbook, ...mine]))
   process.stderr.write(`${s.id} (${((Date.now() - start) / 1000).toFixed(1)} s)\n`)
 }
 const table = balanceTable(list)
@@ -33,7 +40,6 @@ const odd = outliers(list)
 console.log(odd.length ? `\n${odd.map((x) => `- ${x}`).join('\n')}` : '\nNothing stands out.')
 
 if (o.write) {
-  if (ids.length) throw new Error('--write needs the whole book, so leave the spell names out.')
   const path = resolve(import.meta.dirname, '../../../docs/MAGIC.md')
   let doc = readFileSync(path, 'utf8')
   const fill = (name: string, text: string) => {

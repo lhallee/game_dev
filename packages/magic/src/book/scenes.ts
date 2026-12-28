@@ -1,9 +1,12 @@
+import type { Delivery } from '../cast/deliver.ts'
 import { castTime, type SpellDef } from '../cast/spell.ts'
 
 /**
  * How to film each spell in the default book, for the gallery's spell theater,
  * the contact sheets of `packages/magic/tools/reel.ts`, and previews in a
  * spellbook menu. The caster stands at (0, 9) facing -Z unless told otherwise.
+ * Spells of your own get a plain view from `sceneOf`, or one you add here with
+ * `spellScenes['my-spell'] = { ... }`.
  */
 
 type V3 = [number, number, number]
@@ -90,6 +93,53 @@ export const spellScenes: Record<string, SpellScene> = {
   },
   'horizon-cut': { aim: [-5, -36], from: [5.4, 2.3, 17], at: [-3, 5.4, -20], fov: 62, peak: 0.12, linger: 2.2 },
   'ninefold-seal': { aim: [12, -62], from: [-6, 2.4, 22], at: [6, 25, -58], fov: 64, peak: 1.15, linger: 6 },
+}
+
+/** How to film any spell: the scene made for it, or one worked out from where it's aimed and how much ground it covers. */
+export function sceneOf(spell: SpellDef): SpellScene {
+  const known = spellScenes[spell.id]
+  if (known) return known
+  const { aim, style, tier, timing, deliver } = spell
+  const r = aim.radius ?? (aim.at === 'self' ? 1 : [0, 2, 5, 12][tier])
+  // At whoever stands 23.5 m away, or just far enough off to see all of it.
+  const far = aim.at === 'ground' || aim.at === 'line' ? Math.max(10, 4 + r * 1.7) : 23.5
+  const away = Math.min(aim.reach ?? far, far)
+  const held = 'stages' in style ? style.stages.reduce((a, b) => a + b, 0) : 'seconds' in style ? style.seconds : 0
+  const channel = style.kind === 'channel' ? Math.min(held, 4) : 0
+  const peak = (channel ? channel * 0.45 : 0.2) + arrival(deliver?.[0], away)
+  return {
+    aim: [0.5, 9 - away],
+    hold: channel || (style.kind === 'grow' || style.kind === 'charge' ? timing.gather + held + 0.05 : undefined),
+    ...viewOf(aim.at, r, away),
+    fov: Math.min(64, 54 + r * 0.6),
+    peak,
+    linger: peak + channel + [0, 2, 3.5, 5.5][tier],
+  }
+}
+
+/** Where to watch from: face to face, beside whoever it happens to, or past the caster's shoulder. */
+function viewOf(at: SpellDef['aim']['at'], r: number, away: number): { from: V3; at: V3 } {
+  if (at === 'self') return { from: [2.6 + r * 0.6, 1.9, 4.6 - r * 1.4], at: [-0.1, 1.5 + r * 0.25, 9] }
+  if (at === 'target') return { from: [-2.4 - r * 0.8, 2, 13.5 - away + r * 1.5], at: [0.7, 1.2 + r * 0.25, 9 - away] }
+  return { from: [-2.6 - r * 0.3, 2.3, 14 + r * 0.25], at: [0.7, 1.4 + r * 0.35, 9 - away * 0.7] }
+}
+
+/** Seconds after the release until what it sends out gets there. */
+function arrival(d: Delivery | undefined, away: number): number {
+  switch (d?.kind) {
+    case 'bolt':
+      return away / d.speed
+    case 'wave':
+      return (Math.min(away, d.length) / d.speed) * 0.6
+    case 'burst':
+      return d.delay ?? 0
+    case 'rain':
+      return d.seconds * 0.5
+    case 'field':
+      return Math.min(1.2, (d.seconds ?? 4) * 0.3)
+    default:
+      return 0
+  }
 }
 
 export type SpellMoment = 'gather' | 'hold' | 'release' | 'peak' | 'linger'

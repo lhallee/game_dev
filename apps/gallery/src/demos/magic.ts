@@ -1,7 +1,8 @@
 import { Combatant } from '@gf/combat'
 import { at, type Element, type Entity, Order, Transform } from '@gf/core'
-import { Caster, type SpellDef, SpellHand } from '@gf/magic'
-import { leadOf, momentsOf, type SpellScene, sceneLength, spellScenes } from '@gf/magic/book/scenes'
+import { Caster, type SpellDef, SpellHand, spellsIn } from '@gf/magic'
+import { spellbook } from '@gf/magic/book/index'
+import { leadOf, momentsOf, type SpellScene, sceneLength, sceneOf } from '@gf/magic/book/scenes'
 import { Motor, touchControls } from '@gf/movement'
 import { Vector3 } from 'three'
 import { type DemoContext, demo } from '../demo.ts'
@@ -20,12 +21,15 @@ export default demo({
    * `?spell=` films one spell, `?reel=a,b,c` several in a row, and `?play` puts
    * a person in charge even for a screenshot. `land=0` draws plain hills, which
    * is many times faster. Also `hour`, `bias`, `tower=0`, `wood=0`.
+   * `&with=games/my-game/src/spells.ts` adds every spell those files export.
    */
   async setup(ctx) {
     const film = (params.has('shot') || params.has('reel') || params.has('spell')) && !params.has('play')
-    const reel = (params.get('reel') ?? params.get('spell') ?? 'candle-to-sun').split(',')
-    const first = spellScenes[reel[0]]
-    if (!first) throw new Error(`No scene for the spell "${reel[0]}". Pick from: ${Object.keys(spellScenes).join(', ')}`)
+    const mine = spellsIn(ctx.brought).filter((s) => !spellbook.includes(s))
+    const reel = (params.get('reel') ?? params.get('spell') ?? mine[0]?.id ?? 'candle-to-sun').split(',')
+    const opener = [...mine, ...spellbook].find((s) => s.id === reel[0])
+    if (!opener) throw new Error(`No spell named "${reel[0]}". Pick from: ${[...mine, ...spellbook].map((s) => s.id).join(', ')}`)
+    const first = sceneOf(opener)
     const stage = await theater(ctx, {
       hour: number('hour', film ? (first.hour ?? 19.35) : 19.1),
       bias: number('bias', film ? (first.bias ?? -0.35) : -0.25),
@@ -34,9 +38,10 @@ export default demo({
       wood: params.get('wood') !== '0',
       land: params.get('land') !== '0',
       play: !film,
+      spells: mine,
     })
     if (film) new Projector(ctx, stage, reel)
-    else play(ctx, stage)
+    else play(ctx, stage, mine)
   },
 })
 
@@ -56,7 +61,7 @@ const TINT: Record<Element, string> = {
 }
 
 /** Hand the valley to whoever is at the keyboard, gamepad, or touch screen. */
-function play({ game, render }: DemoContext, stage: Theater) {
+function play({ game, render }: DemoContext, stage: Theater, mine: SpellDef[]) {
   const { magic, hero } = stage
   const canvas = render.renderer.domElement as HTMLCanvasElement
   const input = game.attachInput(canvas)
@@ -70,7 +75,8 @@ function play({ game, render }: DemoContext, stage: Theater) {
   })
 
   const hand = game.world.get(hero, SpellHand) ?? game.world.add(hero, SpellHand())
-  const book = [...magic.book.keys()]
+  // Whoever brought spells came to try those.
+  const book = [...new Set([...mine.map((s) => s.id), ...magic.book.keys()])]
   let page = 0
   const deal = () => {
     hand.slots = Array.from({ length: HAND }, (_, i) => book[page * HAND + i] ?? '')
@@ -138,7 +144,7 @@ class Projector {
     let start = 0
     for (const id of reel) {
       const spell = stage.magic.spell(id)
-      const scene = spellScenes[id]
+      const scene = sceneOf(spell)
       const length = sceneLength(spell, scene)
       this.list.push({ spell, scene, start, length })
       start += length

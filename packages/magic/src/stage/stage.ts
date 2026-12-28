@@ -12,6 +12,7 @@ import type { Cue, Where } from './cue.ts'
 import { GroundView, wildfire } from './ground.ts'
 import { AimMarker } from './marker.ts'
 import { schoolOf, schoolRunes } from './schools.ts'
+import { underfoot } from './shapes.ts'
 import { SkyMoods } from './sky.ts'
 import { voiceOf } from './sound.ts'
 
@@ -69,8 +70,7 @@ export class Stage {
       fx.add(rune, {
         design: school.rune,
         radius: size,
-        // Its light falls on whatever is inside a box this tall. Sunk, so that it paints the ground and not the caster's robe.
-        at: [0, 0.35 - Math.max(0.6, size * 0.38), 0],
+        at: underfoot(size),
         ground: true,
         enter: Math.max(0.2, spell.timing.gather),
         exit: 0.35,

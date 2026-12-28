@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import type { Cast } from '../cast/cast.ts'
 import { defineSpell } from '../cast/spell.ts'
 import { warmRoots } from '../stage/roots.ts'
+import { underfoot } from '../stage/shapes.ts'
 import { type GreatTree, TREES, treeGeometry } from '../stage/tree.ts'
 
 const FOREVER = Number.POSITIVE_INFINITY
@@ -33,10 +34,15 @@ export const briarSnare = defineSpell({
         c.fx({ at: c.mark().setY(c.magic.surfaceAt(c.mark().x, c.mark().z, c.mark().y)), scale: 1, seconds: FOREVER }),
         'release',
       )
-      fx.rune({ design: 'bloom', radius: 2.3, ground: true, enter: 0.3, exit: 0.2, fill: 0.2 }).stream(leaves, 26, FOREVER, {
-        spread: 2.4,
-        speed: 0.5,
-      })
+      fx.rune({ design: 'bloom', radius: 2.3, at: underfoot(2.3), ground: true, enter: 0.3, exit: 0.2, fill: 0.2 }).stream(
+        leaves,
+        26,
+        FOREVER,
+        {
+          spread: 2.4,
+          speed: 0.5,
+        },
+      )
     },
   },
   deliver: [
@@ -118,6 +124,7 @@ export const briarSnare = defineSpell({
             palette: 'nature',
             design: 'bloom',
             radius: 2.5,
+            at: underfoot(2.5),
             ground: true,
             draw: 1,
             life: 1.8,

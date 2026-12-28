@@ -159,3 +159,19 @@ export function castTime(s: SpellDef): number {
   const held = 'stages' in style ? style.stages.reduce((a, b) => a + b, 0) : 'seconds' in style ? style.seconds : 0
   return timing.gather + held + (timing.hold ?? 0) + (timing.recover ?? 0.25)
 }
+
+/** Every spell among a module's exports, alone or in lists. For tools and tests that are handed a game's files. */
+export function spellsIn(exports: Record<string, unknown>): SpellDef[] {
+  const found = new Map<string, SpellDef>()
+  for (const x of Object.values(exports).flat()) if (isSpell(x)) found.set(x.id, x)
+  return [...found.values()]
+}
+const isSpell = (x: unknown): x is SpellDef =>
+  typeof x === 'object' && x !== null && ['id', 'school', 'tier', 'cost', 'style', 'aim', 'timing'].every((k) => k in x)
+
+/** Make everything these spells cost besides mana free, unless the game has said what it is. For tools and tests. */
+export function waiveCosts(magic: Magic, spells: SpellDef[]) {
+  for (const s of spells)
+    for (const name of Object.keys(s.cost.other ?? {}))
+      if (!magic.resources.has(name)) magic.resource(name, { has: () => true, spend() {} })
+}

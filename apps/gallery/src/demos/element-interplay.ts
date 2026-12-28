@@ -47,7 +47,10 @@ function strike(m: Magic, at: Vector3) {
   m.shock(at, 1, 16)
 }
 
-/** One afternoon by the lake. Times are in seconds, and the page starts over when it's done. */
+/** Where the caster stands, and which way they face: the lake on one hand, and the fire on the other. */
+const HERE: [x: number, z: number, yaw: number] = [5, 12.5, -0.66]
+
+/** One afternoon by the lake, in order. Times are in seconds, and the page starts over when it's done. */
 const SCRIPT: [time: number, act: (m: Magic) => void][] = [
   [
     0.1,
@@ -55,6 +58,8 @@ const SCRIPT: [time: number, act: (m: Magic) => void][] = [
       for (const z of [-15, -11, -7, -3]) m.paint(-10 + hash01(z, 1) * 2, z, 2.2, { heat: 1 })
     },
   ],
+  // Wet grass around the caster. The fire has to go around.
+  [0.1, (m) => m.paint(HERE[0], HERE[1], 3.6, { wet: 1 })],
   [0.2, (m) => m.paint(5.4, -7.5, 4.2, { growth: 1 })],
   // Thin frost creeps a few meters and stops, where a spell would take the whole lake.
   [0.4, (m) => m.paint(28, -4, 8, { frost: 0.6 })],
@@ -85,6 +90,7 @@ const SCRIPT: [time: number, act: (m: Magic) => void][] = [
     },
   ],
   [12, (m) => strike(m, new Vector3(28, WATER, -17))],
+  [13, (m) => m.paint(HERE[0], HERE[1], 3.6, { wet: 1 })],
 ]
 const AGAIN = 34
 
@@ -110,7 +116,7 @@ export default demo({
     const stage = await theater(ctx, {
       hour: 17.7,
       bias: -0.1,
-      caster: [0.6, 8.4, -0.72],
+      caster: HERE,
       targets: [],
       tower: false,
       wood: false,
