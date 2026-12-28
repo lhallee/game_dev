@@ -1,7 +1,7 @@
 import type { EarthCore } from '../../packages/world/src/geo/earth-core.ts'
 import { geoDistance, groundShares, MAP_COLORS, mapMarks, paintMap } from '../../packages/world/src/geo/index.ts'
 import { encodePng } from '../../packages/world/src/geo/png.ts'
-import { DRY, type LandTile } from '../../packages/world/src/source.ts'
+import { DRY, type LandSource, type LandTile } from '../../packages/world/src/source.ts'
 import type { MapSheet } from './geo-sheet.ts'
 
 export interface MapView {
@@ -11,13 +11,18 @@ export interface MapView {
   center: { x: number; z: number }
 }
 
-/** Draw a square of the world with names, roads, and rivers. */
-export async function drawMap(earth: EarthCore, center: { x: number; z: number }, size: number, pixels: number): Promise<MapView> {
+/** Draw a square of any land with names, roads, and rivers. */
+export async function drawMap(
+  land: Pick<LandSource, 'tile' | 'features'>,
+  center: { x: number; z: number },
+  size: number,
+  pixels: number,
+): Promise<MapView> {
   const cells = pixels - 1
   const area = { x: center.x - size / 2, z: center.z - size / 2, size }
-  const tile = await earth.tile(area.x, area.z, size, cells)
+  const tile = await land.tile(area.x, area.z, size, cells)
   const { width, height, data } = paintMap(tile)
-  const { labels, lines } = mapMarks(await earth.features(area.x, area.z, area.x + size, area.z + size), area, cells)
+  const { labels, lines } = mapMarks(await land.features(area.x, area.z, area.x + size, area.z + size), area, cells)
   const rgb = new Uint8Array(width * height * 3)
   for (let i = 0, k = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) rgb[k++] = data[i + c]
   return {

@@ -62,6 +62,28 @@ const OLD_NAMES: Record<string, string> = {
   adrianople: 'Edirne',
 }
 
+/** What people call a country, where the list has another name for it. */
+const COUNTRIES: Record<string, string> = {
+  usa: 'united states',
+  us: 'united states',
+  america: 'united states',
+  uk: 'united kingdom',
+  britain: 'united kingdom',
+  'great britain': 'united kingdom',
+  england: 'united kingdom',
+  scotland: 'united kingdom',
+  wales: 'united kingdom',
+  'northern ireland': 'united kingdom',
+  holland: 'netherlands',
+  'czech republic': 'czechia',
+  burma: 'myanmar',
+  persia: 'iran',
+  siam: 'thailand',
+  ceylon: 'sri lanka',
+  prussia: 'germany',
+  'ottoman empire': 'turkey',
+}
+
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
 const BEARINGS: Record<string, number> = {
   n: 0,
@@ -171,19 +193,27 @@ export class Gazetteer {
 
     const best = this.search(query, 1)[0]
     if (best) return best
-    const near = this.similar(query, 3)
+    // The name may be right and only its region wrong.
+    const near = [...new Set([...this.search(query.split(',')[0], 3), ...this.similar(query, 3)])].slice(0, 3)
     throw new Error(
-      `No place called "${query}".${near.length ? ` Did you mean ${near.map((p) => p.name).join(', ')}?` : ''} You can also pass coordinates such as "35.36, 138.73" or "12 km north of Kyoto".`,
+      `No place called "${query}".${near.length ? ` Did you mean ${near.map((p) => (p.region ? `${p.name} (${p.region})` : p.name)).join(' or ')}?` : ''} You can also pass coordinates such as "35.36, 138.73" or "12 km north of Kyoto".`,
     )
   }
 
   /** Every place that matches a name, best first. Add a comma and a region to narrow it: "Portland, Maine". */
   search(query: string, count = 8): Place[] {
     const [head, ...rest] = query.split(',')
-    let name = plain(head)
+    const name = plain(head)
     const region = plain(rest.join(' '))
     if (!name) return []
-    if (OLD_NAMES[name] && !region) name = plain(OLD_NAMES[name])
+    // "Carthage, Illinois" is there today, and "Edo, Japan" has another name now.
+    const now = OLD_NAMES[name]
+    if (now && !region) return this.named(plain(now), '', count)
+    const found = this.named(name, region, count)
+    return found.length || !now ? found : this.named(plain(now), region, count)
+  }
+
+  private named(name: string, region: string, count: number): Place[] {
     const words = name.split(' ')
     const found: { p: Place; score: number }[] = []
     for (let i = 0; i < this.places.length; i++) {
@@ -197,7 +227,7 @@ export class Gazetteer {
         else if (name.length >= 4 && k.startsWith(name)) match = Math.max(match, 30 + own)
       })
       if (!match) continue
-      if (region && !region.split(' ').every((w) => plain(p.region).includes(w))) continue
+      if (region && !this.isIn(p, region)) continue
       // Between equal names, prefer the one more people have heard of.
       found.push({ p, score: match - p.rank * 2 + (p.kind === 'city' || p.kind === 'town' ? Math.log10(p.size + 1) : 3) })
     }
@@ -205,6 +235,22 @@ export class Gazetteer {
       .sort((a, b) => b.score - a.score)
       .slice(0, count)
       .map((f) => f.p)
+  }
+
+  /** Whether a place is in a state or country. */
+  private isIn(p: Place, region: string): boolean {
+    const has = (r: string) => {
+      const own = plain(r)
+      const says = (words: string) => words.split(' ').every((w) => own.includes(w))
+      return says(region) || (region in COUNTRIES && says(COUNTRIES[region]))
+    }
+    if (has(p.region)) return true
+    // The list only knows which continent an island or a mountain is on, so ask the towns around it.
+    if (p.kind === 'city' || p.kind === 'town') return false
+    return this.near(p.lat, p.lon, 250_000, 60)
+      .filter((q) => q.kind === 'city' || q.kind === 'town')
+      .slice(0, 6)
+      .some((q) => has(q.region))
   }
 
   /** Places within a distance, nearest first. */

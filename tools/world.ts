@@ -6,6 +6,8 @@
  *   pnpm world preview Geirangerfjord --year 950 --size 20km
  *   pnpm world preview Rotterdam --year 1300 --beside 2021          two years side by side
  *   pnpm world profile Glencoe "Loch Leven"                 heights along a line
+ *   pnpm world sites Geirangerfjord --year 950              where a village, a harbor, or a hilltop fight could go
+ *   pnpm world sites --game my-game --around old-mill --for bluff,clearing --size 3km
  *   pnpm world bake "Mount Fuji" --year 1700 --width 30km --game my-game
  *   pnpm world bake Boston "New York" Norfolk --year 1700 --width 20km --zoom 12
  *   pnpm world verify                                       check the pipeline against known places
@@ -35,11 +37,13 @@ import {
   toCalendar,
 } from '../packages/world/src/geo/index.ts'
 import { finestZoom, surveyMeters } from '../packages/world/src/geo/regions.ts'
-import { DRY, GROUND_KINDS } from '../packages/world/src/source.ts'
+import { DRY, GROUND_KINDS, type LandSource } from '../packages/world/src/source.ts'
+import { siteKinds, surveyLand } from '../packages/world/src/survey/index.ts'
+import { gameLand } from './lib/game-land.ts'
 import { main, pickGame, root, UserError } from './lib/games.ts'
 import { bakePack } from './lib/geo-bake.ts'
 import { boxAround, drawMap, legendOf, statsOf, totalLength } from './lib/geo-preview.ts'
-import { earthFor, parseLength, parseYear, type Setup, setUp, TOOL_ZOOMS } from './lib/geo-setup.ts'
+import { earthFor, landOf, parseLength, parseYear, type Setup, setUp, TOOL_ZOOMS } from './lib/geo-setup.ts'
 import { saveMapSheet } from './lib/geo-sheet.ts'
 import { verifyEarth, verifyPack } from './lib/geo-verify.ts'
 
@@ -79,14 +83,17 @@ main(async () => {
       out: { type: 'string' },
       heights: { type: 'boolean' },
       near: { type: 'boolean' },
+      for: { type: 'string' },
+      count: { type: 'string' },
+      around: { type: 'string' },
       streamed: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
   const [command, ...names] = positionals
-  const commands: Record<string, () => Promise<number | void>> = { find, info, preview, profile, bake, verify }
+  const commands: Record<string, () => Promise<number | void>> = { find, info, preview, profile, sites, bake, verify }
   if (!command || o.help) return usage()
-  if (!commands[command]) throw new UserError(`No command "${command}". Try find, info, preview, profile, bake, or verify.`)
+  if (!commands[command]) throw new UserError(`No command "${command}". Try find, info, preview, profile, sites, bake, or verify.`)
   return commands[command]()
 
   async function find() {
@@ -283,6 +290,67 @@ main(async () => {
     )
   }
 
+  async function sites() {
+    const kinds = (o.for ?? 'village,harbor,summit,bluff,clearing').split(',').map((k) => {
+      const kind = siteKinds.find((x) => x === k.trim().toLowerCase().replace(/s$/, '')) ?? siteKinds.find((x) => x === k.trim())
+      if (!kind) throw new UserError(`"${k}" isn't something I can look for. Try ${siteKinds.join(', ')}.`)
+      return kind
+    })
+    const count = Number(o.count ?? 3)
+    const size = o.size ? parseLength(o.size, '--size') : 5000
+    let [title, slug, land, center]: [string, string, LandSource, { x: number; z: number }] = [] as never
+    if (o.game || !names.length) {
+      const game = pickGame(o.game)
+      const own = await gameLand(game, o.around)
+      ;[title, slug, land, center] = [
+        `${own.title}${own.around ? `, around ${own.around}` : ''}`,
+        `${game.slug}-land`,
+        own.land,
+        own.center,
+      ]
+    } else {
+      const s = await setUp(names, o)
+      if (s.places.length > 1) throw new UserError('Look around one place at a time.')
+      const earth = await earthFor(s, { zooms: TOOL_ZOOMS, keep: 60 })
+      ;[title, slug, center] = [`${s.title}, ${formatYear(s.era.year)}`, `${s.slug}-${s.era.year}`, { x: 0, z: 0 }]
+      land = landOf(earth)
+    }
+    const survey = await surveyLand(land, { ...center, reach: size / 2 })
+    const found = (await Promise.all(kinds.map((k) => survey.find(k, { count })))).flat()
+    console.log(`${title}, ${km(size)} across`)
+    const { frame } = land
+    for (const [i, s] of found.entries()) {
+      if (s.kind !== found[i - 1]?.kind) console.log(`\n${s.kind}`)
+      const spot = frame ? formatSpot(frame.toGeo(s.x, s.z)) : `[${s.x}, ${s.z}]`
+      console.log(`${String(i + 1).padStart(3)}  ${spot.padEnd(frame ? 34 : 16)} ${s.score.toFixed(2)}  ${s.about}`)
+    }
+    for (const k of kinds)
+      if (!found.some((s) => s.kind === k)) console.log(`\n${k}\n     nothing here is good enough. Try a larger --size.`)
+
+    const pixels = Math.max(200, Math.min(1600, Number(o.pixels ?? 900)))
+    const { map, tile } = await drawMap(land, center, size, pixels)
+    const at = (p: { x: number; z: number }) => ({
+      x: (p.x - center.x + size / 2) / map.metersPerPixel,
+      y: (p.z - center.z + size / 2) / map.metersPerPixel,
+    })
+    map.labels.unshift(
+      ...found.map((s, i) => ({ ...at(s), text: `${i + 1} ${s.kind}`, kind: 'town' as const, major: true, weight: 90 - i })),
+    )
+    const out = resolve(o.out ?? join(root, '.cache/maps', `${slug}-sites.png`))
+    mkdirSync(dirname(out), { recursive: true })
+    await saveMapSheet(
+      {
+        title,
+        subtitle: `${km(size)} across, north up`,
+        maps: [map],
+        legend: legendOf([tile]),
+        notes: found.map((s, i) => `${i + 1}. ${s.about}`),
+      },
+      out,
+    )
+    console.log(`\n${out}`)
+  }
+
   async function bake() {
     const s = await setUp(names, o)
     const width = parseLength(o.width ?? '20km', '--width')
@@ -316,6 +384,9 @@ main(async () => {
   }
 })
 
+/** A position the way a game's content writes it. Five digits are about a meter. */
+const formatSpot = (p: { lat: number; lon: number }) => `{ lat: ${p.lat.toFixed(5)}, lon: ${p.lon.toFixed(5)} }`
+
 const sign = (v: number, digits = 1) => (v > 0 ? `+${v.toFixed(digits)}` : v.toFixed(digits))
 
 function usage() {
@@ -323,6 +394,7 @@ function usage() {
 pnpm world info <place> [--year 950]
 pnpm world preview <place> [more places] [--year 950] [--beside 2021] [--size 20km] [--date 12-21] [--pixels 900] [--out map.png]
 pnpm world profile <from> <to> [--year 950]        or: profile <from> --toward north --length 10km
+pnpm world sites <place> [--for village,harbor,summit] [--size 5km] [--count 3] [--year 950]     or: sites --game <slug> [--around <place id>]
 pnpm world bake <place> [more places] --year 950 --width 30km [--game <slug>] [--zoom 13] [--heights] [--near]
 pnpm world verify [folder]
 

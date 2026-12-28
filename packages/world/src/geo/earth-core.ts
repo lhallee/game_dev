@@ -5,7 +5,7 @@ import type { CleanElevation } from './clean.ts'
 import { Climate } from './climate.ts'
 import { ElevationTiles } from './elevation.ts'
 import { type Era, type EraRoad, seaLevelAt, settlementRadius } from './era.ts'
-import { createFetcher, type FetchBytes } from './fetcher.ts'
+import { createFetcher, type FetchBytes, usualFetcher } from './fetcher.ts'
 import { Gazetteer } from './gazetteer.ts'
 import { type EarthFrame, type FrameSpec, makeFrame } from './geodesy.ts'
 import { type GroundSources, type GroundTile, makeGround, type ReadCover } from './ground.ts'
@@ -64,7 +64,8 @@ export class EarthCore {
   private readonly blocks = new Map<string, Promise<Lines>>()
   private readonly ways = new Map<string, Promise<Lines>>()
 
-  static async create(spec: EarthSpec, tools: EarthTools = {}): Promise<EarthCore> {
+  static async create(spec: EarthSpec, o: EarthTools = {}): Promise<EarthCore> {
+    const tools = { ...o, fetch: o.fetch ?? usualFetcher() ?? undefined }
     // Baked files may change between visits, so only the public tiles are kept for good.
     const files = tools.fetch ?? createFetcher({ cache: null })
     const [climate, gazetteer, waters, ...packs] = await Promise.all([

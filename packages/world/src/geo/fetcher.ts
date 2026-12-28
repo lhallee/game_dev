@@ -1,6 +1,19 @@
 /** Loads a file as bytes. Resolves to null when it doesn't exist, and rejects when it can't be reached. */
 export type FetchBytes = (url: string, signal?: AbortSignal) => Promise<Uint8Array | null>
 
+let usual: FetchBytes | null = null
+/**
+ * Choose how land loads its files wherever a source doesn't say. A browser
+ * finds a game's files by their address. Node has no page to start from, so
+ * tools and tests read them from the game's `public` folder with this. Null
+ * goes back to the network.
+ */
+export function loadLandWith(fetch: FetchBytes | null) {
+  usual = fetch
+}
+/** @internal */
+export const usualFetcher = () => usual
+
 export interface FetchOptions {
   /** Requests in flight at once. */
   parallel?: number

@@ -58,8 +58,17 @@ describe('finding places', () => {
     expect(parseLatLon('Kyoto')).toBeNull()
     expect(formatLatLon({ lat: -33.9, lon: 18.4 }, 1)).toBe('33.9°S 18.4°E')
   })
+  it('knows which country an island or a mountain is in, and what people call countries', () => {
+    expect(g.find('Lofoten, Norway')).toBe(g.find('Lofoten'))
+    expect(g.find('Mount Fuji, Japan')).toBe(g.find('Mount Fuji'))
+    expect(() => g.find('Lofoten, Sweden')).toThrow(/Did you mean Lofoten/)
+    expect(g.find('Edinburgh, Scotland').name).toBe('Edinburgh')
+    expect(g.find('Boston, USA')).toBe(g.find('Boston'))
+    expect(g.find('Edo, Japan').name).toBe('Tokyo')
+  })
   it('helps with typos', () => {
     expect(() => g.find('Kyotoo')).toThrow(/Did you mean .*Kyoto/)
+    expect(() => g.find('Boston, Lincolnshire')).toThrow('Did you mean Boston (Massachusetts, United States of America)')
     expect(() => g.find('zzzzqqqq')).toThrow(/coordinates/)
   })
 })

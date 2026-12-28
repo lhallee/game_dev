@@ -78,6 +78,16 @@ describe('finding ground', () => {
     }
   })
 
+  it('puts villages in the valley, not on the heights above it', async () => {
+    // A plateau 700 m up that is flatter than the valley floor.
+    const land = shapeOf(
+      (x, z) => 700 * smoothstep(100, 700, x) + 4 + 3 * Math.sin(z / 40) * smoothstep(0, -200, x),
+      (x) => (x < -900 ? 3 : DRY),
+    )
+    const s = await surveyLand(land, { x: 0, z: 0, reach: 1400 })
+    for (const v of await s.find('village')) expect(v.y).toBeLessThan(60)
+  })
+
   it('stays within the distance asked for, and keeps answers apart', async () => {
     const near = { x: -400, z: 300 }
     const sites = await survey.find('meadow', { near, beyond: 300, within: 700, count: 6, apart: 200 })

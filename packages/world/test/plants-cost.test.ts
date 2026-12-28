@@ -88,6 +88,31 @@ const uploaded = (a: any) => {
   return new a.array.constructor(bytes.buffer, 0, a.array.length)
 }
 
+it('photographs every tree in its own colors, however many arrive in one frame', () => {
+  const { renderer, environment } = game.service('render')
+  const { buffer } = looksOf(environment)
+  const photos: number[][] = []
+  const render = renderer.render
+  renderer.render = function (this: typeof renderer, scene: any, camera: any) {
+    render.call(this, scene, camera)
+    if (!camera.isArrayCamera) return
+    const looks = new Set<number>()
+    scene.traverse(({ geometry }: any) => {
+      if (geometry) looks.add(geometry.getAttribute('gfLook')?.getX(0) ?? geometry.getAttribute('gfBits').getZ(0))
+    })
+    // The colors that were there when the picture was taken. A black tree would stay black.
+    const rows = uploaded(buffer)
+    photos.push([...looks].map((n) => rows.subarray(n * 52, n * 52 + 52).reduce((sum: number, v: number) => sum + Math.abs(v), 0)))
+  }
+  try {
+    for (const species of ['maple', 'fir', 'cherry']) view().flora.make(species).model()
+  } finally {
+    renderer.render = render
+  }
+  expect(photos).toHaveLength(3)
+  for (const sums of photos) for (const sum of sums) expect(sum).toBeGreaterThan(1)
+})
+
 it('has sent every plant to the GPU whole', () => {
   const pages = new Map<unknown, any>()
   game.service('render').scene.traverse((o: any) => {

@@ -16,6 +16,7 @@ import {
   routeFrame,
 } from '../../packages/world/src/geo/index.ts'
 import { seedFrom } from '../../packages/world/src/geo/sampler.ts'
+import type { LandSource } from '../../packages/world/src/source.ts'
 import type { LatLon } from '../../packages/world/src/types.ts'
 import { UserError } from './games.ts'
 import { readCover } from './geo-cover.ts'
@@ -91,6 +92,14 @@ export const earthFor = (
     { frame: s.frame.spec, era: s.era, date: s.date, packs: o.packs ?? [], seed: s.seed, detail: 1 },
     { fetch: o.fetch ?? diskFetcher(), cover: o.cover === false ? undefined : readCover, zooms: o.zooms, keep: o.keep },
   )
+
+/** The same Earth as a game sees it. */
+export const landOf = (earth: EarthCore): LandSource => ({
+  frame: earth.frame,
+  planetRadius: earth.frame.planetRadius,
+  tile: (x, z, size, cells, signal) => earth.tile(x, z, size, cells, signal),
+  features: (a, b, c, d) => earth.features(a, b, c, d),
+})
 
 /** Points no farther apart than `gap` meters along a journey. */
 export function along(points: LatLon[], gap: number): LatLon[] {

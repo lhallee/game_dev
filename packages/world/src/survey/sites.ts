@@ -78,6 +78,7 @@ const RULES: Record<SiteKind, Rule> = {
   waterside: { radius: 14, slope: 0.24, share: 0.6 },
   pass: { radius: 14, slope: 0.4, share: 0.5 },
 }
+export const siteKinds = Object.keys(RULES) as readonly SiteKind[]
 /** Ground that nobody builds or fights on. */
 const BAD = new Set((['ice', 'marsh', 'reed', 'scree'] as const).map((k) => GROUND_KINDS.indexOf(k)))
 /** Meters of water that a boat needs, and that make a shore worth calling one. */
@@ -108,6 +109,8 @@ class Survey implements LandSurvey {
   private readonly height: Sums
   private readonly woods: Sums
   private readonly good = new Map<number, Sums>()
+  /** Height of the lowest dry land, leaving out the odd pit. */
+  private readonly lowest: number
 
   constructor(source: LandSource, land: LandRaster, area: { x: number; z: number; reach: number }) {
     this.source = source
@@ -120,6 +123,9 @@ class Survey implements LandSurvey {
     // Water is as flat as its surface, and nobody looks down on the sea bed.
     this.height = new Sums(side, (k) => Math.max(heights[k], water[k] > DRY ? water[k] : heights[k]))
     this.woods = new Sums(side, (k) => trees[k] / 255)
+    const dry: number[] = []
+    for (let k = 0; k < heights.length; k += 23) if (water[k] <= heights[k]) dry.push(heights[k])
+    this.lowest = dry.sort((a, b) => a - b)[Math.floor(dry.length * 0.02)] ?? 0
   }
 
   way(...through: { x: number; z: number }[]) {
@@ -263,11 +269,14 @@ class Survey implements LandSurvey {
     switch (kind) {
       case 'village': {
         const drink = smoothstep(radius * 0.25, radius * 0.6, shore) * (1 - smoothstep(350, 1100, shore))
-        return 0.5 * share + 0.24 * drink + 0.14 * smoothstep(12, -18, above(radius * 5)) + 0.12 * (1 - woods)
+        return (0.5 * share + 0.24 * drink + 0.14 * smoothstep(12, -18, above(radius * 5)) + 0.12 * (1 - woods)) * this.mild(h)
       }
       case 'harbor':
         if (deep > radius * 1.4 || shore < radius * 0.3) return 0
-        return 0.5 * share + 0.3 * (1 - smoothstep(radius * 0.5, radius * 1.4, deep)) + 0.2 * smoothstep(6, 2, Math.abs(above(radius) - 3))
+        return (
+          (0.5 * share + 0.3 * (1 - smoothstep(radius * 0.5, radius * 1.4, deep)) + 0.2 * smoothstep(6, 2, Math.abs(above(radius) - 3))) *
+          this.mild(h)
+        )
       case 'summit': {
         const rise = above(radius * 6)
         return rise < 6 ? 0 : 0.3 * share + 0.7 * smoothstep(6, 60, rise)
@@ -293,6 +302,11 @@ class Survey implements LandSurvey {
         return saddle < 8 ? 0 : 0.2 * share + 0.8 * smoothstep(8, 60, saddle)
       }
     }
+  }
+
+  /** People settle in the valley, not on the cold heights above it. 1 near the lowest land around, and 0.45 far above. */
+  private mild(h: number): number {
+    return 1 - 0.55 * smoothstep(120, 600, h - this.lowest)
   }
 
   /** Meters down to the land some way off, on the side where it's lowest. The sea bed doesn't count. */
