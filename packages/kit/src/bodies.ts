@@ -3,8 +3,6 @@ import { Voice } from '@gf/audio'
 import { Combatant, Fighter } from '@gf/combat'
 import { type Entity, type Game, Order, Player, Transform, yawOf } from '@gf/core'
 import { Motor, movementProfile, PlayerControl } from '@gf/movement'
-import { weapons } from '@gf/procgen'
-import type { Object3D } from 'three'
 import { Vector3 } from 'three'
 import { heightOf } from './who.ts'
 
@@ -34,10 +32,10 @@ export interface BodyOptions {
 export class Bodies {
   private readonly game: Game
   private readonly o: BodyOptions
-  /** Weapon models by moveset and design, shared by everyone who carries one. */
-  private readonly racks = new Map<string, Object3D>()
   /** Who the story has taken over, and what to give back. */
   private readonly borrowed = new Set<Entity>()
+  /** The two who are talking. */
+  private talking: readonly Entity[] = []
   private readonly turning = new Map<Entity, number>()
   /** Design of the weapon in someone's hands, when an item says which: 'sword/curved'. */
   readonly designs = new Map<Entity, string>()
@@ -114,34 +112,30 @@ export class Bodies {
     const f = this.game.world.get(e, Fighter)
     if (!anim || !f) return
     const set = f.weapons[f.weapon] ?? 'unarmed'
-    const design = this.game.maybe('surfaces') ? this.designs.get(e) : undefined
+    const design = this.designs.get(e)
+    if (!design) return anim.wield(e, set)
+    const [type, style] = design.split('/')
     // One in each hand for moves that need two.
-    if (design) anim.wield(e, set, ...(/^dual/.test(set) ? [this.model(design), this.model(design)] : [this.model(design)]))
-    else anim.wield(e, set)
-  }
-
-  private model(name: string): Object3D {
-    let made = this.racks.get(name)
-    if (!made) {
-      const surfaces = this.game.service('surfaces')
-      const [type, style] = name.split('/')
-      made = surfaces.mesh(weapons.make({ type, style, seed: name }))
-      this.racks.set(name, made)
-    }
-    return made.clone()
+    anim.wield(e, set, ...Array.from({ length: /^dual/.test(set) ? 2 : 1 }, () => anim.weapon({ type, style, seed: design })))
   }
 
   // --- what the story asks for ---
 
-  /** These people have stopped to talk: nobody wanders off, and they look at each other. Null lets everyone go. */
+  /**
+   * These two have stopped to talk: nobody wanders off, weapons are put away,
+   * and they turn and look at each other. Null lets both go.
+   */
   attend(pair: readonly [Entity, Entity] | null) {
-    for (const e of this.borrowed) this.release(e)
+    const before = this.talking
+    this.talking = pair ?? []
+    for (const e of before) if (!this.talking.includes(e)) this.release(e)
     if (!pair) return
-    const [a, b] = pair
-    this.borrow(a)
-    this.borrow(b)
-    this.lookAt(a, b)
-    this.lookAt(b, a)
+    const anim = this.game.maybe('anim')
+    for (const [e, other] of [pair, [pair[1], pair[0]] as const]) {
+      if (!before.includes(e)) anim?.bear(e, 'rest')
+      this.turnTo(e, other)
+      this.lookAt(e, other)
+    }
   }
 
   /** Take someone away from the player's buttons or their own mind. */
@@ -172,15 +166,25 @@ export class Bodies {
       m.intent.face = null
       m.intent.move.set(0, 0, 0)
     }
-    this.game.maybe('anim')?.of(e)?.lookAt(null)
+    const anim = this.game.maybe('anim')
+    anim?.of(e)?.lookAt(null)
+    anim?.bear(e, 'auto')
   }
+
   releaseAll() {
+    this.talking = []
     for (const e of [...this.borrowed]) this.release(e)
   }
 
   face(e: Entity, yaw: number) {
     this.borrow(e)
     this.turning.set(e, yaw)
+  }
+  turnTo(e: Entity, toward: Entity) {
+    const { world } = this.game
+    const a = world.get(e, Transform)?.position
+    const b = world.get(toward, Transform)?.position
+    if (a && b) this.face(e, yawOf(b.x - a.x, b.z - a.z))
   }
   private turn() {
     for (const [e, yaw] of this.turning) {

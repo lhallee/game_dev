@@ -5,6 +5,7 @@ import type { SwingShape } from '../clip/swing.ts'
 import type { WindAt } from '../rig/cloth.ts'
 import type { Footing, GroundAt } from '../rig/ik.ts'
 import type { Playing, PlayOptions } from './animator.ts'
+import type { Carrying } from './carry.ts'
 import type { MoveState } from './locomotion.ts'
 
 /** Where a hand should be, in world coordinates. */
@@ -132,6 +133,13 @@ export interface Performer {
   reach(side: Side, goal: HandGoal | null): void
   /** Take a weapon in hand. `kind` is a key of `holds`. Bodies without hands ignore it. */
   wield(kind: string, ...objects: (Object3D | null)[]): void
+  /** Where the weapon is: in the hand and `ready`, put away at `rest`, or `stowed` because both hands are needed. */
+  readonly carrying: Carrying
+  /**
+   * Take the weapon out or put it away. `quick` skips the gesture, and without it nobody puts anything away in the
+   * middle of something else. Attacks and guards take the weapon out by themselves.
+   */
+  carry(to: Carrying, quick?: boolean): void
   /** Fix something to the body. Sockets are `handR`, `handL`, `back`, `hip`, `head`, and whatever else it has. Gives a function that takes it off. */
   attach(object: Object3D, socket: string): () => void
   /** World position of a socket, and which way it is turned. */

@@ -1,7 +1,7 @@
 import { clamp, hash01, lerp, smoothstep, TAU } from '@gf/core'
 import { Matrix4, type Object3D, Quaternion, Vector3, Vector4 } from 'three'
 import { B, bone, type Side } from '../bones.ts'
-import type { Clip } from '../clip/clip.ts'
+import { type Clip, findClip } from '../clip/clip.ts'
 import { REFERENCE } from '../clip/posing.ts'
 import { type Hold, holdOf, withShield } from '../clip/swing.ts'
 import { type CharacterAsset, makePerson, type PersonView } from '../look/person.ts'
@@ -13,6 +13,7 @@ import type { Rig, SocketName } from '../rig/skeleton.ts'
 import { toward } from '../rig/smooth.ts'
 import { findAct } from './acts.ts'
 import { Animator, type Playing, type PlayOptions, setHand } from './animator.ts'
+import { Carried, type Carrying, inHand, placeOf, UPRIGHT, uprightTurn } from './carry.ts'
 import { FaceDriver } from './expression.ts'
 import { Locomotion, type LocomotionOptions, type MoveState, moveState, readyClip, STANDING } from './locomotion.ts'
 import type { HandGoal, Surroundings } from './performer.ts'
@@ -62,7 +63,7 @@ export class Puppet {
   readonly height: number
   /** How it moves when no `Motor` says otherwise. */
   readonly state: MoveState = moveState()
-  /** Moveset or weapon type in hand, which decides stances. */
+  /** Moveset or weapon type in hand, which decides stances. `unarmed` while the weapon is put away. */
   weapon = 'unarmed'
   /** Standing ready to fight. */
   alert = false
@@ -80,7 +81,9 @@ export class Puppet {
   private readonly size: number
   private readonly center: number
   protected hold: Hold = holdOf('unarmed')
-  private readonly held: { object: Object3D; off: () => void; side: Side; long: number }[] = []
+  /** What it owns, whether or not that is in its hands. */
+  private kind = 'unarmed'
+  private readonly carried: Carried
   private readonly goals: Partial<Record<Side, HandGoal>> = {}
   private readonly eased: Record<Side, number> = { left: 0, right: 0 }
   private gazeAt: Vector3 | null = null
@@ -127,7 +130,11 @@ export class Puppet {
     })
     this.clips = new Animator()
     this.clips.base = (dt, out) => this.legs.update(dt, this.scaled(), out)
-    this.clips.onEvent = (name, p) => this.onEvent?.(name, p)
+    this.clips.onEvent = (name, p) => {
+      if (name === 'draw') this.settle(this.next?.to ?? 'ready')
+      else if (name === 'sheathe') this.settle(this.next?.to ?? 'rest')
+      this.onEvent?.(name, p)
+    }
     this.legs.onSwitch = (s) => this.clips.settle(s)
     this.legs.onStep = (s) => {
       if (!this.clips.on('full')) this.onEvent?.(`step-${s}`, null)
@@ -135,6 +142,7 @@ export class Puppet {
     this.face = new FaceDriver(this.seed)
     this.stretch = new Stretch(o.squash ?? 1)
     this.cloth = new Cloth(asset.model.sheets, asset.colliders)
+    this.carried = new Carried(this.rig)
     this.clock = hash01(this.seed, 21) * 10
     this.view.head.userData.flash = this.view.rest.userData.flash = this.tint
     this.view.head.userData.fade = this.view.rest.userData.fade = this.left
@@ -165,8 +173,14 @@ export class Puppet {
   // --- acting ---------------------------------------------------------------
 
   play(what: string | Clip, o: PlayOptions = {}): Playing | null {
-    const c = typeof what === 'string' ? findAct(what, this.weapon, this.look) : what
+    const c = typeof what === 'string' ? this.find(what) : what
     return c ? this.clips.play(c, o) : null
+  }
+  /** The clip for an act. If it is about the weapon, that comes out first. */
+  protected find(name: string): Clip | null {
+    if (this.weapon !== this.kind && name !== 'sweep' && ARMED.test(findAct(name, this.kind, this.look)?.name ?? ''))
+      this.carry('ready', true)
+    return findAct(name, this.weapon, this.look)
   }
   stop(fade?: number) {
     this.clips.stop('full', fade)
@@ -225,22 +239,48 @@ export class Puppet {
    * shield, and changes how the first is held.
    */
   wield(kind: string, ...objects: (Object3D | null)[]) {
-    for (const h of this.held) {
-      h.off()
-      h.object.visible = true
-    }
-    this.held.length = 0
     const { grip } = holdOf(kind)
-    this.weapon = objects[1] && grip !== 'dual' && grip !== 'bow' ? withShield(kind) : kind
+    this.kind = objects[1] && grip !== 'dual' && grip !== 'bow' ? withShield(kind) : kind
+    const hold = holdOf(this.kind)
+    this.carried.take(objects, hold, this.carrying, this.asset.model.worn.torso, this.asset.shape.height / 1.7)
+    this.weapon = inHand(this.carrying, hold) ? this.kind : 'unarmed'
     this.hold = holdOf(this.weapon)
-    objects.forEach((o, i) => {
-      if (!o) return
-      const side: Side = i === 1 || this.hold.grip === 'bow' ? 'left' : 'right'
-      o.visible = this.armed
-      this.held.push({ object: o, off: this.rig.attach(o, side === 'left' ? 'handL' : 'handR'), side, long: o.scale.y })
-    })
     this.tipSpeed = 0
   }
+
+  /** Where the weapon is. */
+  carrying: Carrying = 'ready'
+  /** Someone is reaching for the weapon. It changes places when the clip says so, or after this many seconds. */
+  private next: { to: Carrying; left: number; clip: Playing | null } | null = null
+  /**
+   * Take the weapon out, or put it away. Hands and weapon meet on the way,
+   * which takes about half a second. `quick` is for when there is no time.
+   */
+  carry(to: Carrying, quick = false) {
+    if (to === (this.next?.to ?? this.carrying) && !(quick && this.next)) return
+    const hold = holdOf(this.kind)
+    const armed = this.kind !== 'unarmed'
+    if (quick || !armed || this.level > 1 || inHand(to, hold) === inHand(this.carrying, hold)) return this.settle(to, quick ? 0.06 : 0.16)
+    const out = inHand(to, hold)
+    const right = findClip(`${out ? 'draw' : 'sheathe'}${placeOf(hold) === 'hip' ? '' : '-back'}`)
+    const c = hold.grip === 'bow' ? right?.mirror : right
+    if (!c) return this.settle(to)
+    const clip = this.clips.play(c, { layer: 'upper', fade: 0.1, out: 0.24 })
+    this.next = { to, left: (c.markers.draw ?? c.markers.sheathe ?? 0) + 0.1, clip }
+  }
+  /** The weapon changes places now. */
+  private settle(to: Carrying, seconds = 0.14) {
+    const clip = this.next?.clip
+    this.next = null
+    // Whoever has to hurry doesn't finish the gesture.
+    if (seconds < 0.1 && clip && this.clips.on('upper') === clip) this.clips.stop('upper', 0.05)
+    this.carrying = to
+    this.weapon = inHand(to, holdOf(this.kind)) ? this.kind : 'unarmed'
+    this.hold = holdOf(this.weapon)
+    this.carried.move(to, seconds)
+    this.tipSpeed = 0
+  }
+
   attach(object: Object3D, socket: SocketName) {
     return this.rig.attach(object, socket)
   }
@@ -314,6 +354,11 @@ export class Puppet {
     } else this.jitter = 0
     this.clock += dt
     clips.update(step, 1 / Math.sqrt(this.size))
+    if (this.next) {
+      this.next.left -= step
+      if (this.next.left <= 0) this.settle(this.next.to)
+    }
+    this.carried.update(step)
     const full = clips.on('full')
     const upper = clips.on('upper')
 
@@ -393,9 +438,9 @@ export class Puppet {
     const armed = this.left.w > 0.5 && !this.crowded
     if (armed !== this.armed) {
       this.armed = armed
-      for (const h of this.held) h.object.visible = armed
+      this.carried.show(armed)
     }
-    this.settle()
+    this.stand()
     if (this.jitter > 0) {
       const a = Math.sin(this.clock * 190) * this.jitter
       this.object.position.x += Math.cos(this.yaw) * a
@@ -406,9 +451,9 @@ export class Puppet {
   place() {
     this.origin.copy(this.position)
     this.origin.y -= this.seat + this.sunk
-    this.settle()
+    this.stand()
   }
-  private settle() {
+  private stand() {
     this.object.position.copy(this.origin)
     this.object.quaternion.setFromAxisAngle(UP, this.yaw)
   }
@@ -457,12 +502,14 @@ export class Puppet {
 
   /** Fists close around whatever is held. */
   private grips(pose: Float32Array, full: Playing | null) {
-    for (const h of this.held) setHand(pose, h.side, GRIP)
+    const { items } = this.carried
+    const holding = inHand(this.carrying, holdOf(this.kind)) && items.length > 0
+    if (holding) for (const h of items) setHand(pose, h.side, GRIP)
     for (const s of ['left', 'right'] as const) {
       const g = this.goals[s]
       if (g) setHand(pose, s, g.turn ? GRIP : REACH, this.eased[s])
     }
-    if (this.held.length === 0 && !this.goals.left && !this.goals.right) return
+    if (!holding && !this.goals.left && !this.goals.right) return
     if (this.hold.grip === 'two' || (this.hold.grip === 'pole' && full)) setHand(pose, 'left', GRIP)
     this.rig.setPose(pose)
   }
@@ -536,14 +583,23 @@ export class Puppet {
   }
 
   private shieldUp = 0
+  private upright = 0
   /** Off its feet, where a shield can't be held up. */
   protected fallen = false
 
   /** The second hand finds the shaft; other hands go where they were told. */
   private hands(dt: number) {
     const { rig, hold } = this
-    const main = this.held.find((h) => h.side === 'right')
-    if (main && (hold.grip === 'two' || hold.grip === 'pole')) {
+    const main = this.carried.items.find((h) => h.side === 'right')
+    // At rest, a staff is held upright at the side.
+    const upright = main !== undefined && this.carrying === 'rest' && hold.grip === 'pole' && !this.fallen
+    this.upright = toward(this.upright, upright ? 1 : 0, 0.09, dt)
+    if (this.upright > 0.01) {
+      const k = this.asset.shape.height / 1.7
+      rig.position(B.hips, v)
+      v.set(v.x + UPRIGHT[0] * k, v.y + UPRIGHT[1] * k, v.z - UPRIGHT[2] * k)
+      gripHand(rig, 'right', v, uprightTurn, this.upright)
+    } else if (main && (hold.grip === 'two' || hold.grip === 'pole')) {
       rig.socketAt('handR', v, q)
       u.set(0, 1, 0).applyQuaternion(q)
       rig.socketAt('handL', w)
@@ -604,7 +660,7 @@ export class Puppet {
       full.clip.markers.hit !== undefined &&
       full.time > full.clip.markers.hit * 0.7 &&
       full.time < (full.clip.markers.end ?? full.clip.length) * 1.15
-    const main = this.held[0]
+    const main = this.hold.grip === 'fists' ? undefined : this.carried.items[0]
     const side: Side = main?.side ?? 'right'
     const amount = this.stretch.amount
     if (main) {
@@ -614,7 +670,7 @@ export class Puppet {
       this.tipWas.copy(this.tip)
       this.tipSpeed = toward(this.tipSpeed, speed, 0.012, dt)
       const s = striking ? 1 + clamp((this.tipSpeed - 9) * 0.011, 0, 0.32) * amount : 1
-      for (const h of this.held) h.object.scale.y = toward(h.object.scale.y, h.long * s, 0.014, dt)
+      for (const h of this.carried.items) h.object.scale.y = toward(h.object.scale.y, h.long * s, 0.014, dt)
       return
     }
     if (!striking || amount === 0) return
@@ -637,6 +693,8 @@ export class Puppet {
 }
 const basis = new Matrix4()
 const rightward = new Vector3()
+/** Clips that make no sense with empty hands. */
+const ARMED = /^(guard|ready|parry|bow|sword|longsword|greatsword|spear|staff|dual|shield)-/
 const GRIP = [0.62, 0.78, 0.84, 0.88, 0.9, 0]
 const REACH = [0.12, 0.04, 0.12, 0.2, 0.26, 0.5]
 const smearM = new Matrix4()

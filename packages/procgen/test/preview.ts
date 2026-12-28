@@ -9,6 +9,7 @@
  *          --width 1600 --height 900  --real (keep true sizes)  --cut 1.6 (hide everything above, in meters)
  *          --length 9 (props that come in lengths: fences, bridges)
  *          --grip (weapons: same scale, centered on the hand, to see hilts)
+ *          --sheath (weapons: each blade bare, put away, and its scabbard alone)
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -388,6 +389,8 @@ async function main() {
   const seed = opt('seed', 1)
   const wanted = (n: string) => !only || only.includes(n)
   let models: [string, Model][]
+  /** What is drawn along with a model, in the same place: the sword in its scabbard. */
+  const inside = new Map<Model, Model>()
   let yaw = Math.PI + 0.5
   let gap = 1.12
   if (kind === 'rocks') {
@@ -401,10 +404,14 @@ async function main() {
       weapons
         .styles(type)
         .filter((style) => !text('style') || text('style')?.split(',').includes(style))
-        .map((style): [string, Model] => [
-          `${type}/${style}`,
-          weapons.make({ type, style, seed, ornament: args.includes('--ornament') ? opt('ornament', 0.5) : undefined }),
-        ]),
+        .flatMap((style): [string, Model][] => {
+          const options = { type, style, seed, ornament: args.includes('--ornament') ? opt('ornament', 0.5) : undefined }
+          const bare: [string, Model] = [`${type}/${style}`, weapons.make(options)]
+          const sheath = args.includes('--sheath') ? weapons.sheath(options) : null
+          if (!sheath) return args.includes('--sheath') ? [] : [bare]
+          inside.set(sheath, bare[1])
+          return [bare, ['put away', sheath], ['scabbard', { ...sheath }]]
+        }),
     )
   } else if (kind === 'buildings') {
     const { buildings } = await import('../src/buildings/index.ts')
@@ -431,9 +438,10 @@ async function main() {
   const step = real ? largest : 1
   const wall = kind === 'weapons'
   const hilt = args.includes('--grip')
-  const items = models.map(([name, model], i): PreviewItem => {
+  const items = models.flatMap(([name, model], i): PreviewItem[] => {
     const s = size(model)
-    const k = real ? 1 : 1 / Math.max(s.x, s.y, s.z)
+    // A scabbard is as large as next to the weapon it's for.
+    const k = real ? 1 : inside.size ? 0.95 / largest : 1 / Math.max(s.x, s.y, s.z)
     const box = model.geometry.boundingBox as NonNullable<typeof model.geometry.boundingBox>
     const row = Math.floor(i / columns)
     const inRow = Math.min(columns, models.length - row * columns)
@@ -442,12 +450,12 @@ async function main() {
     const matrix = new Matrix4()
       .makeTranslation(
         ((i % columns) - (inRow - 1) / 2) * gap * step,
-        wall ? (hilt ? 0.44 : -((box.min.y + box.max.y) / 2) * k + 0.5) - row * 1.12 : 0,
+        wall ? (hilt ? 0.44 : inside.size ? 0.1 : -((box.min.y + box.max.y) / 2) * k + 0.5) - row * 1.12 : 0,
         wall ? 0 : -row * step * 1.25,
       )
       .multiply(new Matrix4().makeRotationY((name.startsWith('shield') ? Math.PI + 0.35 : yaw) + opt('yaw', 0)))
       .multiply(new Matrix4().makeScale(q, q, q))
-    return { model, matrix, lod: opt('lod', 0) }
+    return [model, inside.get(model)].filter((m) => m !== undefined).map((m) => ({ model: m, matrix, lod: opt('lod', 0) }))
   })
   const pitch = opt('pitch', wall ? 0.04 : 0.34)
   const wide = Math.max(

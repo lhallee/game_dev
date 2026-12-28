@@ -116,6 +116,9 @@ export default demo({
     const wide = Math.max(columns * gap, 3) + 0.4
     const d = Number(params.get('zoom') ?? 0.92) * (wide / 1.13 + (rows - 1) * 1.1)
     const back = -(rows - 1) * 1.05
-    look([0, (0.65 + d * 0.42) * near, (back + d * 0.9) * near], [0, 0.45 * near, (back + 0.3) * near], 36)
+    // `eye` is how many meters up to stand, for things that are usually seen from below.
+    const eye = Number(params.get('eye') ?? 0)
+    if (eye > 0) look([0, eye, (back + d) * near], [0, Math.max(eye, 0.38 * near), back * near], 40)
+    else look([0, (0.65 + d * 0.42) * near, (back + d * 0.9) * near], [0, 0.45 * near, (back + 0.3) * near], 36)
   },
 })

@@ -59,6 +59,8 @@ Their voice is made from their name. `defineVoice('ada', { pitch: 190, breath: 0
 
 These work by themselves: walking to what they're doing, sitting on benches, chatting, getting out of the way, watching magic, running from a fight, going in when it storms. Give them places to do it, with benches, a well, a forge, and a table.
 
+Someone whose trade has a motion of its own gets a clip for it, and the tool in their hand comes from `tools` in `@gf/anim`: whoever sweeps has a broom. `packages/anim/README.md` shows how to add one.
+
 To see it, open the console in the game with the backquote key and type `minds`, then `hour 21` and so on. Or print a whole day:
 
 ```ts

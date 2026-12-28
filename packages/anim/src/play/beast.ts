@@ -527,6 +527,8 @@ export class Beast implements Performer {
   }
   reach() {}
   wield() {}
+  carry() {}
+  readonly carrying = 'ready' as const
   attach(object: Object3D, socket: string): () => void {
     return this.rig.attach(object, this.known(socket))
   }

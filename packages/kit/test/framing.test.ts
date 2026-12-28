@@ -52,6 +52,43 @@ describe('conversations', () => {
   })
 })
 
+describe('a listener', () => {
+  const [speaker, listener] = [new Vector3(0, 0, 0), new Vector3(0, 0, 1.7)]
+  const people = [{ at: listener, height: 1.75 }]
+  const over = (side: 1 | -1) =>
+    framings.get('over-shoulder')?.({
+      subject: speaker,
+      height: 1.7,
+      facing: new Vector3(0, 0, 1),
+      other: listener,
+      otherHeight: 1.75,
+      side,
+    }) as Setup
+
+  it('may show a shoulder at the edge of the picture', async () => {
+    const g = await stage()
+    for (const side of [1, -1] as const) {
+      const s = over(side)
+      expect(coverOf(g, s.from, s.look, s.fov, people)).toBeLessThan(0.2)
+    }
+  })
+
+  it('never fills the middle of it, even in a doorway', async () => {
+    const g = await stage()
+    const straight = { from: new Vector3(0, 1.7, 2.6), look: new Vector3(0, 1.5, 0), fov: 36 }
+    expect(coverOf(g, straight.from, straight.look, straight.fov)).toBe(0)
+    expect(coverOf(g, straight.from, straight.look, straight.fov, people)).toBeGreaterThan(0.5)
+    // Walls to both sides, so that neither shoulder has room for the camera.
+    const { from } = over(1)
+    for (const side of [-1, 1])
+      g.service('physics').addStatic({ kind: 'box', half: [0.1, 2, 1.5] }, new Vector3(side * 0.42, 1, from.z + 0.2))
+    const s = over(1)
+    expect(coverOf(g, s.from, s.look, s.fov, people)).toBeGreaterThan(0.2)
+    const found = openShot(g, s, people)
+    expect(coverOf(g, found.from, found.look, found.fov, people)).toBeLessThan(0.2)
+  })
+})
+
 describe('someone alone', () => {
   const close = framings.get('close') as Framing
   const alone = {

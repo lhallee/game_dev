@@ -28,6 +28,10 @@ export interface SocketDef {
   /** In the bone's own space, with every rotation at rest. */
   at: Vector3
   turn: Quaternion
+  /** Halfway between these two instead of at `at`. It still turns with `bone`. */
+  between?: readonly [SocketDef, SocketDef]
+  /** What hangs here hangs straight down, however the bone turns. */
+  upright?: boolean
 }
 
 /** Skeleton measurements of a person. */
@@ -61,6 +65,7 @@ export function humanShape(body: Body): SkeletonShape {
   }
   const back = body.torso(body.torsoY(0.6), 0, 0.055 * k)
   const hip = body.torso(body.torsoY(0.1), -1.9, 0.03 * k)
+  const hipR = body.torso(body.torsoY(0.1), 1.9, 0.03 * k)
   const rel = (p: Vector3, bone: number) => p.clone().sub(body.joints[bone])
   sockets.push(
     // Slung across the back, handle up over the right shoulder.
@@ -76,7 +81,16 @@ export function humanShape(body: Body): SkeletonShape {
       bone: B.hips,
       at: rel(hip, B.hips),
       turn: new Quaternion().setFromRotationMatrix(
-        new Matrix4().makeBasis(new Vector3(-1, 0, 0), new Vector3(0, -0.72, 0.69), new Vector3(0, 0.69, 0.72)),
+        new Matrix4().makeBasis(new Vector3(-1, 0, 0), new Vector3(0, -0.8, 0.6), new Vector3(0, 0.6, 0.8)),
+      ),
+    },
+    // The same on the right, for the second of a pair. +X points away from the body on both.
+    {
+      name: 'hipR',
+      bone: B.hips,
+      at: rel(hipR, B.hips),
+      turn: new Quaternion().setFromRotationMatrix(
+        new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, -0.8, 0.6), new Vector3(0, -0.6, -0.8)),
       ),
     },
     { name: 'head', bone: B.head, at: new Vector3(0, body.headHeight * 0.87, 0.01 * k), turn: new Quaternion() },
@@ -86,6 +100,11 @@ export function humanShape(body: Body): SkeletonShape {
     { name: 'footR', bone: B.rightFoot, at: new Vector3(0, -body.joints[B.rightFoot].y, -0.07 * k), turn: new Quaternion() },
     { name: 'chest', bone: B.upperChest, at: rel(body.torso(body.torsoY(0.7), Math.PI, 0.02 * k), B.upperChest), turn: new Quaternion() },
   )
+  // For what takes both arms: a crate, a book, a scroll.
+  const [left, right] = sockets
+  sockets.push({ name: 'hands', bone: B.upperChest, at: new Vector3(), turn: new Quaternion(), between: [left, right] })
+  // For what swings from a handle: a basket, a bucket, a lantern.
+  sockets.push({ ...left, name: 'hangL', upright: true }, { ...right, name: 'hangR', upright: true })
   return {
     names: HUMAN_BONES,
     parent: PARENT,
@@ -98,7 +117,22 @@ export function humanShape(body: Body): SkeletonShape {
   }
 }
 
-export type SocketName = 'handR' | 'handL' | 'back' | 'hip' | 'head' | 'eyes' | 'mouth' | 'chest' | 'footL' | 'footR' | (string & {})
+export type SocketName =
+  | 'handR'
+  | 'handL'
+  | 'hands'
+  | 'hangR'
+  | 'hangL'
+  | 'back'
+  | 'hip'
+  | 'hipR'
+  | 'head'
+  | 'eyes'
+  | 'mouth'
+  | 'chest'
+  | 'footL'
+  | 'footR'
+  | (string & {})
 
 const tq = new Float32Array(4)
 const tv = new Float32Array(3)
@@ -277,8 +311,8 @@ export class Rig {
     this.object.matrixWorldNeedsUpdate = true
     for (const [o, s] of this.held) {
       if (o.children.length === 0) continue
-      this.point(s.bone, s.at, v)
-      this.rotation(s.bone, r).multiply(s.turn)
+      this.spot(s, v)
+      this.turnOf(s, r)
       o.matrix.compose(v, r, ONE).premultiply(this.squash)
       o.matrixWorldNeedsUpdate = true
     }
@@ -305,11 +339,22 @@ export class Rig {
   socketAt(name: SocketName, position: Vector3, rotation?: Quaternion) {
     const s = this.shape.sockets.find((x) => x.name === name)
     if (!s) throw new Error(`No socket "${name}". This body has: ${[...this.sockets.keys()].join(', ')}`)
-    this.point(s.bone, s.at, position)
-    if (rotation) this.rotation(s.bone, rotation).multiply(s.turn)
+    this.spot(s, position)
+    if (rotation) this.turnOf(s, rotation)
+  }
+  private turnOf(s: SocketDef, out: Quaternion) {
+    return s.upright ? out.identity() : this.rotation(s.bone, out).multiply(s.turn)
+  }
+  private spot(s: SocketDef, out: Vector3) {
+    if (!s.between) return this.point(s.bone, s.at, out)
+    const [a, b] = s.between
+    this.point(b.bone, b.at, w)
+    this.point(a.bone, a.at, out)
+    return out.add(w).multiplyScalar(0.5)
   }
 }
 const v = new Vector3()
+const w = new Vector3()
 const r = new Quaternion()
 const ONE = new Vector3(1, 1, 1)
 

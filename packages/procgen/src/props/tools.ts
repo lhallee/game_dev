@@ -547,3 +547,41 @@ defineProp({
     b.anchor('interact', [0, 0, 0.7], { dir: [0, 0, -1] })
   },
 })
+
+defineProp({
+  name: 'ladle',
+  about: 'A long wooden spoon for a big pot.',
+  tags: ['tool', 'home', 'item'],
+  variants: ['upright', 'flat'],
+  collide: 'box',
+  build(b, { variant }) {
+    b.group(variant === 'flat' ? { at: [-0.35, 0.03, 0], turn: [0, 0, -Math.PI / 2] } : {}, () => {
+      b.use({ surface: 'wood', bevel: 0.002 })
+      b.lathe(
+        [
+          [0.004, 0],
+          [0.034, 0.006],
+          [0.05, 0.024],
+          [0.055, 0.046],
+          [0.048, 0.047],
+          [0.04, 0.026],
+          [0.004, 0.013],
+        ],
+        { at: [0, 0.055, -0.022], turn: [Math.PI / 2, 0, 0], segments: 14, caps: false },
+      )
+      b.sweep(
+        spline(
+          [
+            [0, 0.098, 0.012],
+            [0, 0.2, 0.002],
+            [0.004, 0.45, 0.003],
+            [0, 0.7, 0],
+          ],
+          9,
+        ),
+        ngon(1, 8),
+        { size: (t) => 0.0115 + 0.002 * t, crease: 70, ends: 'end-grain' },
+      )
+    })
+  },
+})

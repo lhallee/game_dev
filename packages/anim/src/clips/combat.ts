@@ -342,6 +342,50 @@ defineClip({
     ],
   ],
 })
+/** Up over the shoulder, and down behind it. */
+defineClip({
+  name: 'sheathe-back',
+  length: 0.96,
+  markers: { sheathe: 0.58 },
+  events: [[0.58, 'sheathe']],
+  grip: 'one',
+  keys: [
+    [0, STANCES.greatsword, 'sineInOut'],
+    [
+      0.28,
+      {
+        hips: [0, -0.02, 0],
+        turn: [-2, 4, 0],
+        spine: [-7, -6, 0],
+        head: [2, 8, 0],
+        armR: { reach: [0.26, 1.84, 0.12], elbow: [0.8, 0.2, 0.4], blade: [0.1, 0.72, -0.68], edge: [0, 0.6, 0.7], hand: 'grip' },
+        armL: { upper: [0.3, -1, 0.06], fore: [0.05, -0.7, 0.7], hand: 'relaxed' },
+      },
+      'quadIn',
+    ],
+    [
+      0.58,
+      {
+        turn: [4, 8, 0],
+        spine: [12, 8, -5],
+        head: [8, 0, 4],
+        armR: { reach: [0.18, 1.52, -0.08], elbow: [0.6, 0.9, 0.5], blade: [-0.4, -0.86, -0.3], edge: [0, 0.2, 1], hand: 'grip' },
+      },
+      'quadOut',
+    ],
+    [
+      0.96,
+      {
+        hips: [0, -0.012, 0],
+        turn: [0, 0, 0],
+        spine: [2, 0, 0],
+        head: [0, 0, 0],
+        arms: { upper: [0.24, -1, -0.05], fore: [0.12, -1, 0.26], wrist: [8, 0, 10], hand: 'relaxed' },
+        legs: { at: [0.085, 0, 0], foot: [0, 4, 0] },
+      },
+    ],
+  ],
+})
 
 // --- presence -------------------------------------------------------------------
 /** Everything gathers in, then opens all at once on `roar`. */

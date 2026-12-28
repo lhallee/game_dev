@@ -25,7 +25,8 @@ Browse everything on the gallery pages `surface-library`, `model-sheet`, `props`
 | `rocks.make({ kind, seed })` | `rocks.kinds` | |
 
 A weapon's main hand is at the origin. Its blade runs up +Y and its edge faces -Z. `base` and `tip` are the ends of the
-part that hurts, for trails and hit tests. `with` changes parts of a building style for one building only.
+part that hurts, for trails and hit tests. `weapons.sheath(...)` with the same options gives the scabbard, placed as if
+the weapon were in it, or null for what nobody puts in one. `with` changes parts of a building style for one building only.
 
 Every model also has:
 

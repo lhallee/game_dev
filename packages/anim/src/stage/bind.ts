@@ -1,7 +1,8 @@
 import { clamp, type Entity, type Game, Player } from '@gf/core'
 import type { MoveEvent } from '@gf/movement'
 import { Vector3 } from 'three'
-import type { SwingShape } from '../clip/swing.ts'
+import { holdOf, type SwingShape } from '../clip/swing.ts'
+import { placeOf } from '../play/carry.ts'
 import type { Entrance, Performer, ReactionKind } from '../play/performer.ts'
 import { type Body, FEELINGS, nerves, type Stage } from './stage.ts'
 
@@ -125,11 +126,16 @@ export function bind(game: Game, stage: Stage) {
     const b = stage.bodies.get(entity)
     if (b) b.locked = target
   })
-  on('combat:weapon', ({ entity }) => cast(entity, (p) => p.play('draw', { layer: 'upper', fade: 0.05, out: 0.2 })))
+  on('combat:weapon', ({ entity, weapon }) =>
+    cast(entity, (p, b) => {
+      b.calm = 0
+      p.play(placeOf(holdOf(weapon)) === 'hip' ? 'draw' : 'draw-back', { layer: 'upper', fade: 0.05, out: 0.2 })
+    }),
+  )
   on('combat:clang', ({ entity }) => cast(entity, (p) => p.jolt(0.45, null)))
 
   // --- minds ---
-  on('ai:act', ({ entity, act, seconds }) => cast(entity, (p) => p.act(act, seconds)))
+  on('ai:act', ({ entity, act, seconds }) => cast(entity, (p) => stage.busy(entity, p.act(act, seconds))))
   on('ai:attack', ({ entity, target }) =>
     cast(entity, (_, b) => {
       b.fought = 0

@@ -7,9 +7,12 @@ import { holdOf, holds } from '../clip/swing.ts'
 import { lens } from '../look/materials.ts'
 import { fillOrder } from '../look/person.ts'
 import { isCreature, type LookDef, lookId, looks } from '../looks.ts'
+import type { Playing } from '../play/animator.ts'
+import { inHand } from '../play/carry.ts'
 import { type CastLike, castCue, type WardLike } from '../play/casting.ts'
 import { type MoveState, moveState } from '../play/locomotion.ts'
 import type { Ending, Performer, Surroundings } from '../play/performer.ts'
+import { type ToolDef, tools } from '../play/tools.ts'
 import { Armory, type Arms } from './armory.ts'
 import { Look, type LookData } from './look.ts'
 import { buildAll, findLook, isBuilt, perform } from './make.ts'
@@ -35,7 +38,16 @@ export const nerves = tune('anim.nerves', {
   notice: 4.5,
   /** Brightness of the flash when a blow lands. */
   flash: 0.75,
+  /** Seconds without danger until a weapon is put away. */
+  calm: 3,
+  /** Meters within which someone who means harm makes a person reach for their weapon. */
+  danger: 26,
 })
+
+/** When a weapon is out: by itself whenever there's danger, always, or only once it's used. */
+export type Bearing = 'auto' | 'ready' | 'rest'
+/** Ways of getting around that need both hands. */
+const HANDS_FULL = new Set(['climb', 'swim', 'glide', 'locked'])
 
 /** One entity's body, and what is known about its state of mind. */
 export interface Body {
@@ -57,6 +69,8 @@ export interface Body {
   distance: number
   /** On its way with a clip that goes somewhere. */
   trip: Trip | null
+  /** What it's working with, for as long as it plays the clip that needs it. */
+  tool: { def: ToolDef; playing: Playing; object: Object3D; off: () => void } | null
 
   /** Seconds since it last fought. */
   fought: number
@@ -67,6 +81,12 @@ export interface Body {
   dead: boolean
   /** Moveset its hands are ready for. */
   arms: string
+  /** How it bears its weapon, and whether it has been asked to put it away. */
+  bearing: Bearing
+  putAway: boolean
+  /** Seconds since there was danger, and whether someone nearby means it harm. */
+  calm: number
+  wary: boolean
   /** Where it looks when nobody has said. */
   readonly gaze: Vector3
   gazing: number
@@ -92,21 +112,22 @@ export class Stage {
   private drawing: RenderService | undefined
   readonly bodies = new Map<Entity, Body>()
   private readonly armory: Armory | null
-  /** Weapons taken in hand by entities that have no body yet. */
-  private readonly inHand = new Map<Entity, { kind: string; objects: (Object3D | null)[] }>()
+  /** What each entity fights with, also for those that have no body yet. */
+  private readonly owned = new Map<Entity, { kind: string; objects: (Object3D | null)[] }>()
   private readonly waiting: Body[] = []
   private readonly near: Body[] = []
   private frame = 0
   /** Milliseconds spent on the last frame, for the profiler and tests. */
   cost = 0
 
-  constructor(game: Game, o: { arms?: boolean } = {}) {
+  /** Without an armory, nobody is given a weapon that they weren't handed. */
+  constructor(game: Game, armory: Armory | null = new Armory(game)) {
     this.game = game
-    this.armory = o.arms === false ? null : new Armory(game)
+    this.armory = armory
     const { world } = game
     world.onAdd(Look, (e, look) => this.enter(e, look))
     world.onRemove(Look, (e) => this.leave(e))
-    world.onRemove(Transform, (e) => this.inHand.delete(e))
+    world.onRemove(Transform, (e) => this.owned.delete(e))
   }
 
   /** Undefined in tests and tools that draw nothing. */
@@ -139,6 +160,7 @@ export class Stage {
       hidden: false,
       distance: 0,
       trip: null,
+      tool: null,
       fought: Number.POSITIVE_INFINITY,
       foe: null,
       locked: null,
@@ -146,6 +168,10 @@ export class Stage {
       casting: false,
       dead: false,
       arms: '',
+      bearing: 'auto',
+      putAway: false,
+      calm: Number.POSITIVE_INFINITY,
+      wary: false,
       gaze: new Vector3(),
       gazing: 0,
       gazeFor: seed * 3,
@@ -242,17 +268,44 @@ export class Stage {
   }
   wield(e: Entity, kind: string, objects: (Object3D | null)[]) {
     if (objects.length === 0) objects = this.weaponsFor(e, kind)
-    this.inHand.set(e, { kind, objects })
+    this.owned.set(e, { kind, objects })
     const b = this.bodies.get(e)
     if (!b) return
     b.arms = kind
     if (b.performer) this.arm(b, b.performer)
   }
+  bear(e: Entity, how: Bearing) {
+    const b = this.bodies.get(e)
+    if (!b || b.bearing === how) return
+    b.bearing = how
+    b.putAway = how === 'rest'
+  }
+  /** Someone begins to do something. If that takes a tool, they have it in their hands until they stop. */
+  busy(e: Entity, playing: Playing | null) {
+    const b = this.bodies.get(e)
+    const p = b?.performer
+    if (!b || !p) return
+    const def = playing ? tools.get(playing.clip.name) : undefined
+    if (b.tool && b.tool.def === def && playing) {
+      b.tool.playing = playing
+      return
+    }
+    this.putDown(b)
+    const object = def && this.holding(b, p) === 'nothing' ? this.armory?.tool(def, b.entity) : null
+    if (!def || !playing || !object) return
+    b.tool = { def, playing, object, off: p.attach(object, def.in ?? 'handR') }
+  }
+  private putDown(b: Body) {
+    b.tool?.off()
+    b.tool = null
+  }
   private arm(b: Body, p: Performer) {
-    const held = this.inHand.get(b.entity)
+    const held = this.owned.get(b.entity)
     if (!held) return
     const { kind, objects } = held
     const def = findLook(b.look.id)
+    // Nobody arrives in the middle of drawing a sword.
+    if (b.fresh) p.carry(b.bearing === 'ready' || (b.bearing === 'auto' && b.calm < nerves.calm) ? 'ready' : 'rest', true)
     const other = !isCreature(def) && objects.length === 1 && objects[0] ? def.offhand : undefined
     p.wield(this.stanceOf(b.entity, kind), ...objects, ...(other ? [this.armory?.named(other) ?? null] : []))
   }
@@ -444,13 +497,37 @@ export class Stage {
     b.fought += dt
     if ((this.frame + b.turn * 5) % 24 < Math.max(1, dt * 60)) this.check(b, p)
     const armed = b.arms !== '' && b.arms !== 'unarmed'
-    p.alert = !b.dead && (b.fought < nerves.ready || b.locked !== null || (armed && (b.mood === 'alert' || b.mood === 'searching')))
+    p.alert =
+      !b.dead && (b.fought < nerves.ready || b.wary || b.locked !== null || (armed && (b.mood === 'alert' || b.mood === 'searching')))
+    if (armed && !b.dead) this.reachFor(b, p, m, dt)
+    if (b.tool) {
+      if (b.tool.playing.ended) this.putDown(b)
+      else b.tool.object.visible = p.shown > 0.5 && !p.crowded
+    }
     if (b.casting) this.cast(b, p)
     if (b.distance < detail.far) this.watch(b, p, m, dt)
   }
 
-  /** Slow checks: weapons changing hands, and the dead getting up. */
+  /** Weapons come out when there is danger and go back when it has passed. */
+  private reachFor(b: Body, p: Performer, m: MotorData | undefined, dt: number) {
+    b.calm = p.alert ? 0 : b.calm + dt
+    if (m && HANDS_FULL.has(m.mode) && b.fought > 1) return p.carry('stowed', true)
+    if (b.bearing === 'ready' || (b.bearing === 'auto' && p.alert)) p.carry('ready')
+    else if (b.putAway || p.carrying === 'stowed' || (b.bearing === 'auto' && b.calm > nerves.calm && !b.casting)) p.carry('rest')
+    if (p.carrying === 'rest') b.putAway = false
+  }
+
+  /** Slow checks: enemies close by, weapons changing hands, and the dead getting up. */
   private check(b: Body, p: Performer) {
+    b.wary = false
+    if (b.arms !== '' && b.arms !== 'unarmed')
+      for (const o of this.bodies.values()) {
+        if (o.foe !== b.entity || o.dead || o.was.distanceTo(b.was) > nerves.danger) continue
+        if (o.fought < nerves.ready || o.mood === 'alert') {
+          b.wary = true
+          break
+        }
+      }
     const c = this.condition(b.entity)
     if (b.dead && c && !c.dead) {
       b.dead = false
@@ -459,19 +536,24 @@ export class Stage {
     }
     // Nobody has given it a weapon, but the rules say it has one.
     const moves = this.armory && this.movesOf(b.entity)
-    if (moves && b.arms !== moves.id && this.inHand.get(b.entity)?.kind !== moves.id) this.wield(b.entity, moves.id, [])
+    if (moves && b.arms !== moves.id && this.owned.get(b.entity)?.kind !== moves.id) this.wield(b.entity, moves.id, [])
   }
   condition(e: Entity): { dead: boolean; hitstun: number; staggered: number; height: number } | undefined {
     return this.game.world.inspect(e).Combatant as { dead: boolean; hitstun: number; staggered: number; height: number } | undefined
+  }
+
+  /** What its hands are full with. */
+  private holding(b: Body, p: Performer) {
+    const hold = holdOf(b.arms === '' ? 'unarmed' : this.stanceOf(b.entity, b.arms))
+    if (hold.grip === 'fists' || !inHand(p.carrying, hold)) return 'nothing'
+    return hold.grip === 'pole' ? 'staff' : 'weapon'
   }
 
   private cast(b: Body, p: Performer) {
     const magic = this.neighbor('magic')
     const c = magic?.casts.get(b.entity)
     const ward = magic?.constructs.find((x) => x.kind === 'ward' && x.owner === b.entity && !x.done && !x.o?.fixed)
-    const armed = b.arms !== '' && b.arms !== 'unarmed'
-    const holding = !armed ? 'nothing' : holdOf(this.stanceOf(b.entity, b.arms)).grip === 'pole' ? 'staff' : 'weapon'
-    const cue = castCue(c, ward, holding)
+    const cue = castCue(c, ward, this.holding(b, p))
     p.cast(cue)
     if (!cue) {
       b.casting = false

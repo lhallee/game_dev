@@ -16,7 +16,9 @@ acts out `ai:act`, and shows moods by itself. Without a renderer it still loads 
 | --- | --- |
 | `of(e)` | The `Performer` drawing an entity: `act`, `play`, `express`, `say`, `lookAt`, `reach`, `attach`, `socket`, `fade`... Undefined without a body |
 | `dress(e, look, { scale, death })` | Change or give a body, by id or by definition |
-| `wield(e, moveset, ...objects)` | Take a weapon in hand. Without objects, a fighter gets one that fits its moves |
+| `wield(e, moveset, ...objects)` | Give someone a weapon. Without objects, a fighter gets one that fits its moves |
+| `weapon({ type, style, seed })` | The object for a weapon, with its scabbard. For `wield` |
+| `bear(e, 'auto' \| 'ready' \| 'rest')` | Weapon in hand or put away, whatever is going on around them. See below |
 | `express(e, mood, seconds)`, `say(e, text)` | Faces. A mood nobody has drawn looks neutral |
 | `prepare(ids)`, `has(id)` | Build bodies behind a loading screen, and ask whether a look exists |
 
@@ -103,6 +105,26 @@ What happens on top of the clips can be watched and switched off, body by body:
 | `reach(side, { at, turn, weight })` | Keep a hand on something in the world, moving or not. Null lets go |
 | `squash` | How far jumps, landings, dashes, and blows bend the body: 0 not at all, 1 as drawn, 2 like rubber |
 | `swinging`, `strands(draw)` | Hair, cloth, ears, and tails. Gives the lines of points they are made of |
+
+## Weapons and tools
+
+A weapon is put away until something that wants to hurt its owner notices them, and again a few seconds after the last
+enemy has lost interest (`anim.nerves.danger` in meters and `anim.nerves.calm` in seconds). Blades go into a scabbard at
+the hip, heavy weapons and bows on the back, and hammers and axes on the back with the head up. A staff or spear stays
+in the hand as a walking stick. Climbing, swimming, and gliding put anything on the back. Whoever attacks, guards, or
+casts has it in hand at once.
+
+`bear(e, 'rest')` keeps it away through a conversation or a scene, `'ready'` keeps it out, and `'auto'` goes back to the
+above. The kit does that for everybody who talks. In a scene, the acts `draw` and `sheathe` do what they say. Where a
+new kind of weapon goes is the `carry` of its `Hold` in `src/clip/swing.ts`.
+
+People at work hold what they need. `tools` maps a clip to a thing, so whoever sweeps has a broom and whoever digs has a
+spade, as long as they do it. A game adds its own, for its own clips too:
+
+```ts
+tools.set('spear-fish', { thing: 'spear/leaf', length: 2.2 })
+tools.set('water-flowers', { thing: 'bucket', in: 'hangR', grip: [0, 0.3, 0] })
+```
 
 Feel is in the tunables `anim.stretch`, `anim.detail`, and `anim.nerves`.
 
@@ -192,6 +214,8 @@ These draw in software within seconds:
 | `strip.ts out.png walk,run hunter 10 side` | Clips over time |
 | `motions.ts out.png wolf walk,bite` | Creature motions over time |
 | `swings.ts out.png longsword` | Attacks against the volumes that hit |
+| `arms.ts out.png hunter bow,dagger` | Weapons put away and in hand, from three sides. Add `draw` to see them taken out |
+| `arms.ts out.png elder sweep,dig work` | People at work with their tools |
 | `film.ts out.png raider` | A headless fight |
 | `crowd.ts 60` | What a crowd costs the processor |
 

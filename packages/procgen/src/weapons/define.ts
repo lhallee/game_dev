@@ -53,6 +53,8 @@ export interface WeaponDef {
   trim?: string
   /** Mark `base` and `tip` for trails, and `grip2` when it takes two hands. */
   build: (b: Builder, c: WeaponContext) => void
+  /** The scabbard, drawn around the blade where `build` puts it. Leave it out for weapons that are carried bare. */
+  sheath?: (b: Builder, c: WeaponContext) => void
 }
 
 /** A model with the points that fighting and effects need. The main hand is at the origin, the blade runs up +Y, and the edge faces -Z. */
@@ -113,6 +115,29 @@ function stylesOf(type: string): Map<string, WeaponDef> {
   return s
 }
 
+/** Everything the options leave open is settled by the seed, so a weapon and its scabbard agree. */
+function settle(o: WeaponOptions) {
+  const a = aliases[o.type]
+  const styles = stylesOf(a?.type ?? o.type)
+  const seed = `${o.type}:${o.seed ?? 1}`
+  const roll = (salt: string, n: number) => hashString(`${seed}:${salt}`) % n
+  const names = [...styles.keys()]
+  const def = weapons.describe(o.type, o.style ?? a?.style ?? names[roll('style', names.length)])
+  const context: WeaponContext = {
+    length: o.length ?? a?.length ?? def.length,
+    ornament: o.ornament ?? roll('ornament', 100) / 100,
+    wear: o.wear ?? 0.4,
+    color: o.color ?? leathers[roll('color', leathers.length)],
+    magic: o.magic ?? lights[roll('magic', lights.length)],
+    metal: o.metal ?? def.metal ?? 'steel',
+    trim: o.trim ?? def.trim ?? ['steel', 'bronze', 'gold', 'iron'][roll('trim', 4)],
+    wood: o.wood ?? ['wood', 'wood-dark', 'wood-dark'][roll('wood', 3)],
+    draw: o.draw ?? 0,
+    long: a?.long ?? def.hands === 2,
+  }
+  return { def, context, seed: `${seed}:${def.style}` }
+}
+
 export const weapons = {
   get types(): string[] {
     return [...registry.keys()]
@@ -134,31 +159,13 @@ export const weapons = {
    *   trail.follow(w.base, w.tip)
    */
   make(o: WeaponOptions): Weapon {
-    const a = aliases[o.type]
-    const styles = stylesOf(a?.type ?? o.type)
-    const seed = `${o.type}:${o.seed ?? 1}`
-    const roll = (salt: string, n: number) => hashString(`${seed}:${salt}`) % n
-    const names = [...styles.keys()]
-    const def = weapons.describe(o.type, o.style ?? a?.style ?? names[roll('style', names.length)])
-    const wear = o.wear ?? 0.4
-    const context: WeaponContext = {
-      length: o.length ?? a?.length ?? def.length,
-      ornament: o.ornament ?? roll('ornament', 100) / 100,
-      wear,
-      color: o.color ?? leathers[roll('color', leathers.length)],
-      magic: o.magic ?? lights[roll('magic', lights.length)],
-      metal: o.metal ?? def.metal ?? 'steel',
-      trim: o.trim ?? def.trim ?? ['steel', 'bronze', 'gold', 'iron'][roll('trim', 4)],
-      wood: o.wood ?? ['wood', 'wood-dark', 'wood-dark'][roll('wood', 3)],
-      draw: o.draw ?? 0,
-      long: a?.long ?? def.hands === 2,
-    }
+    const { def, context, seed } = settle(o)
     const model = makeModel((b) => def.build(b, context), {
-      seed: `${seed}:${def.style}`,
+      seed,
       ground: false,
       collide: 'hull',
       small: [0.007, 0.022],
-      finish: { bevel: 0.0025, wear: 0.4 + wear * 0.6, surface: context.trim },
+      finish: { bevel: 0.0025, wear: 0.4 + context.wear * 0.6, surface: context.trim },
     })
     const find = (kind: Anchor['kind']) => model.anchors.find((q) => q.kind === kind)?.at ?? null
     const box = model.geometry.boundingBox
@@ -172,6 +179,22 @@ export const weapons = {
       tip: find('tip') ?? [0, box?.max.y ?? context.length, 0],
       grip2: find('grip2'),
     }
+  },
+  /**
+   * The scabbard for a weapon made with the same options, or null if that kind is carried bare. It is placed
+   * as if the weapon were inside, with the grip at the origin, so both fit when they hang from the same spot.
+   */
+  sheath(o: WeaponOptions): Model | null {
+    const { def, context, seed } = settle(o)
+    const { sheath } = def
+    if (!sheath) return null
+    return makeModel((b) => sheath(b, context), {
+      seed: `${seed}:sheath`,
+      ground: false,
+      collide: 'none',
+      small: [0.007, 0.022],
+      finish: { bevel: 0.0015, wear: 0.4 + context.wear * 0.6, surface: 'leather' },
+    })
   },
 }
 

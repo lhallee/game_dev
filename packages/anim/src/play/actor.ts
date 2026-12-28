@@ -4,6 +4,7 @@ import { type Clip, findClip } from '../clip/clip.ts'
 import { swingClip } from '../clip/swing.ts'
 import { drawnOut, findAct, phasesFor, REST_OF } from './acts.ts'
 import type { Playing } from './animator.ts'
+import type { Carrying } from './carry.ts'
 import type { AttackCue, CastCue, Ending, Entrance, Performer, ReactionKind, Surroundings } from './performer.ts'
 import { Puppet } from './puppet.ts'
 import { BLOWS } from './stretch.ts'
@@ -64,7 +65,7 @@ export class Actor extends Puppet implements Performer {
     if (UNSEEN.has(name)) this.fade(0, 0.15)
     else if (name === 'vanish') this.fade(0, Math.min(seconds, 0.6), [0.55, 0.4, 1])
     else if (name === 'appear' || (this.shown < 1 && name !== 'burrow')) this.fade(1, 0.25, [0.55, 0.4, 1])
-    const c = findAct(name, this.weapon, this.look)
+    const c = this.find(name)
     if (!c) return null
     const mark = c.markers.hit ?? c.markers.release
     let p: Playing
@@ -111,6 +112,7 @@ export class Actor extends Puppet implements Performer {
   attack(a: AttackCue): Playing | null {
     this.revive()
     this.later = null
+    this.carry('ready', true)
     const c = attackClip(a, this.weapon, this.look, this.airborne)
     if (!c) return null
     const { windup, active, recovery } = a.timing
@@ -213,7 +215,10 @@ export class Actor extends Puppet implements Performer {
 
   guard(up: boolean) {
     this.guarding = up
-    if (up) return this.raise(0.08)
+    if (up) {
+      this.carry('ready', true)
+      return this.raise(0.08)
+    }
     if (this.raised) this.end(this.raised, 0.18)
     this.raised = null
   }
@@ -285,6 +290,14 @@ export class Actor extends Puppet implements Performer {
     this.fade(1, 0.3)
   }
 
+  override carry(to: Carrying, quick = false) {
+    const { doing } = this
+    const inTheMiddle =
+      this.reacting?.ended === false || this.blow?.ended === false || (doing?.ended === false && !doing.loop && !doing.hold)
+    if (to === 'rest' && !quick && inTheMiddle) return
+    super.carry(to, quick)
+  }
+
   // --- moving --------------------------------------------------------------------
 
   private get airborne() {
@@ -354,6 +367,8 @@ export class Actor extends Puppet implements Performer {
       return
     }
     this.spellKey = cue.key
+    // Clips for casting with a staff want it in both hands.
+    if (cue.clip.startsWith('staff-')) this.carry('ready', true)
     const p = this.play(cue.clip, { fade: cue.blend, from: cue.time, out: 0.3, layer: this.travelling ? 'upper' : 'full' })
     this.spell = p
     if (p) this.loose.add(p)

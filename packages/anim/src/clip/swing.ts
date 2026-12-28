@@ -39,6 +39,12 @@ export interface Hold {
   gap: number
   /** The other arm carries a shield and keeps it between the body and the enemy. */
   shield?: boolean
+  /**
+   * Where it goes when there is nobody to fight: to the `hip`, across the `back` with the handle up, or with the head
+   * up (`head-up`), or it stays in the `hand` like a walking stick. Default: poles in the hand, bows and heavy things
+   * on the back, everything else at the hip.
+   */
+  carry?: 'hip' | 'back' | 'head-up' | 'hand'
 }
 
 /** Holds by weapon type or moveset id. Add your own with `holds.set`. */
@@ -46,8 +52,8 @@ export const holds = new Map<string, Hold>([
   ['sword', { stance: 'sword', grip: 'one', length: 0.88, weight: 0.3, gap: 0 }],
   ['longsword', { stance: 'longsword', grip: 'two', length: 1.0, weight: 0.4, gap: 0.15 }],
   ['greatsword', { stance: 'greatsword', grip: 'two', length: 1.45, weight: 1, gap: 0.24 }],
-  ['hammer', { stance: 'greatsword', grip: 'two', length: 1.05, weight: 1, gap: 0.26 }],
-  ['axe', { stance: 'sword', grip: 'one', length: 0.7, weight: 0.5, gap: 0 }],
+  ['hammer', { stance: 'greatsword', grip: 'two', length: 1.05, weight: 1, gap: 0.26, carry: 'head-up' }],
+  ['axe', { stance: 'sword', grip: 'one', length: 0.7, weight: 0.5, gap: 0, carry: 'head-up' }],
   ['dual-blades', { stance: 'dual', grip: 'dual', length: 0.62, weight: 0.1, gap: 0 }],
   ['dual', { stance: 'dual', grip: 'dual', length: 0.62, weight: 0.1, gap: 0 }],
   ['dagger', { stance: 'dual', grip: 'one', length: 0.35, weight: 0, gap: 0 }],

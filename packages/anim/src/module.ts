@@ -1,12 +1,14 @@
 import { type Entity, type Game, type GameModule, Order } from '@gf/core'
+import type { WeaponOptions } from '@gf/procgen'
 import type { Object3D, Vector3 } from 'three'
 import './cast.ts'
 import './clips/index.ts'
 import './creature/presets.ts'
 import { type LookDef, lookId } from './looks.ts'
 import type { Ending, Performer } from './play/performer.ts'
+import { Armory } from './stage/armory.ts'
 import { bind } from './stage/bind.ts'
-import { Stage } from './stage/stage.ts'
+import { type Bearing, Stage } from './stage/stage.ts'
 
 export interface AnimService {
   /** The performer drawing this entity, or undefined if it has no body (yet, or running without a renderer). */
@@ -23,6 +25,13 @@ export interface AnimService {
    * moves; pass null for a hand that should stay empty.
    */
   wield(e: Entity, kind: string, ...objects: (Object3D | null)[]): void
+  /**
+   * When someone's weapon is out. `auto`, the default, draws it whenever there is danger and puts it away afterward.
+   * `ready` keeps it in the hand. `rest` puts it away now, and leaves it there until it is used.
+   */
+  bear(e: Entity, how: Bearing): void
+  /** A weapon to `wield`, with its scabbard if it takes one: `weapon({ type: 'sword', style: 'curved', seed: 4 })`. */
+  weapon(o: WeaponOptions): Object3D | null
   /** Turn to a face: how the story's moods look. */
   express(e: Entity, mood: string, seconds?: number): void
   /** Move the mouth along with a line. */
@@ -71,12 +80,15 @@ export function animModule(o: AnimOptions = {}): GameModule {
     name: 'anim',
     init(game: Game) {
       for (const def of o.looks ?? []) lookId(def)
-      const s = new Stage(game, { arms: o.arms })
+      const armory = new Armory(game)
+      const s = new Stage(game, o.arms === false ? null : armory)
       stage = s
       const service: AnimService = {
         of: (e) => s.of(e),
         dress: (e, look, options) => s.dress(e, look, options),
         wield: (e, kind, ...objects) => s.wield(e, kind, objects),
+        bear: (e, how) => s.bear(e, how),
+        weapon: (options) => armory.make(options),
         express: (e, mood, seconds) => s.of(e)?.express(mood, seconds),
         say: (e, text, seconds) => s.of(e)?.say(text, seconds),
         prepare: (ids) => s.prepare(ids),

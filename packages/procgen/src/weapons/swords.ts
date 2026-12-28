@@ -1,4 +1,4 @@
-import type { Builder } from '../geo/builder.ts'
+import type { Builder, PartOptions } from '../geo/builder.ts'
 import { glyphs } from '../geo/glyphs.ts'
 import { spline, type V2, type V3 } from '../geo/shapes.ts'
 import { defineWeapon, mark, type WeaponContext } from './define.ts'
@@ -226,17 +226,22 @@ const bladeLook = (c: WeaponContext, style: string) =>
       ? { surface: 'crystal', tint: c.magic, glow: 1 }
       : { surface: c.metal }
 
-function sword(b: Builder, c: WeaponContext, style: string, s: SwordShape, scale: number, two: boolean) {
+/** Where the parts of a sword are along Y: the handle from `low` to `top`, and the blade from `y0` to `y1`. */
+function measure(c: WeaponContext, s: SwordShape, scale: number, two: boolean) {
   const r = (s.grip ?? 0.0142) * (two ? 1.12 : 1) * Math.min(1.25, 0.8 + scale * 0.2)
   const handle = two ? 0.13 + 0.12 * Math.min(1.6, scale) : 0.108
   const top = 0.05 + (two ? 0.012 : 0)
   const low = top - handle
   const pr = r * 1.72
-  const pick = <T>(list: readonly T[]): T => b.rng.pick(list)
-  const [g, p, w] = [pick(s.guard), pick(s.pommel), pick(s.wrap ?? (['leather'] as Wrap[]))]
   const y0 = top + 0.022 * scale
   const y1 = low - pr * 1.7 + c.length
-  const l = y1 - y0
+  return { r, handle, top, low, pr, y0, y1, l: y1 - y0 }
+}
+
+function sword(b: Builder, c: WeaponContext, style: string, s: SwordShape, scale: number, two: boolean) {
+  const { r, handle, top, low, pr, y0, y1, l } = measure(c, s, scale, two)
+  const pick = <T>(list: readonly T[]): T => b.rng.pick(list)
+  const [g, p, w] = [pick(s.guard), pick(s.pommel), pick(s.wrap ?? (['leather'] as Wrap[]))]
   const jewel = c.ornament > 0.62 ? c.magic : undefined
   const k = scale
   if (style === 'energy') {
@@ -315,6 +320,95 @@ function sword(b: Builder, c: WeaponContext, style: string, s: SwordShape, scale
   mark(b, [0, y0, 0], [0, y1, mid], two ? [0, low + 0.045, 0] : undefined)
 }
 
+/** Blades that are carried bare: one is light and the other wouldn't come out again. */
+const BARE = new Set(['energy', 'hooked'])
+
+/**
+ * A leather case with metal at both ends. Everywhere it is as wide as the
+ * widest part of the blade that has to slide through, so a leaf-shaped sword
+ * gets a broad one.
+ */
+function scabbard(b: Builder, c: WeaponContext, s: SwordShape, scale: number, two: boolean) {
+  const { y0, l } = measure(c, s, scale, two)
+  const rows = 16
+  const turns = Array.from({ length: 32 }, (_, i) => Math.sign((s.bend?.((i + 1) / 32, l) ?? 0) - (s.bend?.(i / 32, l) ?? 0)))
+  // A wavy blade slides into a straight case. One that curves only one way has a case that curves with it.
+  const wavy = turns.filter((d, i) => i > 0 && d * turns[i - 1] < 0).length > 1
+  const bend = (t: number) => (wavy ? 0 : (s.bend?.(Math.min(1, Math.max(0, t)), l) ?? 0))
+  const wide: V2[] = []
+  let [front, back] = [0, 0]
+  for (let i = rows; i >= 0; i--) {
+    for (let j = i === rows ? 0 : 5; j >= 0; j--) {
+      const t = (i + j / 6) / rows
+      const w = s.width(t)
+      const [f, k] = typeof w === 'number' ? [w, w] : w
+      const off = wavy ? (s.bend?.(t, l) ?? 0) : 0
+      front = Math.max(front, f * scale - off)
+      back = Math.max(back, k * scale + off)
+    }
+    wide[i] = [front, back]
+  }
+  const thick = s.thick * (0.7 + 0.3 * scale) + 0.0035
+  const sides = b.level === 0 ? 18 : b.level === 1 ? 10 : 6
+  /** The outline at `t` from the mouth, 0, to the tip, 1, standing `out` meters off the blade. */
+  const ring = (t: number, out: number): V3[] => {
+    const at = Math.min(1, Math.max(0, t)) * rows
+    const i = Math.min(rows - 1, Math.floor(at))
+    const [f, k] = [wide[i][0] + (wide[i + 1][0] - wide[i][0]) * (at - i), wide[i][1] + (wide[i + 1][1] - wide[i][1]) * (at - i)]
+    const mid = bend(t)
+    return Array.from({ length: sides }, (_, n): V3 => {
+      const a = (n / sides) * Math.PI * 2
+      // Flat sides and round edges.
+      const x = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7
+      return [x * (thick + out), y0 + 0.006 + l * t, Math.sin(a) * ((Math.sin(a) < 0 ? f : k) + out) + mid]
+    })
+  }
+  const shell = (from: number, to: number, out: (u: number) => number, look: PartOptions, n = 8) => {
+    const count = Math.max(2, b.level === 0 ? n : Math.ceil(n / 2))
+    b.loft(
+      Array.from({ length: count + 1 }, (_, i) => ring(from + ((to - from) * i) / count, out(i / count))),
+      { crease: 40, bevel: 0, ...look },
+    )
+  }
+  const wall = 0.0032 * (0.8 + 0.2 * scale)
+  const cm = 0.01 / l
+  shell(0, 1 + cm * 0.6, () => wall, { surface: 'leather', tint: c.color }, rows)
+  // The mouth and the tip take the knocks. A lip keeps the guard from wearing the leather.
+  const metal: PartOptions = { surface: c.trim }
+  shell(-cm * 0.2, cm * 4.6, (u) => wall + (u < 0.14 || u > 0.86 ? 0.0034 : 0.0016), metal, 14)
+  shell(1 - cm * 7.5, 1 + cm * 1.1, (u) => wall + (u < 0.1 ? 0.0032 : 0.0016), metal, 10)
+  // In the middle of the tip, which has more on one side if the blade does.
+  const end = bend(1) + (wide[rows][1] - wide[rows][0]) / 2
+  b.ball(wall * 2.1, { at: [0, y0 + 0.006 + l * (1 + cm * 1.4), end], ...metal })
+  // Two rings for the straps, and the straps that wrap around under them.
+  for (const t of [cm * 7.5, cm * 19]) {
+    if (t > 0.62) continue
+    shell(
+      t - cm * 1.1,
+      t + cm * 1.1,
+      (u) => wall + 0.0026 * Math.sin(Math.PI * Math.min(0.9, Math.max(0.1, u))),
+      { surface: 'leather', tint: '#2c211b' },
+      6,
+    )
+    const i = Math.round(t * rows)
+    b.ring(0.0085, 0.0016, { at: [0, y0 + 0.006 + l * t, bend(t) + wide[i][1] + wall + 0.009], turn: [0, 0, Math.PI / 2], ...metal })
+  }
+  // Finer ones have a line of metal down the middle of each side, and a stone at the mouth.
+  if (c.ornament > 0.45)
+    for (const side of [-1, 1])
+      b.tube(
+        Array.from({ length: 12 }, (_, i): V3 => {
+          const t = cm * 24 + (1 - cm * 34) * (i / 11)
+          return [side * (thick + wall), y0 + 0.006 + l * t, bend(t)]
+        }),
+        (t) => 0.0021 * (1 - 0.4 * t),
+        { ...metal, sides: 5 },
+      )
+  if (c.ornament > 0.7)
+    for (const side of [-1, 1])
+      gem(b, [side * (thick + wall + 0.001), y0 + 0.006 + l * cm * 2.3, 0], 0.0065, [side, 0, 0], c.magic, 0.25, c.trim)
+}
+
 for (const [style, d] of Object.entries(shapes))
   defineWeapon({
     type: 'sword',
@@ -325,6 +419,7 @@ for (const [style, d] of Object.entries(shapes))
     metal: d.metal,
     trim: d.trim,
     build: (b, c) => sword(b, c, style, d.shape, 1, c.long),
+    sheath: BARE.has(style) ? undefined : (b, c) => scabbard(b, c, d.shape, 1, c.long),
   })
 
 // Greatswords share the shapes that scale well, and add two of their own.
@@ -496,4 +591,5 @@ for (const [style, d] of Object.entries(small))
     metal: d.metal,
     trim: d.trim,
     build: (b, c) => sword(b, c, style, d.shape, 0.92, false),
+    sheath: (b, c) => scabbard(b, c, d.shape, 0.92, false),
   })

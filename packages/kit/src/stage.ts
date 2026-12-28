@@ -1,12 +1,12 @@
 import { type Entity, type Game, Order, Player, Transform, tune, yawOf } from '@gf/core'
-import { lookFrom, type Pose, type Rig } from '@gf/movement'
+import { lookFrom, Motor, type Pose, type Rig } from '@gf/movement'
 import type { CuePoint, DialogueView, SpokenLine, StageCue } from '@gf/story'
 import { Vector3 } from 'three'
 import type { Bodies } from './bodies.ts'
 import { FilmLight } from './film-light.ts'
-import { clearView, coverOf, fitFov, framings, lift, openFace, openShot, type Setup, sittingFor } from './framing.ts'
+import { type Bystander, clearView, coverOf, fitFov, framings, lift, openFace, openShot, type Setup, sittingFor } from './framing.ts'
 import type { Sky } from './sky.ts'
-import { entityOf, groundAt } from './who.ts'
+import { entityOf, groundAt, standing } from './who.ts'
 
 /** In a conversation the words take the lower third of the screen, so faces belong this far above its middle, in half pictures. */
 const ABOVE_WORDS = 0.3
@@ -158,13 +158,12 @@ export class Stage {
     if (!view) {
       if (!game.service('story').scenes.playing) this.release()
       this.bodies.attend(null)
+      // A scene that's still going needs its cast.
+      for (const e of this.onSet) this.bodies.borrow(e)
       return
     }
     const partner = view.with ? entityOf(game, view.with) : undefined
     if (me === undefined || partner === undefined) return
-    // Both turn to face each other before the first word.
-    this.turnTo(me, partner)
-    this.turnTo(partner, me)
     this.bodies.attend([me, partner])
     const line = view.line
     if (!line) {
@@ -208,16 +207,17 @@ export class Stage {
     const framing = framings.get(name) ?? framings.get('wide')
     if (!framing) return
     const sitting = sittingFor(this.game, subject, other, seed)
+    const people = this.bystanders(subject, sitting.subject)
     let setup = framing(sitting)
-    const hidden = coverOf(this.game, setup.from, setup.look, setup.fov) > 0.2
+    const hidden = coverOf(this.game, setup.from, setup.look, setup.fov, people) > 0.2
     if (hidden && other === null && !(subject instanceof Vector3)) {
-      const open = openFace(this.game, framing, sitting)
+      const open = openFace(this.game, framing, sitting, people)
       setup = open.setup
       this.turned(subject, yawOf(open.facing.x, open.facing.z))
     } else if (hidden) {
       // The other side of the line between them may be free. If not, look for any angle that is.
       const across = framing({ ...sitting, side: sitting.side === 1 ? -1 : 1 })
-      setup = coverOf(this.game, across.from, across.look, across.fov) <= 0.2 ? across : openShot(this.game, setup)
+      setup = coverOf(this.game, across.from, across.look, across.fov, people) <= 0.2 ? across : openShot(this.game, setup, people)
     }
     clearView(this.game, setup.from, setup.look)
     if (subject instanceof Vector3) this.light.off(0)
@@ -227,15 +227,22 @@ export class Stage {
     this.take()
   }
 
+  /** Everyone else around, so that nobody's head fills a picture that isn't about them. */
+  private bystanders(subject: Entity | Vector3 | undefined, at: Vector3): Bystander[] {
+    const found: Bystander[] = []
+    this.game.world.each([Motor, Transform], (e, _, t) => {
+      if (e === subject || t.position.distanceToSquared(at) > 30 * 30) return
+      const s = standing(this.game, e)
+      if (s) found.push(s)
+    })
+    return found
+  }
+
   /** Have someone face another way from one picture to the next, so nobody sees them turn. */
   private turned(e: Entity, yaw: number) {
     const { x, y, z } = this.game.world.need(e, Transform).position
     this.game.maybe('movement')?.place(e, x, y, z, yaw)
     this.bodies.face(e, yaw)
-  }
-  private turnTo(e: Entity, toward: Entity) {
-    const [a, b] = [this.game.world.need(e, Transform).position, this.game.world.need(toward, Transform).position]
-    this.bodies.face(e, yawOf(b.x - a.x, b.z - a.z))
   }
 
   // --- scenes ---
@@ -260,7 +267,7 @@ export class Stage {
           const lift = who !== undefined ? 1.4 : 0.8
           const from = at.clone().add(new Vector3(...c.from))
           const to = c.to ? at.clone().add(new Vector3(...c.to)) : undefined
-          const setup = openShot(game, { from, to, look: at.clone().setY(at.y + lift), fov: c.fov ?? 40 })
+          const setup = openShot(game, { from, to, look: at.clone().setY(at.y + lift), fov: c.fov ?? 40 }, this.bystanders(who, at))
           clearView(game, setup.from, setup.look)
           if (who === undefined) this.light.off(0)
           else this.light.shine(who, null, setup)

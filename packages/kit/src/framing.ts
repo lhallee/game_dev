@@ -114,6 +114,15 @@ export const framings: Map<string, Framing> = new Map<string, Framing>([
   ['overhead', (s) => ({ from: up(s.subject, 11).add(new Vector3(0.6, 0, 3.4)), look: up(s.subject, 0.6), fov: 40 })],
 ])
 
+/** Someone who might stand between the camera and its subject. */
+export interface Bystander {
+  at: Vector3
+  height: number
+}
+const NOBODY: readonly Bystander[] = []
+/** Half as wide as a person with their hair and clothes, in meters. */
+const ELBOWS = 0.27
+
 const SOLID = { layers: Layer.terrain | Layer.static }
 /** Rays through a picture: across and up in half pictures, and how much each counts. The middle has to be free all the way. */
 const RAYS = [
@@ -127,11 +136,12 @@ const RAYS = [
 const axisUp = new Vector3(0, 1, 0)
 
 /**
- * How much of a picture is hidden behind trees, houses, and hills: 0 is a
- * clear view, 1 is a face full of leaves. What stands beside the subject, or
- * behind it, belongs in the picture.
+ * How much of a picture is hidden behind trees, houses, hills, and `people`:
+ * 0 is a clear view, 1 is a face full of leaves. What stands beside the
+ * subject, or behind it, belongs in the picture, and so does a shoulder at
+ * its edge.
  */
-export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number): number {
+export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number, people = NOBODY): number {
   const ahead = look.clone().sub(from)
   const far = ahead.length()
   if (far < 0.2) return 0
@@ -141,7 +151,7 @@ export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number): 
   const half = Math.tan((fov * DEG) / 2)
   const physics = game.maybe('physics')
   // Only trunks are solid, so crowns are asked for separately. They're close enough to eggs.
-  const crowns = (game.maybe('plants')?.near((from.x + look.x) / 2, (from.z + look.z) / 2, far / 2 + 14) ?? []).map((p) => {
+  const eggs = (game.maybe('plants')?.near((from.x + look.x) / 2, (from.z + look.z) / 2, far / 2 + 14) ?? []).map((p) => {
     const bare = p.plant.collider && p.plant.collider.height < p.plant.height ? p.plant.collider.height * p.scale : 0
     return {
       at: up(p.position, (bare + p.height) / 2).sub(from),
@@ -149,6 +159,8 @@ export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number): 
       tall: Math.max(0.3, (p.height - bare) / 2),
     }
   })
+  // Whoever is right at the camera would fill the picture, wherever it points.
+  for (const { at, height } of people) eggs.push({ at: up(at, height / 2).sub(from), wide: ELBOWS, tall: height * 0.54 })
   let hidden = 0
   let all = 0
   const ray = new Vector3()
@@ -160,13 +172,13 @@ export function coverOf(game: Game, from: Vector3, look: Vector3, fov: number): 
       .addScaledVector(across, x * half * 1.78)
       .addScaledVector(above, y * half)
       .normalize()
-    if (crowns.some((c) => meets(ray, c.at, c.wide, c.tall, reach)) || physics?.raycast(from, ray, reach, SOLID)) hidden += weight
+    if (eggs.some((c) => meets(ray, c.at, c.wide, c.tall, reach)) || physics?.raycast(from, ray, reach, SOLID)) hidden += weight
   }
   return hidden / all
 }
-/** Whether a ray from the origin gets into an egg-shaped crown before `reach`. */
+/** Whether a ray from the origin gets into something shaped like an egg before `reach`. */
 function meets(ray: Vector3, at: Vector3, wide: number, tall: number, reach: number): boolean {
-  // Squash the world until the crown is a ball.
+  // Squash the world until the egg is a ball.
   const k = wide / tall
   const [rx, ry, rz, cx, cy, cz] = [ray.x, ray.y * k, ray.z, at.x, at.y * k, at.z]
   const rr = rx * rx + ry * ry + rz * rz
@@ -179,7 +191,7 @@ function meets(ray: Vector3, at: Vector3, wide: number, tall: number, reach: num
  * something would be in the way. Scenes are written without knowing where the
  * trees stand, and the subject matters more than the angle.
  */
-export function openShot(game: Game, s: Setup): Setup {
+export function openShot(game: Game, s: Setup, people = NOBODY): Setup {
   const placed = (at: Vector3, turn: number, size: number, lift: number) => {
     const p = at.clone().sub(s.look).applyAxisAngle(axisUp, turn).multiplyScalar(size).add(s.look)
     p.y += lift
@@ -203,7 +215,9 @@ export function openShot(game: Game, s: Setup): Setup {
       const from = placed(s.from, turn, size, lift)
       const to = s.to && placed(s.to, turn, size, lift)
       const cost =
-        extra + coverOf(game, from, s.look, s.fov) * (to ? 0.6 : 1) + (to ? coverOf(game, to, s.lookTo ?? s.look, s.fov) * 0.4 : 0)
+        extra +
+        coverOf(game, from, s.look, s.fov, people) * (to ? 0.6 : 1) +
+        (to ? coverOf(game, to, s.lookTo ?? s.look, s.fov, people) * 0.4 : 0)
       if (cost < least) {
         least = cost
         best = { ...s, from, to }
@@ -216,7 +230,7 @@ export function openShot(game: Game, s: Setup): Setup {
  * A picture of someone alone. It should show their face, so if there's no room
  * for the camera in front of them, they're the one who turns.
  */
-export function openFace(game: Game, framing: Framing, s: Sitting): { setup: Setup; facing: Vector3 } {
+export function openFace(game: Game, framing: Framing, s: Sitting, people = NOBODY): { setup: Setup; facing: Vector3 } {
   let best = { setup: framing(s), facing: s.facing }
   let least = Number.POSITIVE_INFINITY
   for (let i = 0; i < 13; i++) {
@@ -226,7 +240,7 @@ export function openFace(game: Game, framing: Framing, s: Sitting): { setup: Set
     const facing = s.facing.clone().applyAxisAngle(axisUp, turn)
     for (const side of [s.side, s.side === 1 ? -1 : 1] as const) {
       const setup = framing({ ...s, facing, side })
-      const cost = price + coverOf(game, setup.from, setup.look, setup.fov)
+      const cost = price + coverOf(game, setup.from, setup.look, setup.fov, people)
       if (cost < least) {
         least = cost
         best = { setup, facing }
