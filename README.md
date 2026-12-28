@@ -93,6 +93,7 @@ Skills in `.claude/skills` are the recipes they follow. You can run them yoursel
 | `pnpm shot <page>` | Take a picture without a graphics card |
 | `pnpm story <game>` | Play the story hundreds of times on paper to find dead ends |
 | `pnpm playtest <game>` | Bots play the game and report what broke |
+| `pnpm profile <game>` | Find what makes a frame slow or lets it stutter |
 | `pnpm world find <name>` | Look up a place, then preview it, find good spots, or bake its map |
 | `pnpm assets search polyhaven <words>` | Find free CC0 materials and models |
 | `pnpm check` | Types, tests, and lint |
