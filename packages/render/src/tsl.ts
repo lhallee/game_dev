@@ -95,13 +95,32 @@ export const {
   textureLevel, textureLoad, textureMatrix, textureSize, textureStore, thickness, time, toneMapping,
   toneMappingExposure, toonOutlinePass, transformDirection, transformNormal, transformNormalByInverseViewMatrix,
   transformNormalByViewMatrix, transformNormalToView, transmission, transpose, triNoise3D, triplanarTexture,
-  triplanarTextures, trunc, uint, uintBitsToFloat, uniform, uniformArray, uniformCubeTexture, uniformFlow,
-  uniformGroup, uniformTexture, unpack4xI8, unpack4xU8, unpackHalf2x16, unpackNormal, unpackOctahedralToNormal,
-  unpackRGBToNormal, unpackSnorm2x16, unpackSnorm4x8, unpackUnorm2x16, unpackUnorm4x8, unpremultiplyAlpha, userData,
-  uv, uvec2, uvec3, uvec4, varying, varyingProperty, vec2, vec3, vec4, vectorComponents, velocity, velocityViewZ,
-  vertexColor, vertexIndex, vertexStage, vibrance, viewZToLogarithmicDepth, viewZToOrthographicDepth,
-  viewZToPerspectiveDepth, viewZToReversedOrthographicDepth, viewZToReversedPerspectiveDepth, viewport,
-  viewportCoordinate, viewportDepthTexture, viewportLinearDepth, viewportMipTexture, viewportOpaqueMipTexture,
-  viewportSafeUV, viewportSharedTexture, viewportSize, viewportTexture, viewportUV, vogelDiskSample, wgsl, wgslFn,
-  workgroupArray, workgroupBarrier, workgroupId, workingLuminanceCoefficients, workingToColorSpace, xor,
+  triplanarTextures, trunc, uint, uintBitsToFloat, uniformCubeTexture, uniformFlow, uniformGroup, uniformTexture,
+  unpack4xI8, unpack4xU8, unpackHalf2x16, unpackNormal, unpackOctahedralToNormal, unpackRGBToNormal, unpackSnorm2x16,
+  unpackSnorm4x8, unpackUnorm2x16, unpackUnorm4x8, unpremultiplyAlpha, userData, uv, uvec2, uvec3, uvec4, varying,
+  varyingProperty, vec2, vec3, vec4, vectorComponents, velocity, velocityViewZ, vertexColor, vertexIndex, vertexStage,
+  vibrance, viewZToLogarithmicDepth, viewZToOrthographicDepth, viewZToPerspectiveDepth,
+  viewZToReversedOrthographicDepth, viewZToReversedPerspectiveDepth, viewport, viewportCoordinate,
+  viewportDepthTexture, viewportLinearDepth, viewportMipTexture, viewportOpaqueMipTexture, viewportSafeUV,
+  viewportSharedTexture, viewportSize, viewportTexture, viewportUV, vogelDiskSample, wgsl, wgslFn, workgroupArray,
+  workgroupBarrier, workgroupId, workingLuminanceCoefficients, workingToColorSpace, xor,
 } = TSL as unknown as Loose
+
+/**
+ * A value that code sets and shaders read. All objects share it.
+ *
+ * three gives every object its own copy of its uniforms, and sends the copy
+ * again whenever something in it changes. Time and wind change every frame, so
+ * that made a thousand small writes a frame. A shared one is written once per
+ * pass. What differs from object to object stays apart: read it from the
+ * object with `onObjectUpdate`.
+ */
+export const uniform = (value: unknown, type?: string): N => share((TSL as unknown as Loose).uniform(value, type))
+/** The same for a list. Every pass writes it, even if nothing in it changed, so keep it short. */
+export const uniformArray = (values: unknown, type?: string): N => share((TSL as unknown as Loose).uniformArray(values, type))
+
+function share(node: N): N {
+  const { onObjectUpdate } = node
+  node.onObjectUpdate = (read: unknown) => onObjectUpdate.call(node.setGroup(objectGroup), read)
+  return node.setGroup(renderGroup)
+}

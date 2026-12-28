@@ -5,7 +5,7 @@ import type { GroundSample } from '../types.ts'
 import { editBounds, type LandEdit } from './edits.ts'
 import { CELLS, heightOnGrid, MAP, parentHeights, VERTS } from './grid.ts'
 import { landPool } from './pool.ts'
-import { type LandNode, LandTree } from './quadtree.ts'
+import { type LandNode, LandTree, soonest } from './quadtree.ts'
 import { borderedRequest, type ShapedTile } from './shape.ts'
 
 export interface StoreOptions {
@@ -71,12 +71,22 @@ export class LandStore {
     if (!n) return out.set(0, 1, 0)
     const e = Math.max(0.5, n.size / CELLS)
     const here = heightIn(n, x, z)
-    // Next door may not have loaded.
-    const h = (px: number, pz: number) => {
-      const m = this.locate(px, pz)
-      return m ? heightIn(m, px, pz) : here
-    }
-    return out.set(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)).normalize()
+    return out
+      .set(this.near(x - e, z, here) - this.near(x + e, z, here), 2 * e, this.near(x, z - e, here) - this.near(x, z + e, here))
+      .normalize()
+  }
+  /** Height at a point next to one of height `here`. Next door may not have loaded. */
+  private near(x: number, z: number, here: number): number {
+    const n = this.locate(x, z)
+    return n ? heightIn(n, x, z) : here
+  }
+
+  /** Could there be water somewhere in an area? Quick, and never wrong when it says no. */
+  mayBeWet(minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+    const s = this.tree.minSize
+    for (let z = Math.floor(minZ / s); z * s < maxZ; z++)
+      for (let x = Math.floor(minX / s); x * s < maxX; x++) if (this.locate((x + 0.5) * s, (z + 0.5) * s)?.data?.water) return true
+    return false
   }
 
   /** Water level above the ground here, or null. */
@@ -116,6 +126,11 @@ export class LandStore {
     }
   }
 
+  /** What is known about the land at a point. Something else as soon as it loads, sharpens, or changes shape. */
+  tileAt(x: number, z: number): object | null {
+    return this.locate(x, z)?.data ?? null
+  }
+
   /** Meters between height samples at a point right now. */
   resolutionAt(x: number, z: number): number {
     const n = this.locate(x, z)
@@ -141,11 +156,17 @@ export class LandStore {
   update() {
     const { queue } = this
     if (queue.length > 0) {
-      queue.sort((a, b) => a.priority - b.priority)
       const now = performance.now()
+      // Once there's no room, a hundred tiles wait every frame for nothing. Don't even sort those.
+      const spare = this.loaded + this.busy < this.capacity * SPARE
+      let count = 0
+      for (const n of queue)
+        if (this.busy < this.limit && n.state === 'idle' && n.retryAt <= now && (spare || n.touched === this.frame)) queue[count++] = n
+      queue.length = count
+      queue.sort(soonest)
       for (const n of queue) {
         if (this.busy >= this.limit) break
-        if (n.state !== 'idle' || n.retryAt > now) continue
+        if (n.state !== 'idle') continue
         if (n.touched === this.frame || this.loaded + this.busy < this.capacity * SPARE) void this.start(n)
       }
       queue.length = 0

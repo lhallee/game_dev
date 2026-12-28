@@ -1,3 +1,4 @@
+import { DataUtils } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import {
   angleDelta,
@@ -12,6 +13,7 @@ import {
   Input,
   MemoryStorage,
   Order,
+  packHalf,
   Rng,
   resetTunables,
   ridged2,
@@ -340,6 +342,25 @@ describe('math', () => {
     for (let i = 0; i < 1000; i++) h += hash01(i, 5)
     expect(h / 1000).toBeCloseTo(0.5, 1)
   })
+  it('packs numbers for textures as three does', () => {
+    const some = [0, -0, 1, -1, 0.1, -0.1, 1 / 3, 1e-4, -6e-5, 6.1e-5, 6e-8, 5e-8, -3e-8, 1e-9, 1023.7, -2049, 65503.9, 65504, 1e6, -1e9]
+    const rng = new Rng(5)
+    for (let i = 0; i < 5000; i++) some.push((rng.float() * 2 - 1) * 10 ** rng.range(-9, 6))
+    const to = new Uint16Array(some.length)
+    packHalf(Float32Array.from(some), 0, some.length, to)
+    // Its warnings about numbers that are too large would fill the screen.
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const wrong = some.filter((v, i) => to[i] !== DataUtils.toHalfFloat(v))
+    quiet.mockRestore()
+    expect(wrong).toEqual([])
+  })
+
+  it('packs every so many places', () => {
+    const to = new Uint16Array(8).fill(7)
+    packHalf(Float32Array.from([9, 1, 2, 9]), 1, 2, to, 1, 4)
+    expect([...to]).toEqual([7, 0x3c00, 7, 7, 7, 0x4000, 7, 7])
+  })
+
   it('headings agree with directions', () => {
     for (let a = -3; a <= 3; a += 0.5) {
       const d = yawToDir(a)

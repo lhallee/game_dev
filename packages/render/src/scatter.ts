@@ -122,6 +122,8 @@ export interface ScatterChunk {
   count: number
   /** Instances per model. */
   models: Map<number, number>
+  /** The models in it. */
+  kinds: number[]
   /** Sphere around every instance's root, relative to the anchor. */
   center: THREE.Vector3
   radius: number
@@ -252,6 +254,7 @@ export class Scatter {
     this.cpu = cpu || !render.isWebGPU
     this.slots = new RangeAllocator(capacity)
     this.seen = new Uint8Array(maxModels)
+    this.shown = new Uint8Array(maxModels)
 
     const u32 = (n: number, size: number) => new THREE.StorageBufferAttribute(new Uint32Array(n), size)
     const f32 = (n: number, size: number) => new THREE.StorageBufferAttribute(new Float32Array(n), size)
@@ -336,6 +339,7 @@ export class Scatter {
       start,
       count,
       models: new Map(),
+      kinds: [],
       center: new THREE.Vector3(),
       radius: 0,
       minScale: Infinity,
@@ -354,6 +358,7 @@ export class Scatter {
     }
     box.getCenter(chunk.center)
     chunk.radius = box.min.distanceTo(box.max) / 2
+    chunk.kinds.push(...chunk.models.keys())
     for (const [model, n] of chunk.models) {
       const e = this.models[model]
       if (!e) throw new Error(`Instance list uses model ${model}, which isn't registered with this scatter`)
@@ -515,16 +520,25 @@ export class Scatter {
     const planes = this.flatPlanes
     for (let i = 0; i < 5; i++) this.planes[i].toArray(planes, i * 4)
     const { seen } = this
+    const { shadowCull } = this.render
+    const { ball } = shadowCull
     seen.fill(0, 0, this.models.length)
     for (const c of this.chunks) {
       const x = c.anchor.x - o.x + c.center.x
       const y = c.anchor.y - o.y + c.center.y
       const z = c.anchor.z - o.z + c.center.z
-      const d = hypot(x - eye.x, y - eye.y, z - eye.z)
+      const dx = x - eye.x
+      const dy = y - eye.y
+      const dz = z - eye.z
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      ball[0] = x
+      ball[1] = y
+      ball[2] = z
       // Meters by which the chunk's middle is inside the view. The rest depends on how far each model reaches.
       let inside = Infinity
       for (let i = 0; i < 20; i += 4) inside = Math.min(inside, planes[i] * x + planes[i + 1] * y + planes[i + 2] * z + planes[i + 3])
-      for (const id of c.models.keys()) {
+      for (let n = 0; n < c.kinds.length; n++) {
+        const id = c.kinds[n]
         const m = this.models[id]
         const { ends, fade } = m.rule
         const last = ends.length - 1
@@ -538,12 +552,17 @@ export class Scatter {
           }
         }
         if (d - r >= m.shadowUntil) continue
+        ball[3] = r
         for (let v = 0; v < cascades; v++) {
           const bit = 1 << (MAX_LODS + v)
-          if (!(seen[id] & bit) && this.render.shadowCull.reaches(v, x, y, z, r)) seen[id] |= bit
+          if (!(seen[id] & bit) && shadowCull._reaches(v)) seen[id] |= bit
         }
       }
     }
+    // Most frames need the same draws as the one before.
+    if (!this.drawsDirty && seen.every((bits, id) => bits === this.shown[id])) return
+    this.drawsDirty = false
+    this.shown.set(seen)
     this.stats.draws = this.stats.meshes = 0
     for (const b of this.batches.values()) b.offsets.length = 0
     for (const level of this.draws)
@@ -559,8 +578,11 @@ export class Scatter {
     }
   }
   private readonly flatPlanes = new Float32Array(20)
-  /** A bit for each level and shadow cascade that a model may appear in. */
+  /** Some draws are new. */
+  private drawsDirty = true
+  /** A bit for each level and shadow cascade that a model may appear in, now and in the draws as they are. */
   private readonly seen: Uint8Array
+  private readonly shown: Uint8Array
 
   /** Give every list its own stretch of the visible buffer, sized for the worst case. */
   private layout() {
@@ -634,6 +656,7 @@ export class Scatter {
     this.bDrawLists.needsUpdate = true
     this.passes[2].count = this.drawCount
     this.draws[level].push({ batch, offset: n * 20, view, model, level })
+    this.drawsDirty = true
   }
 
   private makeBatch(geometry: THREE.BufferGeometry, view: number, part: ScatterPart, receive: boolean): Batch {
@@ -650,6 +673,7 @@ export class Scatter {
       this.group.add(mesh)
       return mesh
     }
+    this.drawsDirty = true
     const meshes = [make(view > 0 ? 'shadow' : layered ? 'over depth' : 'plain')]
     if (layered) {
       meshes.push(make('depth'))
@@ -885,11 +909,7 @@ export class Scatter {
     const geometry = new THREE.InstancedBufferGeometry()
     geometry.index = part.geometry.index
     for (const [name, a] of Object.entries(part.geometry.attributes)) geometry.setAttribute(name, a as THREE.BufferAttribute)
-    const make = () => {
-      const a = new THREE.InstancedBufferAttribute(new Uint32Array(64 * 4), 4)
-      a.setUsage(THREE.DynamicDrawUsage)
-      return a
-    }
+    const make = () => new THREE.InstancedBufferAttribute(new Uint32Array(64 * 4), 4)
     const cpu = { a: make(), b: make(), geometry }
     geometry.setAttribute('gfA', cpu.a)
     geometry.setAttribute('gfB', cpu.b)
@@ -971,7 +991,6 @@ export class Scatter {
       const size = Math.ceil(list.length * 1.5)
       for (const name of ['a', 'b'] as const) {
         c[name] = new THREE.InstancedBufferAttribute(new Uint32Array(size * 4), 4)
-        c[name].setUsage(THREE.DynamicDrawUsage)
         c.geometry.setAttribute(name === 'a' ? 'gfA' : 'gfB', c[name])
       }
     }

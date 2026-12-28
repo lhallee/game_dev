@@ -28,7 +28,6 @@ export class PoseTable {
     this.data = new Float32Array(capacity * FLOATS)
     this.stamp = new Uint32Array(capacity)
     this.attr = new THREE.StorageBufferAttribute(this.data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     this.node = storage(this.attr as any, 'vec4', capacity * POSE_VEC4S).toReadOnly()
   }
 
@@ -59,7 +58,6 @@ export class PoseTable {
     this.data = data
     this.stamp = stamp
     this.attr = new THREE.StorageBufferAttribute(data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     this.node.value = this.attr
     this.slots.grow(capacity)
     this.dirty.length = 0

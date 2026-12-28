@@ -61,7 +61,6 @@ export class Lines {
     this.room = new Ranges(capacity)
     this.data = new Float32Array(capacity * FLOATS)
     this.attr = new THREE.StorageBufferAttribute(this.data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     const points = storage(this.attr as any, 'vec4', capacity * VEC4S).toReadOnly()
     this.ropes = mesh('ropes', tube(), ropeMaterial(points))
     this.chains = mesh('chains', link(), chainMaterial(points))

@@ -38,7 +38,12 @@ export class ShadowCuller {
   /** The way sunlight travels. */
   readonly light = new THREE.Vector3(0, -1, 0)
   private readonly byCamera = new Map<THREE.Camera, number>()
-  private readonly sphere = new THREE.Sphere()
+  /**
+   * What `_reaches` asks about: the center of a ball in render space, and its
+   * radius. This is asked thousands of times a frame, and numbers that are
+   * handed to a function can cost memory each time.
+   */
+  readonly ball = new Float64Array(4)
 
   /** How many maps there are. */
   get count() {
@@ -125,10 +130,24 @@ export class ShadowCuller {
 
   /** Can the shadow of something this big fall where this map is used? Positions are in render space. */
   reaches(slice: number, x: number, y: number, z: number, radius: number): boolean {
+    const { ball } = this
+    ball[0] = x
+    ball[1] = y
+    ball[2] = z
+    ball[3] = radius
+    return this._reaches(slice)
+  }
+
+  /** @internal The same for what is in `ball`. */
+  _reaches(slice: number): boolean {
     const s = this.slices[slice]
     if (!s) return true
+    const { light, ball } = this
+    const x = ball[0]
+    const y = ball[1]
+    const z = ball[2]
+    const radius = ball[3]
     if (radius < s.texel * SMALLEST) return false
-    const { light } = this
     let from = 0
     let to = light.y < -0.01 ? Math.min(LONGEST, Math.max(0, (y + radius - s.floor) / -light.y)) : LONGEST
     for (let k = 0; k < s.count * 4; k += 4) {
@@ -146,25 +165,50 @@ export class ShadowCuller {
 
   /** @internal Teach the renderer to skip what can't matter. */
   _install(renderer: THREE.WebGPURenderer) {
-    const pipeline = (renderer as any).drawingPipeline as { isCulled(o: THREE.Object3D, c: THREE.Camera): boolean }
+    const pipeline = (renderer as any).drawingPipeline as {
+      isCulled(o: THREE.Object3D, c: THREE.Camera): boolean
+      _frustum: THREE.Frustum
+      _bundleDepth: number
+    }
     const standard = pipeline.isCulled
+    const { ball } = this
     pipeline.isCulled = (object, camera) => {
-      if (standard.call(pipeline, object, camera)) return true
+      if (!object.frustumCulled || pipeline._bundleDepth > 0) return false
+      this.measure(object)
+      if (isPlain(object) && !(camera as THREE.ArrayCamera).isArrayCamera) {
+        // What three does, without the garbage it makes.
+        const { planes } = pipeline._frustum
+        for (let i = 0; i < 6; i++) {
+          const { normal, constant } = planes[i]
+          if (normal.x * ball[0] + normal.y * ball[1] + normal.z * ball[2] + constant < -ball[3]) return true
+        }
+      } else if (standard.call(pipeline, object, camera)) return true
       const slice = this.byCamera.get(camera)
-      if (slice === undefined || !object.frustumCulled) return false
-      const { center, radius } = this.sphereOf(object)
-      return !this.reaches(slice, center.x, center.y, center.z, radius)
+      return slice !== undefined && !this._reaches(slice)
     }
   }
 
-  private sphereOf(object: THREE.Object3D): THREE.Sphere {
-    const o = object as THREE.Mesh & { boundingSphere?: THREE.Sphere | null }
-    const { sphere } = this
-    if (o.boundingSphere) sphere.copy(o.boundingSphere)
-    else {
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
-      sphere.copy(o.geometry.boundingSphere as THREE.Sphere)
-    }
-    return sphere.applyMatrix4(o.matrixWorld)
+  /** Put the ball around an object where it stands into `ball`. */
+  private measure(object: THREE.Object3D) {
+    const o = object as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?(): void }
+    if (o.boundingSphere === null) o.computeBoundingSphere?.()
+    if (!o.boundingSphere && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
+    const { center, radius } = o.boundingSphere ?? (o.geometry.boundingSphere as THREE.Sphere)
+    const e = o.matrixWorld.elements
+    const { x, y, z } = center
+    const { ball } = this
+    ball[0] = e[0] * x + e[4] * y + e[8] * z + e[12]
+    ball[1] = e[1] * x + e[5] * y + e[9] * z + e[13]
+    ball[2] = e[2] * x + e[6] * y + e[10] * z + e[14]
+    const a = e[0] * e[0] + e[1] * e[1] + e[2] * e[2]
+    const b = e[4] * e[4] + e[5] * e[5] + e[6] * e[6]
+    const c = e[8] * e[8] + e[9] * e[9] + e[10] * e[10]
+    ball[3] = radius * Math.sqrt(Math.max(a, b, c))
   }
 }
+
+const { intersectsFrustum: mesh } = THREE.Mesh.prototype
+const { intersectsFrustum: line } = THREE.Line.prototype
+const { intersectsFrustum: points } = THREE.Points.prototype
+/** Is this one of the usual things, of which three asks whether the ball around them is in view? */
+const isPlain = ({ intersectsFrustum: own }: THREE.Object3D) => own === mesh || own === line || own === points

@@ -14,6 +14,7 @@ Read `docs/ARCHITECTURE.md` before changing how packages interact, and `docs/GAM
 | `pnpm shot --game <slug> --at 5` | Screenshot a game five seconds in. `--from <beat>` starts later in the story |
 | `pnpm story <game>` | Check the writing and play the story on paper |
 | `pnpm playtest <game>` | A bot plays the game and reports what broke |
+| `pnpm profile <game>` | What a frame costs, function by function. `--browser` includes drawing, `--from <beat>` starts later |
 | `pnpm check` | Types, tests, and lint |
 | `pnpm format` | Fix formatting and imports |
 | `pnpm new-game <slug>` | Start a game. `--place "Lofoten, Norway" --year 1890` puts it there |
@@ -37,6 +38,7 @@ Run one test file with `pnpm vitest run packages/combat`. There is no build step
 - Comments say why, or state a unit or a rule. Skip the ones that repeat the code.
 - Errors tell the reader what to do next.
 - Don't use `Math.random` for gameplay or placement. Use `Rng`.
+- Code that runs every frame reuses its arrays and vectors. "Performance budgets" in the architecture page lists what makes garbage without looking like it, such as `Math.hypot`.
 - Don't add a dependency without a strong reason. Versions live in the `catalog` in `pnpm-workspace.yaml`.
 
 ## Shader traps
@@ -54,6 +56,8 @@ These have all cost real time. TSL looks like JavaScript but builds a graph.
 - Texture reads in vertex shaders need an explicit `.level(0)`.
 - Reuse the shared noise (`noiseAt`) before reaching for `mx_noise` functions. It is many times cheaper.
 - A material's `customProgramCacheKey` must differ whenever its generated shader differs, or three reuses the wrong one.
+- A `uniform()` has one value for everything drawn in a pass. For one value per object, use `.onObjectUpdate(({ object }) => ...)`.
+- Don't set `DynamicDrawUsage` on an attribute. Three then sends all of it in every pass.
 
 ## Rendering without a GPU
 

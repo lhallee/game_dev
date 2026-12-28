@@ -2,8 +2,10 @@
 import { writeFileSync } from 'node:fs'
 import * as TSL from 'three/tsl'
 
+/** Ours, below. */
+const own = ['uniform', 'uniformArray']
 const names = Object.keys(TSL)
-  .filter((k) => k !== 'default')
+  .filter((k) => k !== 'default' && !own.includes(k))
   .sort((a, b) => (a < b ? -1 : 1))
 
 const lines: string[] = []
@@ -34,6 +36,25 @@ type Loose = { [K in keyof typeof TSL]: any }
 export const {
 ${lines.join('\n')}
 } = TSL as unknown as Loose
+
+/**
+ * A value that code sets and shaders read. All objects share it.
+ *
+ * three gives every object its own copy of its uniforms, and sends the copy
+ * again whenever something in it changes. Time and wind change every frame, so
+ * that made a thousand small writes a frame. A shared one is written once per
+ * pass. What differs from object to object stays apart: read it from the
+ * object with \`onObjectUpdate\`.
+ */
+export const uniform = (value: unknown, type?: string): N => share((TSL as unknown as Loose).uniform(value, type))
+/** The same for a list. Every pass writes it, even if nothing in it changed, so keep it short. */
+export const uniformArray = (values: unknown, type?: string): N => share((TSL as unknown as Loose).uniformArray(values, type))
+
+function share(node: N): N {
+  const { onObjectUpdate } = node
+  node.onObjectUpdate = (read: unknown) => onObjectUpdate.call(node.setGroup(objectGroup), read)
+  return node.setGroup(renderGroup)
+}
 `,
 )
 console.log(`Wrote ${names.length} TSL exports`)

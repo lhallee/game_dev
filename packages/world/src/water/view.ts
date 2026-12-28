@@ -132,9 +132,15 @@ export class WaterView {
   aim(tiles: LandNode[]) {
     const eye = this.render.view.position
     const { near, sight } = this
-    near.length = 0
-    for (const n of tiles) if (n.front && n.away < MIRROR_REACH && n.data && n.data.waterLevel < eye.y) near.push(n)
-    near.sort((a, b) => a.away - b.away)
+    let count = 0
+    for (const n of tiles) {
+      if (!n.front || n.away >= MIRROR_REACH || !n.data || !(n.data.waterLevel < eye.y)) continue
+      // They come in roughly the right order, so each has a few places to move at most.
+      let i = count++
+      for (; i > 0 && near[i - 1].away > n.away; i--) near[i] = near[i - 1]
+      near[i] = n
+    }
+    near.length = count
     sight.tick()
     this.mirrorLevel = near.find((n) => sight.open(n, eye))?.data?.waterLevel ?? null
   }
@@ -285,7 +291,6 @@ class WaterMesh extends TileMesh {
     super(grid, material, most)
     this.mesh.name = 'water'
     this.sheets = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2)
-    this.sheets.setUsage(THREE.DynamicDrawUsage)
     this.geometry.setAttribute('aWater', this.sheets)
     this.extra.push(this.sheets)
   }

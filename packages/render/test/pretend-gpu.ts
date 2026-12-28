@@ -11,6 +11,9 @@ export interface PretendGpu {
   /** Pipelines that some devices would refuse, and why. */
   readonly refused: string[]
   readonly draws: { count: number }
+  /** In the order they were made. */
+  readonly buffers: { label: string; bytes: Uint8Array }[]
+  readonly writes: { count: number }
   canvas: HTMLCanvasElement
 }
 
@@ -56,15 +59,20 @@ export function pretendGpu(width = 1280, height = 720): PretendGpu {
   const pipelines: string[] = []
   const refused: string[] = []
   const draws = { count: 0 }
-  const buffer = ({ size }: { size: number }) =>
-    anything({
+  const buffers: PretendGpu['buffers'] = []
+  const writes = { count: 0 }
+  const buffer = ({ size, label = '' }: { size: number; label?: string }) => {
+    const bytes = new Uint8Array(size)
+    buffers.push({ label, bytes })
+    return anything({
       size,
-      bytes: new Uint8Array(size),
-      getMappedRange: (_o = 0, n = size) => new ArrayBuffer(n),
+      bytes,
+      getMappedRange: () => bytes.buffer,
       mapAsync: async () => {},
       unmap: () => {},
       destroy: () => {},
     })
+  }
   /** As in the standard, a typed array counts `from` and `count` in its own items. */
   const writeBuffer = (to: { bytes: Uint8Array }, at: number, data: ArrayBuffer | ArrayBufferView, from = 0, count?: number) => {
     const view = ArrayBuffer.isView(data) ? data : new Uint8Array(data)
@@ -74,6 +82,7 @@ export function pretendGpu(width = 1280, height = 720): PretendGpu {
     if (length % 4 || at % 4 || at + length > to.bytes.length)
       throw new Error(`writeBuffer: ${length} bytes at ${at} don't fit ${to.bytes.length}`)
     to.bytes.set(new Uint8Array(view.buffer, view.byteOffset + start, length), at)
+    writes.count++
   }
   const drawn = () => {
     draws.count++
@@ -162,5 +171,5 @@ export function pretendGpu(width = 1280, height = 720): PretendGpu {
     getContext: () => anything({ getCurrentTexture: () => anything({ width, height, createView: () => anything() }) }),
     getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
   })
-  return { shaders, pipelines, refused, draws, canvas }
+  return { shaders, pipelines, refused, draws, buffers, writes, canvas }
 }

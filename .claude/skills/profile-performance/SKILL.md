@@ -32,20 +32,30 @@ pnpm shot --game <slug> --at 8 --count               # the same, listed by what 
 
 Do it at the worst spot in the game, not at the start. `--eval "await kit.travel('<place>', { hours: 0 })"` goes there first.
 
-For the CPU, run without drawing:
+For the processor:
 
-```ts
-const kit = await headless(game)            // from '@gf/kit/headless'
-kit.game.advance(30)
-console.table(kit.game.profile().slice(0, 12)) // [{ phase, name, ms }], slowest first
+```bash
+pnpm profile <slug> --from <beat>                    # in Node, a few seconds: systems, functions, garbage, longest frames
+pnpm profile <slug> --from <beat> --browser          # in a page, two minutes: with drawing, and what is sent to the graphics card
+pnpm profile <slug> wander                           # while a bot plays
+pnpm profile <slug> --browser --inside markDraws     # look into one function, libraries included
 ```
+
+Three things to read off it:
+
+- **The median** says how fast it is, and **one in a hundred** whether it stutters.
+- **The longest frames** name the systems that caused them. The same name again and again is a spike to spread over several frames.
+- **Garbage** by function. What makes it without looking like it is listed in `docs/ARCHITECTURE.md` under "Performance budgets".
+
+With `--browser`, software drawing competes for the same processor. Trust the order and the amounts there, not the longest frames.
 
 ## 3. Find it
 
 | Symptom | Usual cause | Fix |
 |---|---|---|
 | One long frame, once | A shader or model made on first use | Make it while loading: `render.warm()`, `anim.prepare`, `vfx.prepare`, `audio.prepare` |
-| One long frame, again and again | Garbage, or a chunk of land or town arriving | Reuse vectors in per-frame code, split the work over frames, use a worker |
+| One long frame, again and again | A chunk of land or town arriving, something rebuilt at once, or garbage | Split the work over frames, use a worker, reuse arrays and vectors |
+| Slow in the processor, and little of it is ours | Too many buffers sent, or too many draws | `pnpm profile --browser` lists what is sent. Share uniforms, no `DynamicDrawUsage`, instance |
 | Slow everywhere | Too many draws, or full-screen effects | Instance, merge, lower the shadow distance, half resolution |
 | Slow in one direction | Something expensive there | `?view=` and hiding things one by one |
 | Slow up close to smoke or grass | The same pixels drawn many times | Fewer and larger particles, shorter grass near the camera |

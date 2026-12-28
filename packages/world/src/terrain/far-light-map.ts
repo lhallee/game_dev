@@ -1,3 +1,4 @@
+import { packHalf } from '@gf/core'
 import type { RenderService } from '@gf/render'
 import { horizonDrop } from '@gf/render'
 import { max, mix, type N, positionWorld, saturate, smoothstep, texture, uniform, vec2 } from '@gf/render/tsl'
@@ -11,6 +12,8 @@ import type { LandNode } from './quadtree.ts'
 const CELL = 256
 
 const SIDE = CELL + 1
+/** 0..255 as half floats of 0..1. */
+const SHARE = Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat(i / 255))
 
 /** One square of precomputed light around the camera. */
 class LightMap {
@@ -18,11 +21,13 @@ class LightMap {
   readonly center: N = uniform(new THREE.Vector2())
   readonly heights = new Float32Array(SIDE ** 2)
   readonly wet = new Uint8Array(SIDE ** 2)
+  /** How open to the wind, 0..255. Null until the first result. */
   exposure: Uint8Array | null = null
+  /** Does the texture hold how open the sky is? */
+  open = false
   /** World position of the -X, -Z corner that `heights` describe. */
   x = Number.NaN
   z = Number.NaN
-  sky: Uint8Array | null = null
   /** The corner that the texture shows. */
   shownX = Number.NaN
   shownZ = Number.NaN
@@ -37,19 +42,32 @@ class LightMap {
 
   show(r: LightResult, x: number, z: number) {
     const { half } = this.sheet
-    const f = THREE.DataUtils.toHalfFloat
-    if (r.sky) this.sky = r.sky
-    if (r.exposure) this.exposure = r.exposure
-    let k = this.row * SIDE * SIDE * 4
-    for (let i = 0; i < r.shadow.length; i++, k += 4) {
-      half[k] = f(Math.max(-60_000, Math.min(60_000, r.shadow[i])))
-      half[k + 1] = f(r.soft[i])
-      half[k + 2] = f(this.sky ? this.sky[i] / 255 : 1)
-      half[k + 3] = f(this.exposure ? this.exposure[i] / 255 : 0)
-    }
+    const { sky, exposure } = r
+    const n = SIDE * SIDE
+    const at = this.row * n * 4
+    packHalf(r.shadow, 0, n, half, at, 4)
+    packHalf(r.soft, 0, n, half, at + 1, 4)
+    if (sky) for (let i = 0; i < n; i++) half[at + i * 4 + 2] = SHARE[sky[i]]
+    if (exposure) for (let i = 0; i < n; i++) half[at + i * 4 + 3] = SHARE[exposure[i]]
+    this.open ||= sky !== null
+    this.exposure = exposure ?? this.exposure
     this.sheet.texture.needsUpdate = true
     this.shownX = x
     this.shownZ = z
+  }
+
+  /** Where a map around a point starts, along X or Z. Snapped, so that it only changes when the camera has gone some way. */
+  corner(at: number): number {
+    const s = this.size / 8
+    return Math.round(at / s) * s - this.size / 2
+  }
+  /** Has the camera gone so far that the map has to move? */
+  left(p: THREE.Vector3): boolean {
+    return this.corner(p.x) !== this.x || this.corner(p.z) !== this.z
+  }
+  /** Tell shaders where the texture lies. `origin` is where the world's zero is in shader space. */
+  follow(origin: THREE.Vector3) {
+    if (!Number.isNaN(this.shownX)) this.center.value.set(this.shownX + this.size / 2 + origin.x, this.shownZ + this.size / 2 + origin.z)
   }
 
   /** Red is the height of the shadow's edge, green its softness, blue how open the sky is, alpha how exposed water is. */
@@ -90,6 +108,8 @@ export class FarLight {
   private readonly sheet = new Sheet()
   private readonly near = new LightMap(6144, this.sheet, 0)
   private readonly wide = new LightMap(65_536, this.sheet, 1)
+  /** The finer one first. */
+  private readonly maps = [this.near, this.wide]
   private readonly dir = new THREE.Vector3()
   private readonly shown = new THREE.Vector3(0, -1, 0)
   private readonly wind = new THREE.Vector2(1, 0)
@@ -129,7 +149,7 @@ export class FarLight {
 
   /** The same at a world position, for floating things. */
   exposureAt(x: number, z: number): number {
-    for (const m of [this.near, this.wide]) {
+    for (const m of this.maps) {
       const e = m.exposure
       const fx = ((x - m.shownX) / m.size) * CELL
       const fz = ((z - m.shownZ) / m.size) * CELL
@@ -137,7 +157,8 @@ export class FarLight {
       const i = Math.floor(fx)
       const j = Math.floor(fz)
       const k = j * SIDE + i
-      const [u, v] = [fx - i, fz - j]
+      const u = fx - i
+      const v = fz - j
       return ((e[k] * (1 - u) + e[k + 1] * u) * (1 - v) + (e[k + SIDE] * (1 - u) + e[k + SIDE + 1] * u) * v) / 255
     }
     return 1
@@ -146,18 +167,14 @@ export class FarLight {
   /** Follow the camera and the sun. `tiles` must cover the ground around the camera. */
   update(dt: number, tiles: LandNode[], loaded: number) {
     const o = this.render.root.position
-    for (const m of [this.near, this.wide]) {
-      if (!Number.isNaN(m.shownX)) m.center.value.set(m.shownX + m.size / 2 + o.x, m.shownZ + m.size / 2 + o.z)
-    }
+    this.near.follow(o)
+    this.wide.follow(o)
     this.wait -= dt
     if (this.busy || this.wait > 0) return
     const p = this.render.view.position
     const env = this.render.environment
     this.dir.copy(env.keyDirection)
-    const moved = [this.near, this.wide].some((m) => {
-      const [x, z] = corner(m, p)
-      return x !== m.x || z !== m.z
-    })
+    const moved = this.near.left(p) || this.wide.left(p)
     const blown = Math.abs(env.wind.direction.angle() - this.wind.angle()) > 0.35
     const turned = blown || this.dir.angleTo(this.shown) > 0.006
     if (!moved && !turned && this.seen === loaded) return
@@ -177,7 +194,8 @@ export class FarLight {
       const maps = [this.wide, this.near]
       if (land)
         for (const m of maps) {
-          ;[m.x, m.z] = corner(m, p)
+          m.x = m.corner(p.x)
+          m.z = m.corner(p.z)
           fill(m, tiles)
           // Spread the work over frames.
           await new Promise((r) => setTimeout(r, 0))
@@ -186,7 +204,7 @@ export class FarLight {
       for (const m of maps) {
         const [x, z] = [m.x, m.z]
         const water = { wet: m.wet, wind, outer: m === this.near ? this.wide.exposure : null }
-        const r = await landPool().light({ heights: m.heights, cells: CELL, size: m.size, x, z, sun, outer, sky: land || !m.sky, water })
+        const r = await landPool().light({ heights: m.heights, cells: CELL, size: m.size, x, z, sun, outer, sky: land || !m.open, water })
         m.show(r, x, z)
         outer = { heights: m.heights, cells: CELL, size: m.size, x, z, shadow: r.shadow }
       }
@@ -212,12 +230,6 @@ export class FarLight {
   }
 }
 
-/** Snapped, so a map only changes when the camera has gone some way. */
-function corner(m: LightMap, p: THREE.Vector3): [number, number] {
-  const s = m.size / 8
-  return [Math.round(p.x / s) * s - m.size / 2, Math.round(p.z / s) * s - m.size / 2]
-}
-
 /** Copy the heights of loaded tiles into a map. */
 function fill(m: LightMap, tiles: LandNode[]) {
   const n = CELL + 1
@@ -232,7 +244,8 @@ function fill(m: LightMap, tiles: LandNode[]) {
     const { heights, water } = t.data
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const [fx, fz] = [(m.x + i * s - t.x) * k, (m.z + j * s - t.z) * k]
+        const fx = (m.x + i * s - t.x) * k
+        const fz = (m.z + j * s - t.z) * k
         const y = heightOnGrid(heights, VERTS, fx, fz)
         const at = j * n + i
         const level = water ? water[Math.round(fz) * VERTS + Math.round(fx)] : DRY

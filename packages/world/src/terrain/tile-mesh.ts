@@ -28,8 +28,6 @@ export class TileMesh {
     g.setIndex(new THREE.BufferAttribute(grid.index, 1))
     this.tiles = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4)
     this.blends = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4)
-    this.tiles.setUsage(THREE.DynamicDrawUsage)
-    this.blends.setUsage(THREE.DynamicDrawUsage)
     g.setAttribute('aTile', this.tiles)
     g.setAttribute('aBlend', this.blends)
     g.instanceCount = 0
@@ -61,11 +59,14 @@ export class TileMesh {
   end() {
     this.geometry.instanceCount = this.count
     if (this.count === 0) return
-    for (const a of [this.tiles, this.blends, ...this.extra]) {
-      a.clearUpdateRanges()
-      a.addUpdateRange(0, this.count * a.itemSize)
-      a.needsUpdate = true
-    }
+    this.send(this.tiles)
+    this.send(this.blends)
+    for (const a of this.extra) this.send(a)
+  }
+  private send(a: THREE.InstancedBufferAttribute) {
+    a.clearUpdateRanges()
+    a.addUpdateRange(0, this.count * a.itemSize)
+    a.needsUpdate = true
   }
   dispose() {
     this.mesh.removeFromParent()

@@ -190,6 +190,8 @@ A profile isn't part of a saved game and outlives it. After loading, set every s
 | Pull back on a bridge, drop low in a tomb, fix the view in a room | Spawn a `CameraZone` |
 | Shake, recoil, and widening | The `camera:shake`, `camera:kick`, and `camera:punch` events |
 
+Bosses and the parts of them that can break get a `LockTarget` by themselves. Give one to anything else that is much larger or smaller than a person: `LockTarget({ height, half })` is where to look, in meters above its position, and half of how tall it is, so the camera steps back far enough to show it.
+
 The follow camera looks after itself. On a hillside the view tilts with the slope, along a wall it moves to the open side, and with something right behind the character it steps aside or higher instead of pressing in. The direction the player chose never changes.
 
 All of them blend. `camera.comfort` holds what players may adjust: field of view, distance, shake, motion, shoulder, and how strongly the view swings behind the character on a gamepad. `motion: 0` removes everything that isn't needed to play.

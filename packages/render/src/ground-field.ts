@@ -90,6 +90,20 @@ export class GroundField {
     return (j * CELLS + i) * 8
   }
 
+  /** Is there more than `least` of something anywhere in an area? */
+  any(what: GroundChannel, minX: number, minZ: number, maxX: number, maxZ: number, least = 0): boolean {
+    const c = this.cell
+    const h = SIZE / 2
+    const i0 = Math.ceil(Math.max(minX, this.center.x - h) / c)
+    const i1 = Math.floor(Math.min(maxX, this.center.x + h) / c)
+    const j0 = Math.ceil(Math.max(minZ, this.center.y - h) / c)
+    const j1 = Math.floor(Math.min(maxZ, this.center.y + h) / c)
+    const channel = CHANNELS.indexOf(what)
+    for (let j = j0 - 1; j <= j1; j++)
+      for (let i = i0 - 1; i <= i1; i++) if (this.data[((j & (CELLS - 1)) * CELLS + (i & (CELLS - 1))) * 8 + channel] > least) return true
+    return false
+  }
+
   /** Read one spot. Returns null outside the covered area. */
   read(x: number, z: number): GroundState | null {
     if (!this.covers(x, z)) return null

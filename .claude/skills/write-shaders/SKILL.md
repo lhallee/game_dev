@@ -33,6 +33,7 @@ material.colorNode = Fn(() => {
 9. **Fullscreen passes have their own camera.** In a stage, `ctx.view` has the scene camera's matrices and `viewRay(uv)`. Elsewhere, pass them in as uniforms.
 10. **A new node graph is a new program.** Reuse one material with uniforms, instance attributes, or vertex colors. If a class generates different code from options, put every such option in `customProgramCacheKey`.
 11. **Assign a varying at the top level of the vertex code.** Assigned inside an `If`, it is overwritten afterward.
+12. **A uniform has one value for everything drawn in a pass**, so changing it between two objects changes both. For one value per object, use `uniform(0).onObjectUpdate(({ object }) => object.userData.heat)`, or put the value in an instance attribute.
 
 ## Where things plug in
 

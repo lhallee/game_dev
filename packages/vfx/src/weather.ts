@@ -1,4 +1,4 @@
-import { clamp, damp, mod, Rng } from '@gf/core'
+import { clamp, damp, mod, packHalf, Rng } from '@gf/core'
 import { Layer as PhysicsLayer } from '@gf/physics'
 import {
   abs,
@@ -504,6 +504,8 @@ class Skyline {
   private readonly cell: number
   private readonly sample: (x: number, z: number, y: number) => number
   private readonly heights: Float32Array
+  /** The same, relative to `base`. */
+  private readonly above: Float32Array
   private readonly keys: Float64Array
   private base = Number.NaN
   /** The grid cell in the corner with the lowest x and z. */
@@ -519,6 +521,7 @@ class Skyline {
     this.size = n * cell
     this.sample = sample
     this.heights = new Float32Array(n * n)
+    this.above = new Float32Array(n * n)
     this.keys = new Float64Array(n * n).fill(Number.NaN)
     this.texture = new THREE.DataTexture(new Uint16Array(n * n), n, n, THREE.RedFormat, THREE.HalfFloatType)
     this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping
@@ -551,8 +554,8 @@ class Skyline {
     this.uBase.value = this.base - origin.y
     if (!this.dirty) return
     this.dirty = false
-    const px = this.texture.image.data as unknown as Uint16Array
-    for (let k = 0; k < n * n; k++) px[k] = THREE.DataUtils.toHalfFloat(clamp(this.heights[k] - this.base, -900, 900))
+    for (let k = 0; k < n * n; k++) this.above[k] = Math.min(900, Math.max(-900, this.heights[k] - this.base))
+    packHalf(this.above, 0, n * n, this.texture.image.data as unknown as Uint16Array)
     this.texture.needsUpdate = true
   }
 

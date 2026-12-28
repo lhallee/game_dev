@@ -30,7 +30,8 @@ export interface PoolOptions {
   roughness?: number
   ripple?: number
   height?: number
-  mirror?: boolean
+  /** True follows the quality setting, which has mirrors from "high" up. */
+  mirror?: boolean | 'always'
 }
 
 /** A flat sheet of water that mirrors the world above it. */
@@ -42,6 +43,6 @@ export function pool(render: RenderService, o: PoolOptions): THREE.Mesh<THREE.Bu
   mesh.position.y = o.y
   mesh.receiveShadow = true
   render.add(mesh)
-  if (o.mirror !== false) m.traits.mirror = render.addMirror(mesh, { resolution: 0.6 })
+  if (o.mirror !== false) m.traits.mirror = render.addMirror(mesh, { resolution: 0.6, always: o.mirror === 'always' })
   return mesh
 }

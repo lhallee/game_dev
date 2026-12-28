@@ -276,8 +276,8 @@ export class AiDebug {
   private build() {
     if (!this.lines) {
       const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.BufferAttribute(this.points, 3).setUsage(THREE.DynamicDrawUsage))
-      g.setAttribute('color', new THREE.BufferAttribute(this.colors, 3).setUsage(THREE.DynamicDrawUsage))
+      g.setAttribute('position', new THREE.BufferAttribute(this.points, 3))
+      g.setAttribute('color', new THREE.BufferAttribute(this.colors, 3))
       const m = new THREE.LineBasicNodeMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false })
       m.fog = false
       this.lines = new THREE.LineSegments(g, m)

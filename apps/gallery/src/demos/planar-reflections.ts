@@ -92,7 +92,7 @@ export default demo({
     ])
       render.add(place(rock(s, x * 5 + z, wet), x, 0.05, z))
     render.add(place(traveler('#a8382e'), -7.9, 0.93, -2.2, 1, -0.35))
-    pool(render, { size: 3600, y: 0, tint: '#0e2c33', ripple: 0.9, height: 0.016 })
+    pool(render, { size: 3600, y: 0, tint: '#0e2c33', ripple: 0.9, height: 0.016, mirror: 'always' })
 
     const env = render.environment
     env.sunDirection.set(-0.62, 0.075, -0.78).normalize()

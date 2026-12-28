@@ -21,7 +21,6 @@ class Page {
     const g = new THREE.BufferGeometry()
     for (const c of channels) {
       const a = new THREE.BufferAttribute(c.make(PAGE * c.size), c.size, c.normalized)
-      a.setUsage(THREE.DynamicDrawUsage)
       g.setAttribute(c.name, a)
     }
     g.setDrawRange(0, 3)

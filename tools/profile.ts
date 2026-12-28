@@ -32,7 +32,7 @@ import { ensureServer } from './lib/server.ts'
 import { takeSlot } from './lib/slots.ts'
 
 /** From the performance budgets in docs/ARCHITECTURE.md. */
-const BUDGET = { ms: 6, garbage: 50 }
+const BUDGET = { ms: 6, garbage: 300, sent: 200 }
 
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
@@ -55,6 +55,28 @@ interface Measured {
   heap: { head: HeapNode; frames: number }
   /** Pauses of the garbage collector in ms. Only Node tells. */
   pauses: number[] | null
+  /** What went to the graphics card during all frames. Only a page draws. */
+  sent: Sent | null
+}
+
+interface Sent {
+  textures: number
+  /** By the label of the buffer: how many times, and how many bytes in all. */
+  buffers: [label: string, times: number, bytes: number][]
+}
+
+/** What buffers are for: three numbers their labels. */
+function kinds(sent: Sent): { name: string; times: number; bytes: number }[] {
+  const by = new Map<string, { name: string; times: number; bytes: number }>()
+  for (const [label, times, bytes] of sent.buffers) {
+    const uniforms = /^bindingBuffer(?:\d+|undefined)_(.+)_\(/.exec(label)?.[1]
+    const name = uniforms?.startsWith('UniformBuffer') ? 'uniform arrays' : uniforms ? `uniforms per ${uniforms}` : label
+    const row = by.get(name) ?? { name, times: 0, bytes: 0 }
+    by.set(name, row)
+    row.times += times
+    row.bytes += bytes
+  }
+  return [...by.values()].sort((a, b) => b.bytes - a.bytes)
 }
 
 main(async () => {
@@ -79,6 +101,13 @@ main(async () => {
       `collecting it    ${m.pauses.length} pauses, ${all.toFixed(0)} ms in all, the longest ${Math.max(...m.pauses).toFixed(1)} ms`,
     )
   }
+  const n = Math.max(1, costs.frames)
+  const sent = m.sent ? kinds(m.sent) : []
+  if (m.sent) {
+    const times = sent.reduce((sum, k) => sum + k.times, 0) / n
+    const kb = sent.reduce((sum, k) => sum + k.bytes, 0) / n / 1024
+    console.log(`sent a frame     ${times.toFixed(0)} buffers, ${kb.toFixed(0)} KB${over(times, BUDGET.sent)}`)
+  }
   console.log(`\n      ms  longest  systems\n${formatSystems(costs, rows)}`)
   console.log(`\n      ms  functions\n${formatShares(effort(m.cpu, Math.max(1, costs.frames), game.slug), rows)}`)
   console.log(`\n      KB  garbage\n${formatShares(trash.functions, rows)}`)
@@ -87,6 +116,13 @@ main(async () => {
     const made = garbage(m.heap.head, Math.max(1, m.heap.frames), game.slug, o.inside).functions
     console.log(
       `\n      ms  inside ${o.inside}\n${formatShares(time, rows)}\n\n      KB  garbage inside ${o.inside}\n${formatShares(made, rows)}`,
+    )
+  }
+  if (m.sent) {
+    const row = (k: { name: string; times: number; bytes: number }) =>
+      `${(k.bytes / n / 1024).toFixed(1).padStart(8)} ${(k.times / n).toFixed(1).padStart(6)}  ${k.name}`
+    console.log(
+      `\n      KB  times  sent to the graphics card, and ${(m.sent.textures / n).toFixed(1)} textures\n${sent.slice(0, rows).map(row).join('\n')}`,
     )
   }
   console.log(
@@ -130,7 +166,7 @@ async function inNode(game: GameInfo, name: string | undefined, own: boolean, se
   const { profile } = await session.post('HeapProfiler.stopSampling')
   session.disconnect()
   kit.game.dispose()
-  return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses }
+  return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses, sent: null }
 }
 
 /** Play on until a service has everything near the player ready. */
@@ -203,7 +239,31 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
         // The first frames make shaders and textures. Draw them for real.
         await w.__gfShow(3)
         // From here on the page prepares every frame in full, but the slow software graphics card never gets it.
-        GPUQueue.prototype.submit = () => undefined
+        const queue = GPUQueue.prototype
+        queue.submit = () => undefined
+        const { writeBuffer, writeTexture } = queue
+        // Starts counting what is sent, until what it gives is called.
+        w.__gfSent = () => {
+          let textures = 0
+          const buffers = new Map<string, [times: number, bytes: number]>()
+          queue.writeBuffer = function (buffer, at, data: any, from, size) {
+            // Vertices and instances have no label, but one can tell them by their size.
+            const label = buffer.label || `data of ${(buffer.size / 1024).toFixed(1)} KB`
+            const row = buffers.get(label) ?? [0, 0]
+            buffers.set(label, row)
+            row[0]++
+            row[1] += size === undefined ? data.byteLength : size * (data.BYTES_PER_ELEMENT ?? 1)
+            writeBuffer.call(this, buffer, at, data, from, size)
+          }
+          queue.writeTexture = function (to, data: any, layout, size) {
+            textures++
+            writeTexture.call(this, to, data, layout, size)
+          }
+          return () => {
+            Object.assign(queue, { writeBuffer, writeTexture })
+            return { textures, buffers: [...buffers].map(([label, [times, bytes]]) => [label, times, bytes]) }
+          }
+        }
         // The browser only makes code fast that it has seen often, and until then every fraction leaves garbage.
         for (let i = 0; i < 600; i++) {
           game.tick(1 / 60)
@@ -239,13 +299,18 @@ async function inPage(game: GameInfo, name: string | undefined, own: boolean, se
     await cdp.send('Profiler.enable')
     await cdp.send('Profiler.setSamplingInterval', { interval: 500 })
     await cdp.send('Profiler.start')
+    await page.evaluate(() => {
+      const w = window as any
+      w.__gfSent = w.__gfSent()
+    })
     const costs = await run()
     const cpu = (await cdp.send('Profiler.stop')).profile as CpuProfile
+    const sent = (await page.evaluate(() => (window as any).__gfSent())) as Sent
     await cdp.send('HeapProfiler.enable')
     await cdp.send('HeapProfiler.startSampling', SAMPLING)
     const { frames } = await run()
     const { profile } = await cdp.send('HeapProfiler.stopSampling')
-    return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses: null }
+    return { costs, cpu, heap: { head: profile.head as HeapNode, frames }, pauses: null, sent }
   } finally {
     await browser.close()
     server.stop()

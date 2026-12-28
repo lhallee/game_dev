@@ -106,7 +106,8 @@ export interface Share {
 const own = (f: Frame) => /\/(packages|games|apps)\/|^https?:\/\/[^/]+\/src\//.test(f.url) && !f.url.includes('node_modules')
 
 function place(f: Frame, game: string): string {
-  if (!own(f)) return f.url.replace(/[?#].*$/, '').replace(/^.*\//, '') || 'the browser'
+  // The line is that of the copy that the page got, which is in node_modules/.vite/deps.
+  if (!own(f)) return f.url ? `${f.url.replace(/[?#].*$/, '').replace(/^.*\//, '')}:${f.lineNumber + 1}` : 'the browser'
   const path = f.url
     .replace(/[?#].*$/, '')
     .replace(/^https?:\/\/[^/]+\/src\//, `games/${game}/src/`)

@@ -28,9 +28,13 @@ export interface WaterSenses {
   exposure?(x: number, z: number): number
   /** 0..1: frost on the ground or water, from magic. */
   frost?(x: number, z: number): number
+  /** Is there any in an area? Saves asking about every spot of it. */
+  frosty?(minX: number, minZ: number, maxX: number, maxZ: number): boolean
   noise?: NoiseRead
 }
 
+/** Less frost than this does nothing to water. */
+export const FROSTY = 0.05
 /** Ice at or above this holds a person. */
 export const SOLID_ICE = 0.5
 
@@ -85,7 +89,13 @@ export class Water {
 
   /** A quick no for the usual case, so that asking about ice costs nothing in summer. */
   mayFreeze(x: number, z: number): boolean {
-    return this.frozen > 0 || (this._senses.frost?.(x, z) ?? 0) > 0.05
+    return this.frozen > 0 || (this._senses.frost?.(x, z) ?? 0) > FROSTY
+  }
+
+  /** Is there frost from magic anywhere in an area? */
+  isFrosty(minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+    const { frost, frosty } = this._senses
+    return frosty ? frosty(minX, minZ, maxX, maxZ) : frost !== undefined
   }
 
   /** The shader's `iceCover` does the same math. */

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu'
 import { ColorDirector, type ColorScript } from './color-script.ts'
 import { Environment } from './environment.ts'
 import { GroundField } from './ground-field.ts'
+import { litterLess, sendLess } from './lean.ts'
 import { fitShadowBias, shadowSplits, softSunShadow, updateSoftShadows } from './materials/soft-shadow.ts'
 import { applyStyleUniforms, styleUniforms, surfaceSun } from './materials/surface.ts'
 import { PerfOverlay } from './perf.ts'
@@ -158,6 +159,8 @@ export class RenderService {
       reversedDepthBuffer: true,
     })
     await renderer.init()
+    sendLess(renderer)
+    litterLess(renderer)
     renderer.toneMapping = THREE.NoToneMapping
     // Three would count frames by the display. The game draws when it wants to, and a frame that isn't counted looks like a sudden jump to everything that remembers the last one.
     renderer.frameAutoUpdate = false

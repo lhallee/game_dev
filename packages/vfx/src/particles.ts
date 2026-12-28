@@ -490,7 +490,6 @@ export class ParticlePool {
   ) {
     this.ring = new ParticleRing(capacity)
     this.attr = new THREE.StorageBufferAttribute(this.ring.data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     const buf = storage(this.attr as any, 'vec4', capacity * RECORD_VEC4S).toReadOnly()
     const at = instanceIndex.add(this.uTail).mod(capacity)
     const slot = at.mul(RECORD_VEC4S)

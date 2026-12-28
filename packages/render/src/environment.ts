@@ -1,9 +1,12 @@
 import { clamp, damp, lerp, mod, smoothstep } from '@gf/core'
 import * as THREE from 'three/webgpu'
-import { Atmosphere, type AtmosphereParams, type RGB, SKY_H, SKY_W } from './sky/atmosphere.ts'
+import { Atmosphere, type AtmosphereParams, type RGB, skyIrradiance } from './sky/atmosphere.ts'
 import type { ImageSky } from './sky/image-sky.ts'
+import { SkyTable } from './sky/table.ts'
 import { type N, texture, uniform } from './tsl.ts'
 
+/** Below this sine of the sun's elevation, the moon's light on the sky is kept ready. It shows from about four degrees below the horizon. */
+const MOON_MATTERS = 0.05
 /** Sun illuminance above the atmosphere, in the renderer's light units. */
 const SUN_POWER = 5.2
 const MOON_POWER = 0.16
@@ -140,17 +143,13 @@ export class Environment {
     | 'display',
     N
   >
-  readonly skyTexture: THREE.DataTexture
-  readonly moonTexture: THREE.DataTexture
   readonly skyNode: N
   readonly moonNode: N
   /** Counts sky rebuilds, so image-based lighting knows when to refresh. */
   skyVersion = 0
 
-  private readonly moonAtmosphere: Atmosphere
-  private row = 0
-  private builtSun = NaN
-  private builtAltitude = NaN
+  private readonly sunlit = new SkyTable()
+  private readonly moonlit = new SkyTable()
   /**
    * How far the wind has blown, in meters. Set it to choose which clouds a
    * scene opens with. The default puts the origin in a wide gap, sunlit through
@@ -160,11 +159,8 @@ export class Environment {
 
   constructor(params: Partial<AtmosphereParams> = {}) {
     this.atmosphere = new Atmosphere(params)
-    this.moonAtmosphere = this.atmosphere
-    this.skyTexture = skyDataTexture()
-    this.moonTexture = skyDataTexture()
-    this.skyNode = texture(this.skyTexture)
-    this.moonNode = texture(this.moonTexture)
+    this.skyNode = texture(this.sunlit.texture)
+    this.moonNode = texture(this.moonlit.texture)
     this.u = {
       sunDir: uniform(this.sunDirection.clone()),
       moonDir: uniform(this.moonDirection.clone()),
@@ -232,33 +228,19 @@ export class Environment {
       this.buildFromImage(this.image)
       return
     }
-    this.atmosphere.buildSky(this.sunDirection.y, this.altitude / 1000)
-    upload(this.skyTexture, this.atmosphere.sky)
-    this.builtSun = this.sunDirection.y
-    this.builtAltitude = this.altitude
-    this.row = 0
-    if (this.sunDirection.y < 0.05) this.buildMoon()
+    this.sunlit.jump(this.atmosphere, this.sunDirection.y, this.altitude)
+    if (this.sunDirection.y < MOON_MATTERS) this.moonlit.jump(this.atmosphere, this.moonHeight, this.altitude)
     this.skyVersion++
+  }
+  /** The moon's elevation as a sine. It fades out near the horizon, so its table never has to go below. */
+  private get moonHeight() {
+    return Math.max(0.05, this.moonDirection.y)
   }
 
   update(dt: number, origin: THREE.Vector3) {
-    // Refresh the sky table a few rows per frame while the sun moves.
-    const moved =
-      !this.image && (Math.abs(this.sunDirection.y - this.builtSun) > 0.0008 || Math.abs(this.altitude - this.builtAltitude) > 60)
-    if (this.row > 0 || moved) {
-      const to = Math.min(SKY_H, this.row + 6)
-      if (this.row === 0) {
-        this.builtSun = this.sunDirection.y
-        this.builtAltitude = this.altitude
-      }
-      this.atmosphere.buildSky(this.builtSun, this.builtAltitude / 1000, this.row, to)
-      this.row = to
-      if (to === SKY_H) {
-        upload(this.skyTexture, this.atmosphere.sky)
-        if (this.builtSun < 0.05) this.buildMoon()
-        this.row = 0
-        this.skyVersion++
-      }
+    if (!this.image) {
+      if (this.sunlit.follow(this.atmosphere, this.sunDirection.y, this.altitude)) this.skyVersion++
+      if (this.sunDirection.y < MOON_MATTERS && this.moonlit.follow(this.atmosphere, this.moonHeight, this.altitude)) this.skyVersion++
     }
     this.derive()
 
@@ -286,21 +268,18 @@ export class Environment {
   /** Take the sun, ambient light, and fog colors from a panorama. */
   private buildFromImage(image: ImageSky) {
     const { brightness } = image.options
-    const table = this.atmosphere.sky
+    const { sunlit } = this
     image.sunDirection(this.sunDirection)
     image.gain = 1
-    image._fillTable(table, this.sunDirection)
     if (brightness !== null) {
-      const sky = this.atmosphere.skyIrradiance()
+      image._fillTable(sunlit.data, this.sunDirection)
+      const sky = skyIrradiance(sunlit.data)
       const sun = image.sun?.light ?? [0, 0, 0]
       const card = (0.18 / Math.PI) * (lum(sky) + lum(sun) * Math.max(0.25, this.sunDirection.y) * 0.85)
       image.gain = (GRAY_NOON * brightness) / Math.max(1e-9, card)
-      image._fillTable(table, this.sunDirection)
     }
+    sunlit.copy((data) => image._fillTable(data, this.sunDirection))
     image._update()
-    upload(this.skyTexture, table)
-    this.builtSun = this.sunDirection.y
-    this.row = 0
     this.skyVersion++
   }
 
@@ -308,13 +287,13 @@ export class Environment {
   private lightFromSky(): number {
     const sunY = this.sunDirection.y
     const h = Math.max(0.01, this.altitude / 1000)
-    const t = this.atmosphere.transmittance(h, sunY)
+    const t = this.atmosphere.transmittance(h, sunY, seen)
     const day = smoothstep(-0.07, 0.02, sunY)
     this.night = sunY < -0.075
     const moonUp = smoothstep(-0.02, 0.12, this.moonDirection.y)
     const moonlight = MOON_POWER * lerp(0.25, 1, this.moonPhase) * moonUp * (1 - smoothstep(-0.16, -0.075, sunY))
 
-    const sky = this.atmosphere.skyIrradiance()
+    const sky = this.sunlit.light
     const moonAmbient = 0.085 * moonlight
     const starlight = 0.004
     this.ambient.setRGB(
@@ -345,8 +324,7 @@ export class Environment {
     const sunY = this.sunDirection.y
     let moonlight = 0
     if (image) {
-      const sky = this.atmosphere.skyIrradiance()
-      this.ambient.setRGB(sky[0], sky[1], sky[2])
+      this.ambient.setRGB(...this.sunlit.light)
       this.keyDirection.copy(this.sunDirection)
       if (this.keyDirection.y < 0.02) this.keyDirection.setY(0.02).normalize()
       this.setKey(image.sun?.light ?? [0, 0, 0], image.sun ? image.gain : 0)
@@ -403,13 +381,6 @@ export class Environment {
     u.cirrus.value = this.clouds.cirrus
     u.moonPhase.value = this.moonPhase
   }
-
-  private buildMoon() {
-    this.moonAtmosphere.buildSky(Math.max(0.05, this.moonDirection.y), this.altitude / 1000)
-    upload(this.moonTexture, this.moonAtmosphere.sky)
-    // The moon table borrows the same buffer; restore the sun's so ambient light stays right.
-    this.atmosphere.buildSky(this.builtSun, this.builtAltitude / 1000)
-  }
 }
 
 /** Where the sun and moon stand at an hour, for a simple sky without a real place or date. */
@@ -422,21 +393,6 @@ export function sunAndMoonAt(hour: number, latitudeTilt = 0.75): { sun: THREE.Ve
 }
 
 const tmp = new THREE.Color()
+const seen: RGB = [0, 0, 0]
 const luminance = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 const lum = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-
-function skyDataTexture(): THREE.DataTexture {
-  const t = new THREE.DataTexture(new Uint16Array(SKY_W * SKY_H * 4), SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType)
-  t.magFilter = t.minFilter = THREE.LinearFilter
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
-  t.colorSpace = THREE.LinearSRGBColorSpace
-  t.generateMipmaps = false
-  t.needsUpdate = true
-  return t
-}
-
-function upload(tex: THREE.DataTexture, src: Float32Array) {
-  const dst = tex.image.data as unknown as Uint16Array
-  for (let i = 0; i < src.length; i++) dst[i] = THREE.DataUtils.toHalfFloat(src[i])
-  tex.needsUpdate = true
-}

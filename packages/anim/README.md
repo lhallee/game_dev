@@ -106,6 +106,9 @@ What happens on top of the clips can be watched and switched off, body by body:
 
 Feel is in the tunables `anim.stretch`, `anim.detail`, and `anim.nerves`.
 
+Bodies that come nearer to the camera than `anim.clearLens(meters)` dissolve, so nobody ever stands in front of the picture.
+The kit does this while playing (`kit.stage.lens`) and turns it off for conversations and scenes.
+
 ## Motion capture
 
 A game can use recordings of real people as clips. Copy the BVH file into the game, along with whose it is and what

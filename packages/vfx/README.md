@@ -165,3 +165,5 @@ leave afterimages or dissolve, and then `await render.warm()`.
 - **Erode, don't fade.** `erode` eats a shape from its thin parts with a crisp edge. `alpha` turns it to fog.
 - **Fast out, slow on.** Use `expoOut` for anything thrown, and `quadIn` for anything leaving.
 - **Check it at dusk and at noon,** and at 0.05, 0.3, and 1 second, not only at its best.
+- **Blink only if you may.** `vfx.steady` is true while the player has flashes turned off. Anything of your own that flickers
+  or strobes then holds still. Lights and the built-in effects already do.

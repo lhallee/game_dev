@@ -1,10 +1,9 @@
 import type { Game } from '@gf/core'
-import { hypot } from '@gf/core'
 import { noiseAtCpu, type RenderService, SHADOW_LAYER, type SurfaceMapStack } from '@gf/render'
 import type * as THREE from 'three/webgpu'
 import { GROUND_KINDS } from '../source.ts'
 import { WaterView, type WaterViewOptions } from '../water/view.ts'
-import type { Water } from '../water/water.ts'
+import { FROSTY, type Water } from '../water/water.ts'
 import { TileAtlas } from './atlas.ts'
 import { FarLight } from './far-light-map.ts'
 import { gridGeometry } from './grid.ts'
@@ -13,7 +12,7 @@ import { type LandUniforms, landMaterial, landShadowMaterial, landUniforms, setL
 import { type GroundPalette, palettes, type Season } from './palette.ts'
 import { landPool } from './pool.ts'
 import { Prints } from './prints.ts'
-import { LATER, type LandNode, NOW, SOON } from './quadtree.ts'
+import { LATER, type LandNode, NOW, SOON, soonest, type TreeView } from './quadtree.ts'
 import { Sight } from './sight.ts'
 import type { LandStore } from './store.ts'
 import { FADE, type GridArrays, TileMesh } from './tile-mesh.ts'
@@ -79,6 +78,29 @@ export class LandView {
   private news = 0
   /** How many of the ground's tiles the main camera sees. The rest are only for mirrors. */
   private front = 0
+  /** Height of water that reflects this frame, or null. */
+  private mirror: number | null = null
+  /** What the tile tree needs to know. Kept, because it's asked every frame. */
+  private readonly look: TreeView = {
+    x: 0,
+    y: 0,
+    z: 0,
+    detail: 4,
+    far: 0,
+    sees: (n) => {
+      n.front = this.sight.sees(n)
+      return n.front || (this.mirror !== null && n.maxY > this.mirror && this.sight.sees(n, true))
+    },
+    ready: (n) => n.slot >= 0,
+    want: (n, need) => {
+      if (need === NOW) this.needed++
+      if (n.slot < 0) {
+        if (need === NOW) this.missing++
+        else if (need === SOON) this.blurred++
+      }
+      this.store.want(n, need < LATER)
+    },
+  }
 
   constructor(game: Game, store: LandStore, water: Water, stack: GroundStack, pattern: Uint8Array<ArrayBuffer>, o: LandViewOptions) {
     this.game = game
@@ -123,6 +145,7 @@ export class LandView {
     water._senses = {
       exposure: (x, z) => this.light.exposureAt(x, z),
       frost: (x, z) => this.render.ground.read(x, z)?.frost ?? 0,
+      frosty: (minX, minZ, maxX, maxZ) => this.render.ground.any('frost', minX, minZ, maxX, maxZ, FROSTY),
       noise: noiseAtCpu,
     }
     this.water = new WaterView(game, water, this.atlas, this.uniforms, this.light, grid, pattern, o.water ?? {}, (x, z) =>
@@ -192,33 +215,16 @@ export class LandView {
     this.uniforms.crisp.value = (pixels * zoom) / 58
 
     this.needed = this.missing = this.blurred = 0
-    const { store, sight, water } = this
-    sight.aim(camera, p, this.game.origin)
+    const { store, sight, water, look } = this
     // Reflections show peaks that are above the top of the screen.
-    const mirror = water.mirrors ? water.mirrorLevel : null
-    store.tree.select(
-      {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        detail,
-        far: this.far,
-        sees: (n) => {
-          n.front = sight.sees(n)
-          return n.front || (mirror !== null && n.maxY > mirror && sight.sees(n, mirror))
-        },
-        ready: (n) => n.slot >= 0,
-        want: (n, need) => {
-          if (need === NOW) this.needed++
-          if (n.slot < 0) {
-            if (need === NOW) this.missing++
-            else if (need === SOON) this.blurred++
-          }
-          store.want(n, need < LATER)
-        },
-      },
-      this.chosen,
-    )
+    this.mirror = water.mirrors ? water.mirrorLevel : null
+    sight.aim(camera, p, this.game.origin, this.mirror ?? 0)
+    look.x = p.x
+    look.y = p.y
+    look.z = p.z
+    look.detail = detail
+    look.far = this.far
+    store.tree.select(look, this.chosen)
     water.aim(this.chosen)
     this.progress = this.needed > 0 ? 1 - this.missing / this.needed : 0
   }
@@ -226,7 +232,7 @@ export class LandView {
   private upload() {
     if (this.pending.size === 0) return
     const until = performance.now() + (this.waiting > 0 ? UPLOAD_LOADING : UPLOAD)
-    const list = [...this.pending].sort((a, b) => a.priority - b.priority)
+    const list = [...this.pending].sort(soonest)
     for (const n of list) {
       if (!this.atlas.ready) break
       // No room means that something else has to be forgotten first.
@@ -241,14 +247,14 @@ export class LandView {
   private draw(dt: number) {
     const { drawn, chosen, ground } = this
     const o = this.game.origin
-    drawn.length = 0
+    let count = 0
     for (const n of chosen) {
-      n.shown = Math.min(FADE, n.shown + dt)
-      if (n.front) drawn.push(n)
+      if (n.shown < FADE) n.shown = Math.min(FADE, n.shown + dt)
+      if (n.front) drawn[count++] = n
     }
+    drawn.length = count
     this.shade(o)
-    // Near to far, so hidden ground is skipped before it's shaded.
-    drawn.sort((a, b) => a.away - b.away)
+    // These are ordered from near to far, so hidden ground is skipped before it's shaded.
     ground.begin()
     for (const n of drawn) {
       const d = n.data
@@ -276,7 +282,9 @@ export class LandView {
     }
     // Shadows of whatever is farther away come from `FarLight`.
     const far = quality.shadows.distance * 1.15
-    for (const [i, caster] of casters.entries()) {
+    const { ball } = shadowCull
+    for (let i = 0; i < casters.length; i++) {
+      const caster = casters[i]
       const end = shadowCull.ends[i] ?? 0
       let floor = Number.POSITIVE_INFINITY
       for (const n of chosen) if (n.away < end * 1.3 + 10) floor = Math.min(floor, n.minY)
@@ -285,8 +293,13 @@ export class LandView {
       if (end > 0)
         for (const n of chosen) {
           if (n.away > far) continue
-          const [half, tall] = [n.size / 2, (n.maxY - n.minY) / 2]
-          if (shadowCull.reaches(i, n.x + half - o.x, n.minY + tall - o.y, n.z + half - o.z, hypot(half, tall, half))) caster.add(n, o)
+          const half = n.size / 2
+          const tall = (n.maxY - n.minY) / 2
+          ball[0] = n.x + half - o.x
+          ball[1] = n.minY + tall - o.y
+          ball[2] = n.z + half - o.z
+          ball[3] = Math.sqrt(half * half * 2 + tall * tall)
+          if (shadowCull._reaches(i)) caster.add(n, o)
         }
       caster.end()
     }

@@ -1,7 +1,7 @@
-import { at, Game, Player, Transform } from '@gf/core'
+import { at, clamp, Game, Player, Transform } from '@gf/core'
 import { Body, Layer, physicsModule } from '@gf/physics'
 import { Vector2, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { landModule } from '../src/module.ts'
 import { DRY, type LandSource } from '../src/source.ts'
 import { lightLand } from '../src/terrain/far-light.ts'
@@ -220,6 +220,48 @@ describe('water module', () => {
     game.advance(0.5)
     expect(land.waterAt(3, 0)).toBeCloseTo(50, 3)
     expect(top(3, 0)).toBeLessThan(45)
+  })
+
+  it('carries whoever freezes it with magic, for as long as the frost lasts', async () => {
+    const { game, land, physics } = await lakeGame()
+    game.world.spawn(at(0, 51, 0), Player())
+    const top = (x: number, z: number) => physics.raycast(new Vector3(x, 60, z), down, 40, { layers: Layer.terrain })?.point.y ?? Number.NaN
+    // Wide enough to touch every sheet around the player.
+    let reach = 26
+    land.water._senses = {
+      frost: (x, z) => (Math.hypot(x, z) < reach ? 1 : 0),
+      frosty: (minX, minZ, maxX, maxZ) => Math.hypot(clamp(0, minX, maxX), clamp(0, minZ, maxZ)) < reach,
+    }
+    game.advance(0.6)
+    for (const [x, z] of [
+      [0, 0],
+      [17, 0],
+      [-17, 3],
+      [2, 18],
+      [2, -18],
+    ])
+      expect(top(x, z), `at ${x}, ${z}`).toBeCloseTo(50, 2)
+    reach = 8
+    game.advance(0.6)
+    expect(top(0, 0)).toBeCloseTo(50, 2)
+    expect(top(17, 0)).toBeLessThan(45)
+    reach = 0
+    game.advance(0.6)
+    expect(top(0, 0)).toBeLessThan(45)
+  })
+
+  it('doesn’t ask about ice in summer, and hardly ever while the cold stays the same', async () => {
+    const { game, land } = await lakeGame()
+    game.world.spawn(at(0, 51, 0), Player())
+    const asked = vi.spyOn(land.water, 'iceAt')
+    game.advance(1)
+    expect(asked).not.toHaveBeenCalled()
+    land.water.frozen = 1
+    game.advance(1)
+    expect(asked).toHaveBeenCalled()
+    asked.mockClear()
+    game.advance(2)
+    expect(asked).not.toHaveBeenCalled()
   })
 })
 

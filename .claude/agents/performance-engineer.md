@@ -22,7 +22,7 @@ You make it run at 60 frames per second on ordinary machines, without making it 
 3. Overdraw from particles, grass, and foliage. Shrink, thin, or fade by distance.
 4. Shadow passes redrawing everything. Cut casters and distances.
 5. Post-processing at full resolution. Use half resolution where it won't show.
-6. Allocation in per-frame code. Reuse vectors and arrays.
+6. Buffers sent again without a change, and garbage from per-frame code. `pnpm profile <game> --browser` lists both.
 7. Systems that visit every entity. Use distance tiers and time slicing.
 8. Large or many textures. Resize, compress, or share.
 

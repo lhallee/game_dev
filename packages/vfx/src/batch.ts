@@ -50,7 +50,6 @@ export class Batch {
       ? { keys: new Float32Array(o.capacity), order: new Uint32Array(o.capacity), spare: new Float32Array(this.data.length) }
       : null
     this.attr = new THREE.StorageInstancedBufferAttribute(this.data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     const buf = storage(this.attr as any, 'vec4', o.capacity * vec4s).toReadOnly()
     const { geometry, material } = o.build((k) => buf.element(instanceIndex.mul(vec4s).add(k)))
     this.mesh = new THREE.Mesh(geometry, material)

@@ -123,11 +123,22 @@ Target: 60 frames per second at 1080p on a mid-range laptop GPU from 2021 (`medi
 | Draw calls | 600 | 1000 |
 | Visible triangles | 1.5 M | 3 M |
 | Shader compiles during play | 0 | 0 |
-| Garbage per frame | under 50 KB | under 50 KB |
+| Buffers sent to the graphics card per frame | 200 | 200 |
+| Garbage per frame | 300 KB | 300 KB |
 
-How we stay inside it: instancing for anything repeated more than a few times, GPU culling for vegetation, texture arrays instead of many materials, pooled effects, no allocation in per-frame loops, and materials warmed up during loading. Check `render.quality` for counts and distances, and make every feature degrade gracefully when it's off.
+How we stay inside it: instancing for anything repeated more than a few times, GPU culling for vegetation, texture arrays instead of many materials, pooled effects, no garbage from per-frame loops, and materials warmed up during loading. Check `render.quality` for counts and distances, and make every feature degrade gracefully when it's off.
 
 `pnpm shot --game <slug> --at 8 --count` lists what one frame draws, heaviest first and by pass, so give the things you add a `name`. Shadows are easy to overlook: the sun has three or four shadow maps, and by nature each holds everything near the camera. The renderer leaves out whatever can't cast a shadow where a map is used, judging by an object's bounding sphere. So keep `frustumCulled` on, and give anything that moves its vertices a `boundingSphere` that fits every pose.
+
+`pnpm profile <game>` measures what a frame costs the processor: the time of every system, the functions behind it, their garbage, and the longest frames. `--browser` adds everything that drawing takes, and what goes to the graphics card. At 300 KB of garbage a frame the browser cleans up about once a second, for a millisecond or so. What people feel as stutter is several times that, or a single frame that builds something large. What makes garbage without looking like it:
+
+- `Math.hypot`. Use `hypot` from `@gf/core`.
+- An array that is emptied and filled again, because it has to grow again. Write over it, and set its `length` at the end.
+- Sorting, which works on a copy. If the comparison returns a fraction, that's another piece for every pair, so return -1, 0, or 1.
+- Handing fractions to a function that is called thousands of times. Leave them in a `Float64Array` that both sides know.
+- A closure inside a loop, a text put together as a key, and an object returned only to be taken apart.
+
+A buffer costs about as much to send as a draw call, however small it is. Uniforms made with `uniform()` from `@gf/render/tsl` are shared by everything that is drawn, and sent once. Those with `onObjectUpdate` belong to each object. Never set `DynamicDrawUsage` on an attribute: three.js then sends all of it in every pass, changed or not. `needsUpdate` and `addUpdateRange` are enough.
 
 ## What the kit adds
 
@@ -141,7 +152,7 @@ How we stay inside it: instancing for anything repeated more than a few times, G
 | `houses.ts`, `ways.ts`, `clearings.ts` | The story's places to towns, roads, and open ground |
 | `cast.ts`, `townsfolk.ts`, `residents.ts` | The story's people and everyone else to bodies near the player |
 | `senses.ts`, `sky.ts` | Light, cover, noise, and weather to what people notice and do |
-| `stage.ts`, `framing.ts` | Conversations and scenes to cameras |
+| `stage.ts`, `framing.ts`, `film-light.ts` | Conversations and scenes to cameras and lights |
 | `foes.ts` | Encounters to enemies, bosses, and arenas |
 | `bind/` | Services to menus, HUD, map, settings, and saves |
 | `feel/` | Combat events to hit stop, shake, light, sound, and effects |

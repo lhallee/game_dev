@@ -58,7 +58,6 @@ export class Strips {
     this.capacity = capacity
     this.data = new Float32Array(capacity * RIB)
     this.attr = new THREE.StorageInstancedBufferAttribute(this.data, 4)
-    this.attr.setUsage(THREE.DynamicDrawUsage)
     const buf = storage(this.attr as any, 'vec4', capacity * RIB_VEC4S).toReadOnly()
     const rib = (i: number, k: number): N => buf.element(instanceIndex.add(i).mul(RIB_VEC4S).add(k))
     const [a0, a1, a2, b0, b1, b2] = [rib(0, 0), rib(0, 1), rib(0, 2), rib(1, 0), rib(1, 1), rib(1, 2)].map((n) => n.toVar())

@@ -37,6 +37,10 @@ const MS_H = 6
 /** Size of the table the sky shader samples: angle from the sun across, elevation up. */
 export const SKY_W = 64
 export const SKY_H = 96
+/** Cosine of the angle from the sun, for each column of that table. */
+const AROUND = Float64Array.from({ length: SKY_W }, (_, x) => Math.cos((x / (SKY_W - 1)) * Math.PI))
+/** Pieces that a view ray is cut into. */
+const STEPS = 22
 
 const raySphere = (r: number, mu: number, radius: number) => {
   const d = r * r * (mu * mu - 1) + radius * radius
@@ -47,11 +51,23 @@ const groundDistance = (r: number, mu: number) => -r * mu - Math.sqrt(r * r * (m
 
 export class Atmosphere {
   readonly params: AtmosphereParams
-  /** RGBA float texels, SKY_W x SKY_H. */
-  readonly sky = new Float32Array(SKY_W * SKY_H * 4)
   private readonly trans = new Float32Array(T_MU * T_H * 3)
   private readonly multi = new Float32Array(MS_MU * MS_H * 3)
-  private readonly t: RGB = [0, 0, 0]
+  private readonly ray = {
+    /** Kilometers from the eye, and from the center of the Earth. */
+    along: new Float64Array(STEPS),
+    radius: new Float64Array(STEPS),
+    /** Sine of the elevation below which the ground hides the sun. */
+    horizon: new Float64Array(STEPS),
+    /** Which rows of the other two tables hold air at this height, and how far it is toward the next row. */
+    transRow: new Int32Array(STEPS),
+    transPart: new Float64Array(STEPS),
+    multiRow: new Int32Array(STEPS),
+    multiPart: new Float64Array(STEPS),
+    /** How much of the light scattered here gets to the eye, for the air itself and for haze. */
+    air: new Float64Array(STEPS * 3),
+    haze: new Float64Array(STEPS * 3),
+  }
 
   constructor(params: Partial<AtmosphereParams> = {}) {
     this.params = { ...earthAtmosphere, ...params }
@@ -87,108 +103,118 @@ export class Atmosphere {
   }
 
   /**
-   * Sky radiance along a view ray. `mu` is the sine of the view elevation,
-   * `muS` of the sun's, and `cosPhi` the cosine of the azimuth between them.
+   * Fill rows [from, to) of a table of `SKY_W` x `SKY_H` RGBA texels with the
+   * light of the sky, for a sun whose elevation has the sine `muS`. Spread a
+   * whole table over frames by doing a few rows at a time.
    */
-  radiance(h: number, mu: number, muS: number, cosPhi: number, steps: number, out: RGB): RGB {
+  buildSky(sky: Float32Array, muS: number, heightKm: number, from = 0, to = SKY_H) {
+    for (let y = from; y < to; y++) this.buildRow(sky, y, muS, heightKm)
+  }
+
+  /**
+   * All columns of a row look equally far up, so their rays pass through the
+   * same air. Only the light that reaches it differs. This runs thousands of
+   * times a frame, so it looks up the other tables right here: a fraction that
+   * goes in or out of a function can cost memory.
+   */
+  private buildRow(sky: Float32Array, row: number, muS: number, h: number) {
+    const { trans, multi } = this
+    const { turbidity, rayleigh, groundAlbedo } = this.params
+    const { along, radius, horizon, transRow, transPart, multiRow, multiPart, air, haze } = this.ray
+    const mu = Math.sin(skyRowElevation(row))
     const r = R0 + Math.max(0.002, h)
     const ground = hitsGround(r, mu)
     const dist = ground ? groundDistance(r, mu) : raySphere(r, mu, R1)
-    const nu = mu * muS + Math.sqrt(Math.max(0, (1 - mu * mu) * (1 - muS * muS))) * cosPhi
-    const pr = (3 / (16 * Math.PI)) * (1 + nu * nu)
-    const g = 0.8
-    const pm = ((3 / (8 * Math.PI)) * ((1 - g * g) * (1 + nu * nu))) / ((2 + g * g) * (1 + g * g - 2 * g * nu) ** 1.5)
-    const mieK = this.params.turbidity
-    const rayK = this.params.rayleigh
-    let tr = 1
-    let tg = 1
-    let tb = 1
-    out[0] = out[1] = out[2] = 0
+    const left = [1, 1, 1]
     let prev = 0
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < STEPS; i++) {
       // Quadratic spacing: more samples in the dense air near the viewer.
-      const s1 = dist * ((i + 1) / steps) ** 2
+      const s1 = dist * ((i + 1) / STEPS) ** 2
       const ds = s1 - prev
       const s = prev + ds * 0.5
       prev = s1
       const ri = Math.sqrt(r * r + s * s + 2 * r * mu * s)
       const hi = ri - R0
-      const dr = Math.exp(-hi / 8) * rayK
-      const dm = Math.exp(-hi / 1.2) * mieK
+      along[i] = s
+      radius[i] = ri
+      horizon[i] = -Math.sqrt(Math.max(0, 1 - (R0 / ri) ** 2))
+      const t = Math.sqrt(saturate(hi / (R1 - R0))) * (T_H - 1)
+      transRow[i] = Math.min(T_H - 2, Math.floor(t))
+      transPart[i] = t - transRow[i]
+      const m = saturate(hi / 30) * (MS_H - 1)
+      multiRow[i] = Math.min(MS_H - 2, Math.floor(m))
+      multiPart[i] = m - multiRow[i]
+      const dr = Math.exp(-hi / 8) * rayleigh
+      const dm = Math.exp(-hi / 1.2) * turbidity
       const doz = Math.max(0, 1 - Math.abs(hi - 25) / 15)
-      const muSi = (r * muS + s * nu) / ri
-      const sun = this.transmittance(hi, muSi, this.t)
-      const ms = this.multiAt(hi, muSi)
       for (let c = 0; c < 3; c++) {
-        const sr = RAY[c] * dr
-        const sm = MIE_S * dm
-        const ext = sr + sm + MIE_A * dm + OZONE[c] * doz
-        const src = sun[c] * (sr * pr + sm * pm) + ms[c] * (sr + sm)
+        const ext = RAY[c] * dr + (MIE_S + MIE_A) * dm + OZONE[c] * doz
         const step = Math.exp(-ext * ds)
-        const T = c === 0 ? tr : c === 1 ? tg : tb
-        out[c] += (T * src * (1 - step)) / Math.max(1e-9, ext)
-        if (c === 0) tr *= step
-        else if (c === 1) tg *= step
-        else tb *= step
+        const seen = (left[c] * (1 - step)) / Math.max(1e-9, ext)
+        air[i * 3 + c] = seen * RAY[c] * dr
+        haze[i * 3 + c] = seen * MIE_S * dm
+        left[c] *= step
       }
     }
-    if (ground) {
-      const e = this.transmittance(0, muS, this.t)
-      const k = (this.params.groundAlbedo / Math.PI) * Math.max(0, muS)
-      out[0] += tr * e[0] * k
-      out[1] += tg * e[1] * k
-      out[2] += tb * e[2] * k
-    }
-    return out
-  }
-
-  /** Fill rows [from, to) of the sky table. Spread a rebuild over frames by doing a few rows at a time. */
-  buildSky(muS: number, heightKm: number, from = 0, to = SKY_H) {
-    const c: RGB = [0, 0, 0]
-    for (let y = from; y < to; y++) {
-      const mu = Math.sin(skyRowElevation(y))
-      for (let x = 0; x < SKY_W; x++) {
-        this.radiance(heightKm, mu, muS, Math.cos((x / (SKY_W - 1)) * Math.PI), 22, c)
-        const i = (y * SKY_W + x) * 4
-        this.sky[i] = c[0]
-        this.sky[i + 1] = c[1]
-        this.sky[i + 2] = c[2]
-        this.sky[i + 3] = 1
+    const lit = this.transmittance(0, muS, this.t)
+    const bounce = ground ? (groundAlbedo / Math.PI) * Math.max(0, muS) : 0
+    const level = Math.sqrt(Math.max(0, (1 - mu * mu) * (1 - muS * muS)))
+    const g = 0.8
+    for (let x = 0; x < SKY_W; x++) {
+      const nu = mu * muS + level * AROUND[x]
+      const pr = (3 / (16 * Math.PI)) * (1 + nu * nu)
+      const pm = ((3 / (8 * Math.PI)) * ((1 - g * g) * (1 + nu * nu))) / ((2 + g * g) * (1 + g * g - 2 * g * nu) ** 1.5)
+      let red = left[0] * lit[0] * bounce
+      let green = left[1] * lit[1] * bounce
+      let blue = left[2] * lit[2] * bounce
+      for (let i = 0; i < STEPS; i++) {
+        const muI = (r * muS + along[i] * nu) / radius[i]
+        const low = horizon[i]
+        // Fade across the sun's own width, as `transmittance` does.
+        const v = Math.min(1, Math.max(0, (muI - low + 0.008) / 0.016))
+        const seen = v * v * (3 - 2 * v)
+        const p = Math.sqrt(Math.min(1, Math.max(0, (muI - low) / (1 - low)))) * (T_MU - 1)
+        const p0 = Math.min(T_MU - 2, Math.floor(p))
+        const pf = p - p0
+        const pg = transPart[i]
+        const a = (transRow[i] * T_MU + p0) * 3
+        const b = a + T_MU * 3
+        const a0 = (1 - pf) * (1 - pg) * seen
+        const a1 = pf * (1 - pg) * seen
+        const b0 = (1 - pf) * pg * seen
+        const b1 = pf * pg * seen
+        const q = Math.min(1, Math.max(0, (muI + 0.3) / 1.3)) * (MS_MU - 1)
+        const q0 = Math.min(MS_MU - 2, Math.floor(q))
+        const qf = q - q0
+        const qg = multiPart[i]
+        const d = (multiRow[i] * MS_MU + q0) * 3
+        const e = d + MS_MU * 3
+        const d0 = (1 - qf) * (1 - qg)
+        const d1 = qf * (1 - qg)
+        const e0 = (1 - qf) * qg
+        const e1 = qf * qg
+        const k = i * 3
+        const fromSun = pr * air[k] + pm * haze[k]
+        const fromSun1 = pr * air[k + 1] + pm * haze[k + 1]
+        const fromSun2 = pr * air[k + 2] + pm * haze[k + 2]
+        red +=
+          (trans[a] * a0 + trans[a + 3] * a1 + trans[b] * b0 + trans[b + 3] * b1) * fromSun +
+          (multi[d] * d0 + multi[d + 3] * d1 + multi[e] * e0 + multi[e + 3] * e1) * (air[k] + haze[k])
+        green +=
+          (trans[a + 1] * a0 + trans[a + 4] * a1 + trans[b + 1] * b0 + trans[b + 4] * b1) * fromSun1 +
+          (multi[d + 1] * d0 + multi[d + 4] * d1 + multi[e + 1] * e0 + multi[e + 4] * e1) * (air[k + 1] + haze[k + 1])
+        blue +=
+          (trans[a + 2] * a0 + trans[a + 5] * a1 + trans[b + 2] * b0 + trans[b + 5] * b1) * fromSun2 +
+          (multi[d + 2] * d0 + multi[d + 5] * d1 + multi[e + 2] * e0 + multi[e + 5] * e1) * (air[k + 2] + haze[k + 2])
       }
+      const at = (row * SKY_W + x) * 4
+      sky[at] = red
+      sky[at + 1] = green
+      sky[at + 2] = blue
+      sky[at + 3] = 1
     }
   }
-
-  /** Light arriving on level ground from the whole sky, not counting the sun itself. */
-  skyIrradiance(out: RGB = [0, 0, 0]): RGB {
-    out[0] = out[1] = out[2] = 0
-    for (let y = SKY_H >> 1; y < SKY_H; y++) {
-      const e0 = skyRowElevation(y - 0.5)
-      const e1 = skyRowElevation(Math.min(SKY_H - 1, y + 0.5))
-      // Integral of sin(e) cos(e) de over the row, times the full circle of azimuth.
-      const w = (Math.sin(e1) ** 2 - Math.sin(Math.max(0, e0)) ** 2) * 0.5 * Math.PI * 2
-      for (let x = 0; x < SKY_W; x++) {
-        const i = (y * SKY_W + x) * 4
-        for (let c = 0; c < 3; c++) out[c] += (this.sky[i + c] * w) / SKY_W
-      }
-    }
-    return out
-  }
-
-  private multiAt(h: number, muS: number): RGB {
-    const x = saturate((muS + 0.3) / 1.3) * (MS_MU - 1)
-    const y = saturate(h / 30) * (MS_H - 1)
-    const x0 = Math.min(MS_MU - 2, Math.floor(x))
-    const y0 = Math.min(MS_H - 2, Math.floor(y))
-    const fx = x - x0
-    const fy = y - y0
-    const o = this.msTmp
-    for (let c = 0; c < 3; c++) {
-      const i = (y0 * MS_MU + x0) * 3 + c
-      o[c] = lerp(lerp(this.multi[i], this.multi[i + 3], fx), lerp(this.multi[i + MS_MU * 3], this.multi[i + MS_MU * 3 + 3], fx), fy)
-    }
-    return o
-  }
-  private readonly msTmp: RGB = [0, 0, 0]
+  private readonly t: RGB = [0, 0, 0]
 
   private buildTransmittance() {
     const { turbidity, rayleigh } = this.params
@@ -275,6 +301,28 @@ export class Atmosphere {
       }
     }
   }
+}
+
+/** Light arriving on level ground from a whole table of sky, not counting the sun itself. */
+export function skyIrradiance(sky: Float32Array, out: RGB = [0, 0, 0]): RGB {
+  let red = 0
+  let green = 0
+  let blue = 0
+  for (let y = SKY_H >> 1; y < SKY_H; y++) {
+    const e0 = skyRowElevation(y - 0.5)
+    const e1 = skyRowElevation(Math.min(SKY_H - 1, y + 0.5))
+    // Integral of sin(e) cos(e) de over the row, times the full circle of azimuth.
+    const w = ((Math.sin(e1) ** 2 - Math.sin(Math.max(0, e0)) ** 2) * 0.5 * Math.PI * 2) / SKY_W
+    for (let i = y * SKY_W * 4; i < (y + 1) * SKY_W * 4; i += 4) {
+      red += sky[i] * w
+      green += sky[i + 1] * w
+      blue += sky[i + 2] * w
+    }
+  }
+  out[0] = red
+  out[1] = green
+  out[2] = blue
+  return out
 }
 
 /** Elevation in radians of a row in the sky table. Rows crowd toward the horizon, where color changes fastest. */

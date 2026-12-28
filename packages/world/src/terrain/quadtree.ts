@@ -113,6 +113,8 @@ export class LandTree {
   readonly levels: number
   readonly rootSize: number
   readonly roots = new Map<number, LandNode>()
+  /** How many tiles the running `select` has chosen. */
+  private chosen = 0
 
   constructor(minSize: number, levels: number) {
     this.minSize = minSize
@@ -164,19 +166,28 @@ export class LandTree {
 
   /**
    * Choose what to draw. The result always covers the ground exactly once: a
-   * tile gives way to its quarters only when all four can be drawn.
+   * tile gives way to its quarters only when all four can be drawn. No tile
+   * comes before one that could hide it, so there's no need to sort them.
    */
   select(view: TreeView, out: LandNode[] = []): LandNode[] {
-    out.length = 0
     const s = this.rootSize
     const r = view.far
-    for (let iz = Math.floor((view.z - r) / s); iz <= Math.floor((view.z + r) / s); iz++)
-      for (let ix = Math.floor((view.x - r) / s); ix <= Math.floor((view.x + r) / s); ix++) {
-        const root = this.root(ix, iz)
+    const ix = Math.floor(view.x / s)
+    const iz = Math.floor(view.z / s)
+    const most = 2 * Math.ceil(r / s)
+    this.chosen = 0
+    for (let j = 0; j <= most; j++)
+      for (let i = 0; i <= most; i++) {
+        const x = ix + outward(i)
+        const z = iz + outward(j)
+        if (x * s > view.x + r || (x + 1) * s <= view.x - r || z * s > view.z + r || (z + 1) * s <= view.z - r) continue
+        const root = this.root(x, z)
         look(root, view)
         // Even behind the camera, or whoever turns around at once would see a hole.
         if (root.away < r) this.visit(root, NOW, view, view.ready(root), out)
       }
+    // An array that is emptied and filled again has to grow again each time.
+    out.length = this.chosen
     return out
   }
 
@@ -185,7 +196,7 @@ export class LandTree {
     n.priority = (n.parent ? need + 1 : 0) * 100 + n.away / n.size
     view.want(n, need)
     if (!splits(n, view)) {
-      if (draw) out.push(n)
+      if (draw) out[this.chosen++] = n
       return
     }
     const kids = this.split(n)
@@ -197,8 +208,10 @@ export class LandTree {
       if (k.away < CLOSE || (k.seen && splits(k, view))) theirs = NOW
     }
     const ready = draw && view.ready(kids[0]) && view.ready(kids[1]) && view.ready(kids[2]) && view.ready(kids[3])
-    for (const k of kids) this.visit(k, theirs, view, ready, out)
-    if (draw && !ready) out.push(n)
+    // The nearest quarter first, then the two beside it.
+    const q = quarter(n, view.x, view.z)
+    for (let i = 0; i < 4; i++) this.visit(kids[q ^ i], theirs, view, ready, out)
+    if (draw && !ready) out[this.chosen++] = n
   }
 
   *all(): Generator<LandNode> {
@@ -214,6 +227,12 @@ function look(n: LandNode, view: TreeView) {
   n.away = n.distance(view.x, view.y, view.z)
   n.seen = view.sees?.(n) ?? true
 }
+
+/** For sorting. A difference would make garbage for every pair that is compared. */
+export const soonest = (a: LandNode, b: LandNode) => (a.priority < b.priority ? -1 : a.priority > b.priority ? 1 : 0)
+
+/** 0, 1, -1, 2, -2, and so on. */
+const outward = (i: number) => (i & 1 ? (i + 1) >> 1 : -(i >> 1))
 
 /** Is a tile too coarse for how near it is? */
 const splits = (n: LandNode, view: TreeView) => n.level > 0 && n.away < view.detail * n.size * 0.5
