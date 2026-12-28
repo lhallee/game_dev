@@ -39,6 +39,9 @@ const N = BLOCK + 2 * APRON
 const COARSE = 3
 const FAR = 160
 const M = N / 2 ** COARSE + 2 * FAR
+/** How far water may cut into what dams it: meters deep, and square meters of the cut seen from the side. */
+const CUT_DEEP = 12
+const CUT_AREA = 2500
 /** Cubic meters per second. Less than this dries up between rains. */
 const LEAST_FLOW = 0.0075
 
@@ -128,6 +131,7 @@ export async function traceStreams(s: StreamSources, z: number, bx: number, by: 
   }
 
   // --- smooth the zigzag of the grid, and the bumps in the survey ---
+  const bed = streamBed(h, land, px)
   const cells: number[] = []
   for (let q = N * N - 1; q >= 0; q--) if (wet[land.order[q]]) cells.push(land.order[q])
   let gx = new Float32Array(N * N)
@@ -138,8 +142,7 @@ export async function traceStreams(s: StreamSources, z: number, bx: number, by: 
       if (j >= 0) {
         gx[j] = i === j ? i % N : j % N
         gy[j] = Math.floor(j / N)
-        // Deep pits are quarries and sinkholes. Pass over them.
-        gh[j] = Math.max(h[j], land.filled[j] - 2.5)
+        gh[j] = bed(j)
       }
   for (let round = 0; round < 4; round++) {
     const [ax, ay, ah] = [gx.slice(), gy.slice(), gh.slice()]
@@ -207,7 +210,23 @@ export async function traceStreams(s: StreamSources, z: number, bx: number, by: 
   }
 }
 
-interface Drainage {
+/**
+ * The height a stream runs at in each cell. Surveys show today's roads and
+ * railways, which dam every valley they cross, so streams cut through what is
+ * narrow or low. Quarries and sinkholes behind a real hill are passed over.
+ */
+export function streamBed(h: Float32Array, land: Drainage, px: number): (i: number) => number {
+  return (i) => {
+    const floor = h[i]
+    const brim = land.filled[i]
+    if (brim - floor <= 2.5) return floor
+    let area = brim - floor > CUT_DEEP ? Number.POSITIVE_INFINITY : 0
+    for (let j = land.to[i]; j >= 0 && area < CUT_AREA && land.filled[j] > floor; j = land.to[j]) area += Math.max(0, h[j] - floor) * px
+    return area < CUT_AREA ? floor : brim - 2.5
+  }
+}
+
+export interface Drainage {
   /** The cell each cell drains to, or -1 at the sea and the edge. */
   to: Int32Array
   /** Cells sorted so that everything drains to an earlier one. */

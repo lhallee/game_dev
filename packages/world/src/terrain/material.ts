@@ -467,6 +467,9 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
 
     // --- forest too far away to draw ---
     const canopy = canopyShare(maps.z, dist, u).toVar()
+    /** How much of the painted forest shows here, and how near the top of a crown this is. */
+    const woods = float(0).toVar()
+    const crest = float(0).toVar()
     If(canopy.greaterThan(0.01), () => {
       const crown = (p: N) =>
         noiseAt(p.div(128))
@@ -489,6 +492,8 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
       ao.assign(mix(ao, here.mul(0.75).add(0.25), w))
       rough.assign(mix(rough, 0.9, w))
       cliff.mulAssign(w.oneMinus())
+      woods.assign(w)
+      crest.assign(here)
     })
 
     const state = render.ground.sample(positionWorld)
@@ -510,6 +515,9 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
     color.mulAssign(puddle.mul(0.45).oneMinus())
 
     // --- magic and weather ---
+    // Grass laid flat is pale where it leans away from the eye and dark where it leans toward it, like the stripes of a mown lawn.
+    const stripe = dot(state.push, normalize(positionWorld.xz.sub(env.u.eye.xz)))
+    color.mulAssign(state.press.mul(traits.x).mul(stripe.mul(0.75).add(0.4)).add(1))
     color.assign(mix(color, color.mul(vec3(0.55, 1.05, 0.4)).add(vec3(0.008, 0.022, 0.004)), state.growth.mul(0.7)))
     const burnt = saturate(state.char.mul(1.25).add(n16.x.sub(0.5).mul(state.char)))
     color.assign(mix(color, vec3(0.018, 0.016, 0.015).mul(relief.mul(1.4).add(0.5)), burnt))
@@ -535,9 +543,11 @@ export function landMaterial(render: RenderService, atlas: TileAtlas, u: LandUni
         .sub(0.35)
         .add(drifted.mul(fall.oneMinus().mul(1.6).add(0.25)))
         .mul(lies)
-        .sub(canopy.mul(0.35))
         .mul(1.35),
     ).toVar()
+    // On the far forest it caps the crowns. The gaps stay dark, or woods and fields would be the same white.
+    const caps = smoothstep(0.45, 0.95, crest.add(fall.mul(0.12))).mul(0.62)
+    snow.assign(mix(snow, snow.mul(caps), woods))
     snow.mulAssign(smoothstep(-0.05, 0.25, above.add(swash.mul(0.4))))
     snow.mulAssign(saturate(state.heat.mul(4)).oneMinus().mul(burnt.mul(0.85).oneMinus()))
     // Feet and blasts press it flat, down to the ground where they've been often.

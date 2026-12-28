@@ -446,12 +446,12 @@ defineSurface({
   size: 4,
   relief: 0.09,
   recipe: (k) => {
-    const g = turf(k, { freq: 17, layers: 9, width: 0.07, seed: 8 })
-    const patch = k.noise(5, { octaves: 4, seed: 3 })
+    const g = turf(k, { freq: 44, layers: 9, width: 0.07, seed: 8 })
+    const patch = k.noise(7, { octaves: 5, seed: 3 })
     const heath = k.ramp(g.id.y.mul(0.5).add(g.tip.mul(0.4)), ['#393122', '#685535', '#8b6643', '#a99062'])
-    const lichen = k.cells(36, { seed: 4 }).near.oneMinus()
+    const lichen = k.cells(96, { seed: 4 }).near.oneMinus()
     const pale = smoothstep(0.52, 0.62, patch)
-    const rock = k.scatter({ freq: 6, layers: 3, seed: 13, shape: pebble, scale: [0.3, 0.75], jitter: 0.2 })
+    const rock = k.scatter({ freq: 15, layers: 2, seed: 13, shape: pebble, scale: [0.25, 0.75], jitter: 0.2 })
     const stone = rock.mask.mul(smoothstep(0.55, 0.7, rock.id.x))
     const color = mix(mix(k.hex('#272218'), heath, g.mask), k.ramp(lichen, ['#87876d', '#bebc9f']), pale.mul(0.8))
     return {

@@ -13,7 +13,7 @@ import { PackedElevation } from '../src/geo/packed.ts'
 import { decodePng, encodePng } from '../src/geo/png.ts'
 import { bicubic, blur, components, distanceTo, fillPits, maskOf, nearest } from '../src/geo/raster.ts'
 import { surveyZoom } from '../src/geo/sampler.ts'
-import { drainage, gather, riverWidth, runoff } from '../src/geo/streams.ts'
+import { drainage, gather, riverWidth, runoff, streamBed } from '../src/geo/streams.ts'
 import { surveyOf } from './geo-island.ts'
 
 const W = 61
@@ -88,6 +88,26 @@ describe('water running downhill', () => {
     let out = 0
     for (let i = 0; i < d.to.length; i++) if (d.to[i] < 0) out += total[i]
     expect(out).toBe(n * n)
+  })
+  it('cuts through a road across the valley, and passes over a quarry behind a hill', () => {
+    /** A valley falling southward by half a meter a cell, with something `deep` meters high across it. */
+    const valley = (deep: number, from: number, to: number) => {
+      const h = Float32Array.from({ length: n * n }, (_, i) => {
+        const y = Math.floor(i / n)
+        return Math.abs((i % n) - 32) * 3 + (n - y) * 0.5 + (y >= from && y <= to ? deep : 0)
+      })
+      const land = drainage(h, n, new Uint8Array(n * n))
+      return { h, land, bed: streamBed(h, land, 15) }
+    }
+    const at = 34 * n + 32
+    const road = valley(8, 36, 38)
+    expect(road.land.filled[at]).toBeGreaterThan(road.h[at] + 5)
+    expect(road.bed(at)).toBe(road.h[at])
+    const hill = valley(20, 36, 55)
+    expect(hill.bed(at)).toBeCloseTo(hill.land.filled[at] - 2.5, 5)
+    // Without a dam there is nothing to cut.
+    const open = valley(0, 0, 0)
+    expect(open.bed(at)).toBe(open.h[at])
   })
   it('makes rivers of a believable size', () => {
     // The Thames in London carries about 66 cubic meters a second and was over 100 m wide before it was walled in.

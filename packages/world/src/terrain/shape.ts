@@ -161,14 +161,16 @@ function steepenBeaches(h: Float32Array, kinds: Uint8Array, n: number, step: num
 
 /**
  * The level of the closest water to every sample, found by sweeping the grid
- * down and back up. Low ground without any counts from the sea.
+ * down and back up. Low ground without any counts from the sea. Dry land may
+ * lie lower than water behind a bank or a dike. It counts from a little below
+ * itself, or it would look drowned.
  */
 function nearestWater(water: Float32Array, h: Float32Array, n: number): Float32Array {
   const level = water.slice()
+  const reach = new Uint8Array(level.length)
   let any = false
   for (let k = 0; k < level.length && !any; k++) any = level[k] > DRY / 2
   if (any) {
-    const reach = new Uint8Array(level.length)
     const take = (k: number, from: number) => {
       if (level[k] < DRY / 2 && level[from] > DRY / 2 && reach[from] < 40) {
         level[k] = level[from]
@@ -184,7 +186,11 @@ function nearestWater(water: Float32Array, h: Float32Array, n: number): Float32A
       if (k < level.length - n) take(k, k + n)
     }
   }
-  for (let k = 0; k < level.length; k++) if (level[k] < DRY / 2) level[k] = h[k] < 8 ? 0 : -1e4
+  for (let k = 0; k < level.length; k++) {
+    if (level[k] < DRY / 2) level[k] = h[k] < 8 ? Math.min(0, h[k] - 1) : -1e4
+    // The first few samples are the bank itself, where waves run up and down.
+    else if (reach[k] > 2) level[k] = Math.min(level[k], h[k] - Math.min(1, (reach[k] - 2) * 0.25))
+  }
   return level
 }
 
