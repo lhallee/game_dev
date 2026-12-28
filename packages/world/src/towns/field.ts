@@ -22,6 +22,7 @@ import {
 import type { Model } from '@gf/procgen'
 import { type Matrix4, Quaternion, Vector3 } from 'three'
 import type { LandService } from '../module.ts'
+import type { Bridge, Roads } from '../survey/index.ts'
 import { type Effects, type Hearth, Hearths } from './hearths.ts'
 import type { Towns } from './land.ts'
 import { type TownPool, townPool } from './pool.ts'
@@ -60,6 +61,10 @@ export const TownBuilding = defineComponent('TownBuilding', () => ({
 const [QUARTER, YARD] = [192, 56]
 /** Within this many meters of the camera the land has its final shape. Fences placed from further away are placed again. */
 const NEAR = 50
+/** Meters around the player and the camera within which bridges are built. Looking for them reads the land in detail. */
+const BRIDGES = 360
+/** Props as tall or long as a house, which are seen from as far. */
+const LARGE = new Set(['palisade', 'rampart', 'bridge'])
 /** An impact weaker than this leaves buildings alone. */
 const TAP = 8
 
@@ -254,10 +259,15 @@ export class TownField {
     this.asked = eyes.map((e) => e.clone())
     this.asking++
     const reach = this.view ? feel.far * this.view.reach : feel.solid * 2 + 60
-    Promise.all(eyes.map((e) => this.source.near(e.x - reach, e.z - reach, e.x + reach, e.z + reach))).then(
-      (lists) => {
+    const { roads } = this.land.source as { roads?: Roads }
+    const over = Math.min(reach, BRIDGES)
+    Promise.all([
+      Promise.all(eyes.map((e) => this.source.near(e.x - reach, e.z - reach, e.x + reach, e.z + reach))),
+      Promise.all(eyes.map((e) => roads?.bridges(e.x - over, e.z - over, e.x + over, e.z + over) ?? [])),
+    ]).then(
+      ([towns, bridges]) => {
         this.asking--
-        const plans = new Map(lists.flat().map((p) => [p.site.id, p]))
+        const plans = new Map([...towns.flat(), ...bridges.flat().map(bridgePlan)].map((p) => [p.site.id, p]))
         for (const [id, t] of this.towns) {
           const { bounds: b } = t.plan
           // Those just behind stay a little longer, for when someone turns back.
@@ -317,8 +327,7 @@ export class TownField {
     }
     for (const p of plan.props) {
       const key = `prop:${propKey(p)}`
-      // Town walls are as tall as houses, and seen from as far.
-      if (p.prop === 'palisade' || p.prop === 'rampart') setOf(quarterAt(p.x, p.z, plan.lots[0]?.y ?? 0), key, p).walls.push(p)
+      if (LARGE.has(p.prop)) setOf(quarterAt(p.x, p.z, p.y ?? plan.lots[0]?.y ?? 0), key, p).walls.push(p)
       const [i, j] = [Math.floor(p.x / YARD), Math.floor(p.z / YARD)]
       let y = yards.get(`${i},${j}`)
       if (!y)
@@ -496,7 +505,7 @@ export class TownField {
       y.poses[i] = pose
       const key = `prop:${propKey(p)}`
       const model = this.models.get(key)
-      if (!model || p.prop === 'palisade' || p.prop === 'rampart') continue
+      if (!model || LARGE.has(p.prop)) continue
       let s = sets.get(key)
       if (!s) sets.set(key, (s = { model, matrices: [] }))
       const at = pose.matrix.clone()
@@ -735,3 +744,24 @@ export class TownField {
 }
 
 const UP = new Vector3(0, 1, 0)
+
+/** A bridge stands on its own, like a town of one thing. */
+function bridgePlan(b: Bridge): TownPlan {
+  // Bridges of about the same length share a model.
+  const span = Math.ceil(b.length * 2) / 2
+  const r = span / 2
+  return {
+    site: { id: `bridge:${b.id}`, x: b.x, z: b.z, radius: r, style: [] },
+    bounds: [b.x - r, b.z - r, b.x + r, b.z + r],
+    radius: r,
+    housed: 1,
+    square: null,
+    streets: [],
+    lots: [],
+    props: [{ prop: 'bridge', variant: b.kind, x: b.x, y: b.y, z: b.z, yaw: b.yaw, seed: hashString(b.id) % 3, span }],
+    gardens: [],
+    fields: [],
+    walls: [],
+    green: null,
+  }
+}

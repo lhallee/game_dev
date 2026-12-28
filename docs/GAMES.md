@@ -71,7 +71,7 @@ export const world: WorldDef = {
 
 **Settlements build themselves.** A place of `kind: 'settlement'` becomes a town with streets, yards, and fields for its `people`. A `building` stands where you put it, in the style of its `look`. People wait at its door, go inside to sleep, and come out in the morning.
 
-**Roads** take the easiest walk through the places you name, a main street follows them into town, and the map shows the part the player has seen.
+**Roads** take the easiest walk through the places you name, a main street follows them into town, bridges carry them over streams, and the map shows the part the player has seen.
 
 **The streets fill by themselves** with people who live, work, and shop there, up to a number the machine can draw. `folk` says how they dress. Make your own with `defineFolk` in `@gf/anim`, and give different towns different ones: `folk: { default: 'farmers', harbor: 'sailors' }`. `defineBarks` gives them things to say, by role, weather, and what just happened.
 

@@ -2,7 +2,7 @@ import { smoothstep } from '@gf/core'
 import { describe, expect, it, vi } from 'vitest'
 import { DRY, GROUND_KINDS, type LandTile } from '../src/source.ts'
 import { heightIn, readLand, sampleAt } from '../src/survey/ground.ts'
-import { bearingBetween, directionOf, findWayAcross, type SiteKind, surveyLand, withRoads } from '../src/survey/index.ts'
+import { type BridgeKind, bearingBetween, directionOf, findWayAcross, type SiteKind, surveyLand, withRoads } from '../src/survey/index.ts'
 import { withTowns } from '../src/towns/index.ts'
 import { hills, shapeOf } from './terrain-lands.ts'
 
@@ -256,20 +256,59 @@ describe('roads', () => {
     expect(nearest.sort((a, b) => a - b)[Math.floor(nearest.length / 2)]).toBeLessThan(12)
   })
 
-  it('let a stream keep its bed', async () => {
-    const land = shapeOf(
-      (x) => 10 - 1.6 * smoothstep(9, 3, Math.abs(x - 100)),
+  /** A plain with a stream running north to south, this many meters from bank to bank. */
+  const stream = (width: number) =>
+    shapeOf(
+      (x) => 10 - 1.6 * smoothstep(width / 2 + 3, width / 2 - 3, Math.abs(x - 100)),
       () => 9.2,
     )
-    const crossing = withRoads(land, [
+  const over = (width: number, bridges?: BridgeKind | false) =>
+    withRoads(stream(width), [
       {
         id: 'ford',
+        bridges,
         through: [
           { x: 0, z: 0 },
           { x: 200, z: 0 },
         ],
       },
     ])
+
+  it('cross a stream on a bridge, on banks as high as its deck', async () => {
+    const land = over(8)
+    const [bridge, ...others] = await land.roads.bridges(0, -100, 200, 100)
+    expect(others).toEqual([])
+    expect(bridge).toMatchObject({ kind: 'cart', road: 'ford' })
+    expect(bridge.x).toBeCloseTo(100, 0)
+    expect(Math.abs(Math.sin(bridge.yaw))).toBeCloseTo(1, 1)
+    expect(bridge.length).toBeGreaterThan(8)
+    expect(bridge.length).toBeLessThan(15)
+    expect(bridge.y).toBeGreaterThan(9.7)
+    const ground = await readLand(land, 100, 0, 30, 1)
+    for (const s of [-1, 1]) {
+      // The deck ends on solid ground, just above it.
+      const end = heightIn(ground, 100 + s * (bridge.length / 2 - 0.3), 0)
+      expect(bridge.y - end).toBeGreaterThan(0)
+      expect(bridge.y - end).toBeLessThan(0.2)
+    }
+    // Water still runs below it.
+    expect(ground.water[sampleAt(ground, 100, 0)]).toBeCloseTo(9.2, 3)
+    expect(heightIn(ground, 100, 0)).toBeCloseTo(8.4, 1)
+  })
+
+  it('find every bridge once, wherever someone asks from', async () => {
+    const land = over(6)
+    const all = (await Promise.all([0, 50, 100, 150].map((x) => land.roads.bridges(x, -50, x + 50, 50)))).flat()
+    expect(all).toHaveLength(1)
+  })
+
+  it('go down to water that is too wide for a bridge', async () => {
+    expect(await over(60).roads.bridges(0, -100, 200, 100)).toEqual([])
+  })
+
+  it('let a stream keep its bed where they ford it', async () => {
+    const [land, crossing] = [stream(12), over(12, false)]
+    expect(await crossing.roads.bridges(0, -100, 200, 100)).toEqual([])
     const [before, after] = [await land.tile(64, -32, 64, 64), await crossing.tile(64, -32, 64, 64)]
     let wet = 0
     for (let k = 0; k < before.heights.length; k++) {

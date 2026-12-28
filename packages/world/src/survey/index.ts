@@ -1,3 +1,4 @@
+export type { Bridge, BridgeKind } from './bridges.ts'
 export { findWayAcross, type RoadSite, type Roads, type Way, withRoads } from './roads.ts'
 export {
   bearingBetween,

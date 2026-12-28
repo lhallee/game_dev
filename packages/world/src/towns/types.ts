@@ -115,6 +115,10 @@ export interface TownProp extends Spot {
   seed: number
   /** For fences and walls: meters of one section, which runs along its own X axis. */
   length?: number
+  /** For bridges: meters from bank to bank, along its own Z axis. */
+  span?: number
+  /** The height it stands at, for things that don't stand on the ground right below them. */
+  y?: number
 }
 
 /** A worked piece of land: a kitchen garden, a grain field, a pasture. */

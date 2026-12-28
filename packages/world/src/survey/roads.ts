@@ -1,6 +1,7 @@
 import { clamp, lerp, simplex2, smoothstep } from '@gf/core'
 import { DRY, GROUND_KINDS, type LandFeature, type LandSource, type LandTile } from '../source.ts'
 import type { GroundKind } from '../types.ts'
+import { type Bridge, type BridgeKind, findBridges, LANDING } from './bridges.ts'
 import { heightIn, type LandRaster, readLand, sampleAt } from './ground.ts'
 import { easiestWay, rounded } from './way.ts'
 
@@ -18,6 +19,11 @@ export interface RoadSite {
   width?: number
   /** What it's made of. Default 'road', which is packed earth. */
   ground?: GroundKind
+  /**
+   * What carries it over streams. By default planks, as wide as a cart if the
+   * road is. False leaves a ford. Water wider than about 20 m stays open.
+   */
+  bridges?: BridgeKind | false
 }
 
 /** A way across the land. */
@@ -42,12 +48,18 @@ export interface Roads {
   add(road: RoadSite): void
   /** The way a road takes, or null if no road has that id or there's no way to walk. */
   way(id: string): Promise<Way | null>
+  /** Bridges whose middle is in a rectangle. `townsModule` builds them. */
+  bridges(minX: number, minZ: number, maxX: number, maxZ: number): Promise<Bridge[]>
 }
 
 /** Meters between points of a finished road. */
 const STEP = 6
 /** Coarser land than this is too far away to show a road. Meters between samples. */
 const COARSE = 14
+/** Coarser land than this is too far away to show how a road rises to a bridge. */
+const FINE = 4
+/** Meters over which a road climbs from the land to a bridge. */
+const RAMP = 13
 /** Meters beside a road within which its banks slope down to the land. */
 const BANK = 5.4
 /** Points in a piece of a road, as listed among the land's features. */
@@ -74,7 +86,8 @@ export function withRoads<S extends LandSource>(source: S, roads: readonly RoadS
     async tile(x, z, size, cells, signal) {
       if (size / cells > COARSE) return source.tile(x, z, size, cells, signal)
       const [tile, near] = await Promise.all([source.tile(x, z, size, cells, signal), net.near(x, z, x + size, z + size)])
-      return near.length ? lay(tile, near) : tile
+      if (!near.length) return tile
+      return lay(tile, near, size / cells <= FINE ? await net.over(near, x, z, x + size, z + size) : [])
     },
     async features(minX, minZ, maxX, maxZ) {
       const [own, near] = await Promise.all([source.features(minX, minZ, maxX, maxZ), net.near(minX, minZ, maxX, maxZ)])
@@ -242,8 +255,10 @@ interface Laid {
   width: number
   ground: number
   way: Way
+  /** Meters from the start to each point. */
+  along: Float64Array
   /** Short runs with bounds, so that a tile finds the ones that cross it quickly. */
-  pieces: { from: number; to: number; box: Box; feature: LandFeature }[]
+  pieces: { from: number; to: number; box: Box; feature: LandFeature; bridges: Promise<Bridge[]> | null }[]
 }
 
 class Network implements Roads {
@@ -283,6 +298,33 @@ class Network implements Roads {
     return roads.filter((r) => r !== null).filter((r) => r.pieces.some((p) => touches(p.box, minX, minZ, maxX, maxZ)))
   }
 
+  /** Bridges on the parts of some roads that touch a rectangle. Looking for them takes a while, so each part is only searched once someone's near. */
+  async over(roads: readonly Laid[], minX: number, minZ: number, maxX: number, maxZ: number): Promise<Bridge[]> {
+    const found = roads.flatMap((r) => {
+      const kind = r.site.bridges ?? (r.width >= 3 ? 'cart' : 'wood')
+      if (!kind) return []
+      return r.pieces
+        .filter((p) => touches(p.box, minX, minZ, maxX, maxZ))
+        .map((p) => {
+          if (!p.bridges) {
+            const last = p.to === r.along.length - 1
+            const road = { id: r.site.id, kind, points: r.way.points, along: r.along }
+            p.bridges = findBridges(this.source, road, r.along[p.from], last ? Number.POSITIVE_INFINITY : r.along[p.to])
+            p.bridges.catch(() => {
+              p.bridges = null
+            })
+          }
+          return p.bridges
+        })
+    })
+    return (await Promise.all(found)).flat()
+  }
+
+  async bridges(minX: number, minZ: number, maxX: number, maxZ: number): Promise<Bridge[]> {
+    const over = await this.over(await this.near(minX, minZ, maxX, maxZ), minX, minZ, maxX, maxZ)
+    return over.filter((b) => b.x >= minX && b.x < maxX && b.z >= minZ && b.z < maxZ)
+  }
+
   private lay(site: RoadSite): Promise<Laid | null> {
     let job = this.laid.get(site.id)
     if (!job) {
@@ -301,6 +343,11 @@ class Network implements Roads {
     }
     const width = site.width ?? 4
     const ground = site.ground ?? 'road'
+    const along = new Float64Array(way.points.length)
+    for (let i = 1; i < along.length; i++) {
+      const [a, b] = [way.points[i - 1], way.points[i]]
+      along[i] = along[i - 1] + Math.hypot(b.x - a.x, b.z - a.z)
+    }
     const pieces: Laid['pieces'] = []
     const m = width / 2 + BANK
     for (let from = 0; from + 1 < way.points.length; from += PIECE) {
@@ -325,20 +372,33 @@ class Network implements Roads {
           size: width,
           data: { road: site.id, surface: ground },
         },
+        bridges: null,
       })
     }
-    return { site, width, ground: GROUND_KINDS.indexOf(ground), way, pieces }
+    return { site, width, ground: GROUND_KINDS.indexOf(ground), way, along, pieces }
   }
 }
 
+/** The bridge that a point on a road is closest to, if it's close enough to matter. */
+function nearest(bridges: readonly Bridge[], along: number): Bridge | null {
+  let [best, least] = [null as Bridge | null, RAMP]
+  for (const b of bridges) {
+    const off = Math.max(b.from - along, along - b.to)
+    if (off < least) [best, least] = [b, off]
+  }
+  return best
+}
+
 /** Even out and paint the land along some roads. Everything depends only on where a sample is, so neighboring tiles agree. */
-function lay(tile: LandTile, roads: readonly Laid[]): LandTile {
+function lay(tile: LandTile, roads: readonly Laid[], bridges: readonly Bridge[]): LandTile {
   const out: LandTile = { ...tile, heights: tile.heights.slice(), kinds: tile.kinds.slice(), trees: tile.trees.slice() }
   const side = tile.cells + 1
   const cell = tile.size / tile.cells
   const best = new Float32Array(side * side)
   const level = new Float32Array(side * side)
+  const gone = new Float32Array(side * side)
   for (const r of roads) {
+    const over = bridges.filter((b) => b.road === r.site.id)
     // From far away a road is as wide as a sample, or it would come and go.
     const half = Math.max(r.width, cell) / 2
     const reach = half + BANK
@@ -364,6 +424,7 @@ function lay(tile: LandTile, roads: readonly Laid[]): LandTile {
             if (best[k] > 1e8) touched.push(k)
             best[k] = d
             level[k] = lerp(a.y, b.y, t)
+            gone[k] = lerp(r.along[s], r.along[s + 1], t)
           }
       }
     }
@@ -373,13 +434,19 @@ function lay(tile: LandTile, roads: readonly Laid[]): LandTile {
       if (d < 1.6) out.trees[k] = 0
       // A stream keeps its bed: the road goes down to the water and comes out on the other side.
       const above = tile.water[k] > DRY ? tile.heights[k] - tile.water[k] : 1
-      if (above <= 0) continue
-      const hold = smoothstep(0, 0.5, above)
-      out.heights[k] = lerp(
-        tile.heights[k],
-        Math.max(level[k], tile.water[k] > DRY ? tile.water[k] : level[k]),
-        hold * (1 - smoothstep(-0.3, BANK, d)),
-      )
+      let y = Math.max(level[k], tile.water[k] > DRY ? tile.water[k] : level[k])
+      let hold = smoothstep(0, 0.5, above)
+      const bridge = over.length ? nearest(over, gone[k]) : null
+      if (bridge) {
+        // Meters to the end of the deck. Less than nothing on it, and less than -LANDING over the stream.
+        const off = Math.max(bridge.from - gone[k], gone[k] - bridge.to)
+        if (off < -LANDING) continue
+        if (above > -0.6 && off < 2) hold = 1
+        // A finger below the planks, so that they show.
+        y = lerp(bridge.y - 0.05, y, smoothstep(1, RAMP, off))
+      }
+      if (above <= 0 && hold < 1) continue
+      out.heights[k] = lerp(tile.heights[k], y, hold * (1 - smoothstep(-0.3, BANK, d)))
       const ragged = 0.55 * (0.6 * simplex2(x / 2.8, z / 2.8, 31) + 0.4 * simplex2(x / 0.9, z / 0.9, 32))
       if (d < ragged) out.kinds[k] = r.ground
     }

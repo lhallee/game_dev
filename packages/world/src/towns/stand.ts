@@ -24,6 +24,10 @@ const [q, v, w] = [new Quaternion(), new Vector3(), new Vector3()]
 export function poseOf(p: TownProp, heightAt: (x: number, z: number) => number): Pose | null {
   const [sin, cos] = [Math.sin(p.yaw), Math.cos(p.yaw)]
   const quaternion = new Quaternion().setFromAxisAngle(UP, p.yaw)
+  if (p.y !== undefined) {
+    const position = new Vector3(p.x, p.y, p.z)
+    return { position, quaternion, matrix: new Matrix4().compose(position, quaternion, w.set(1, 1, 1)), stretch: 1 }
+  }
   if (p.length) {
     const half = p.length / 2
     const [a, b] = [heightAt(p.x - cos * half, p.z + sin * half), heightAt(p.x + cos * half, p.z - sin * half)]

@@ -1,4 +1,5 @@
 import type { GameModule } from '@gf/core'
+import type { Roads } from '../survey/index.ts'
 import { TownField } from './field.ts'
 import type { Towns } from './land.ts'
 
@@ -26,8 +27,9 @@ export function townsModule(): GameModule {
     needs: ['land'],
     async init(game) {
       const land = game.service('land')
-      const { towns } = land.source as { towns?: Towns }
-      if (!towns) throw new Error('This land has no towns. Wrap its source: landModule({ source: withTowns(source, { sites: [...] }) }).')
+      const { towns = nowhere, roads } = land.source as { towns?: Towns; roads?: Roads }
+      if (towns === nowhere && !roads)
+        throw new Error('This land has no towns. Wrap its source: landModule({ source: withTowns(source, { sites: [...] }) }).')
       const render = game.maybe('render')
       const surfaces = game.maybe('surfaces')
       if (render && !surfaces) throw new Error('townsModule draws buildings with the `surfaces` service. Add procgenModule() before it.')
@@ -37,4 +39,15 @@ export function townsModule(): GameModule {
     },
     dispose: () => field?.dispose(),
   }
+}
+
+/** Land with roads but no towns still has bridges to build. */
+const nowhere: Towns = {
+  version: 0,
+  add: () => {
+    throw new Error('This land has no towns to add to. Wrap its source in withTowns first.')
+  },
+  near: async () => [],
+  town: async () => null,
+  lot: async () => null,
 }

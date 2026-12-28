@@ -1,8 +1,11 @@
+import { Order, Player, Transform } from '@gf/core'
+import { Motor } from '@gf/movement'
 import { collectContent, defineCampaign, definePlace } from '@gf/story'
-import { noiseSource, placeFrame, type Roads, type Towns } from '@gf/world'
+import { DRY, GROUND_KINDS, type LandSource, noiseSource, placeFrame, type Roads, type Towns } from '@gf/world'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { withHouses } from '../src/houses.ts'
 import { defineGame, type GameDef, headless, type Kit, type RoadDef } from '../src/index.ts'
+import { playScenario } from '../src/playtest.ts'
 import { withWays } from '../src/ways.ts'
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -73,6 +76,77 @@ describe('roads', () => {
     const { points } = (await roads.way('road-1'))!
     expect(away(points[0], { x: 0, z: 0 })).toBeLessThan(1)
     expect(away(points.at(-1)!, { x: 300, z: 90 })).toBeLessThan(1)
+  })
+
+  it('carry the player over a stream', async () => {
+    // A stream runs north to south through a plain, 7 m wide and too deep to wade.
+    const bed = (x: number) => 10 - 2.6 * Math.max(0, Math.min(1, (5 - Math.abs(x)) / 3))
+    const plain: LandSource = {
+      frame: null,
+      planetRadius: Number.POSITIVE_INFINITY,
+      features: async () => [],
+      tile: async (x, z, size, cells) => {
+        const n = cells + 1
+        const heights = Float32Array.from({ length: n * n }, (_, k) => bed(x + ((k % n) / cells) * size))
+        return {
+          x,
+          z,
+          size,
+          cells,
+          heights,
+          water: heights.map((h) => (h < 9.4 ? 9.4 : DRY)),
+          kinds: new Uint8Array(n * n).fill(GROUND_KINDS.indexOf('grass')),
+          trees: new Uint8Array(n * n),
+          moisture: new Uint8Array(n * n).fill(128),
+        }
+      },
+    }
+    kit = await headless(
+      defineGame({
+        id: 'over-the-stream',
+        title: 'Over the stream',
+        world: {
+          land: plain,
+          start: [-30, 0],
+          facing: 90,
+          towns: false,
+          roads: [
+            {
+              through: [
+                [-60, 0],
+                [60, 0],
+              ],
+            },
+          ],
+        },
+        without: ['plants', 'destruction', 'magic', 'rpg', 'ai'],
+      }),
+    )
+    const { game } = kit
+    const me = game.world.first(Player, Transform) as number
+    const at = game.world.need(me, Transform).position
+    const { roads } = game.service('land').source as unknown as { roads: Roads }
+    const [bridge] = await roads.bridges(-60, -60, 60, 60)
+    const [dx, dz] = [Math.sin(bridge.yaw), Math.cos(bridge.yaw)]
+    /** This many meters past its middle. */
+    const along = (d: number) => ({ x: bridge.x + dx * d, z: bridge.z + dz * d })
+    let lowest = Number.POSITIVE_INFINITY
+    const under = new Set<string>()
+    game.system('fixed', Order.fixed.logic + 900, 'test', () => {
+      lowest = Math.min(lowest, at.y)
+      if (Math.abs(at.x) < 2) under.add(game.world.need(me, Motor).groundSurface)
+    })
+    const report = await playScenario(game, {
+      name: 'over',
+      about: 'Cross the stream by road.',
+      run: async (bot) => {
+        for (const d of [-14, 0, 14]) expect(await bot.goTo(along(d), { within: 0.8, timeout: 25 })).toBe(true)
+      },
+    })
+    expect(report.findings).toEqual([])
+    // Never below the banks, let alone in the water.
+    expect(lowest).toBeGreaterThan(9.8)
+    expect([...under]).toEqual(['wood'])
   })
 
   it('are checked before the game starts', async () => {

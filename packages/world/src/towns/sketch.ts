@@ -95,13 +95,10 @@ const sections: Record<string, number> = {
 export const sectionOf = (prop: string) => sections[prop] ?? 2.4
 
 /** The parts of a prop that decide what it looks like. Props that agree on these share one model. */
-export type PropModel = Pick<TownProp, 'prop' | 'variant' | 'seed'> & { length?: number }
-export const propKey = (p: PropModel) => `${p.prop}/${p.variant ?? ''}/${p.seed}/${p.length ? sectionOf(p.prop) : ''}`
-export const propOptions = (p: PropModel): PropOptions => ({
-  seed: p.seed,
-  variant: p.variant,
-  length: p.length ? sectionOf(p.prop) : undefined,
-})
+export type PropModel = Pick<TownProp, 'prop' | 'variant' | 'seed' | 'length' | 'span'>
+const lengthOf = (p: PropModel) => (p.length ? sectionOf(p.prop) : p.span)
+export const propKey = (p: PropModel) => `${p.prop}/${p.variant ?? ''}/${p.seed}/${lengthOf(p) ?? ''}`
+export const propOptions = (p: PropModel): PropOptions => ({ seed: p.seed, variant: p.variant, length: lengthOf(p) })
 
 /** The same for props. */
 export function sketchProp(p: PropModel): Sketch {

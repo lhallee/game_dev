@@ -14,7 +14,17 @@ import { rpgModule } from '@gf/rpg'
 import { storyModule } from '@gf/story'
 import { defaultSettings, folio, uiModule } from '@gf/ui'
 import { destructionViewModule, vfxModule } from '@gf/vfx'
-import { type BiomeChoice, biomeMap, Climate, type Era, type LandSource, landModule, plantsModule, townsModule } from '@gf/world'
+import {
+  type BiomeChoice,
+  biomeMap,
+  Climate,
+  type Era,
+  type LandSource,
+  landModule,
+  plantsModule,
+  type Roads,
+  townsModule,
+} from '@gf/world'
 import { castSettings } from './bind/settings.ts'
 import { type GameDef, noContent, type Part } from './define.ts'
 import { withHouses } from './houses.ts'
@@ -88,7 +98,7 @@ export async function installModules(
   if (screen && has('destruction')) await game.use(destructionViewModule())
   const source = withHouses(def, withWays(def, land))
   await game.use(landModule({ source, palette: def.world.season }))
-  if (source.towns) await game.use(townsModule())
+  if (source.towns || (source as { roads?: Roads }).roads) await game.use(townsModule())
   if (has('plants') && def.world.plants !== false)
     await game.use(plantsModule({ biome: def.world.plants ?? (await biomeOf(land)), season: def.world.season, seed: def.world.seed }))
   progress(0.55)

@@ -7,6 +7,7 @@
  *
  * Options: --only a,b  --seed 1  --lod 1|2  --columns n  --yaw 0.5  --pitch 0.3  --zoom 1  --gap 1.1
  *          --width 1600 --height 900  --real (keep true sizes)  --cut 1.6 (hide everything above, in meters)
+ *          --length 9 (props that come in lengths: fences, bridges)
  *          --grip (weapons: same scale, centered on the hand, to see hilts)
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -414,7 +415,10 @@ async function main() {
       .names()
       .filter(wanted)
       .flatMap((n) =>
-        (props.describe(n).variants ?? ['']).map((v): [string, Model] => [n, props.make(n, { seed, ...(v ? { variant: v } : {}) })]),
+        (props.describe(n).variants ?? ['']).map((v): [string, Model] => [
+          n,
+          props.make(n, { seed, length: opt('length', 0) || undefined, ...(v ? { variant: v } : {}) }),
+        ]),
       )
   }
   const [width, height] = [opt('width', 1600), opt('height', 900)]

@@ -6,7 +6,7 @@ import type { ColorScript, QualityName, StyleName, StyleProfile } from '@gf/rend
 import type { RpgModuleOptions } from '@gf/rpg'
 import { type Content, collectContent, type StoryModuleOptions } from '@gf/story'
 import type { SettingDef, Theme } from '@gf/ui'
-import type { BiomeChoice, GameDate, GroundKind, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
+import type { BiomeChoice, BridgeKind, GameDate, GroundKind, LandSource, LatLon, Season, TownSiteOptions, WeatherKind } from '@gf/world'
 import type { Role } from './cast.ts'
 import type { HeroDef } from './hero.ts'
 import type { Kit } from './kit.ts'
@@ -62,6 +62,8 @@ export interface RoadDef {
   width?: number
   /** What it's made of: 'road' (packed earth, the default), 'cobble', 'dirt', 'gravel', and so on. */
   ground?: GroundKind
+  /** What carries it over streams: 'cart' (planks, the default), 'wood' for a footpath, 'stone', 'rope', or false to leave a ford. */
+  bridges?: BridgeKind | false
 }
 
 export interface TownsDef {

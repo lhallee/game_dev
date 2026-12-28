@@ -146,17 +146,42 @@ defineProp({
 
 defineProp({
   name: 'bridge',
-  about: 'A footbridge that spans `length` meters along Z. The deck starts at the height of the banks.',
+  about:
+    'A footbridge that spans `length` meters along Z, or a `cart` bridge wide enough for a wagon. The deck starts at the height of the banks.',
   tags: ['civic', 'path', 'water'],
-  variants: ['wood', 'stone', 'rope'],
+  variants: ['wood', 'stone', 'rope', 'cart'],
   collide: 'pieces',
   build(b, { variant, length, wear }) {
     const l = length ?? 5
-    if (variant === 'wood') {
-      const w = 1.7
-      const rise = l * 0.05
+    if (variant === 'wood' || variant === 'cart') {
+      const broad = variant === 'cart'
+      const w = broad ? 3.3 : 1.7
+      const rise = Math.min(0.7, l * 0.05)
       const deck = (z: number) => rise * (1 - (z / (l / 2)) ** 2)
-      for (const x of [-0.6, 0.6])
+      // Logs that long would sag, so piles in the stream bed carry them.
+      const bents = l > 7 ? Math.ceil(l / 5) - 1 : 0
+      for (let i = 1; i <= bents; i++) {
+        const z = (i / (bents + 1) - 0.5) * l
+        const y = deck(z) - 0.42
+        b.piece('wood', () => b.box([w + 0.5, 0.22, 0.24], { at: [0, y, z], surface: 'wood-weathered', grain: 'x', bevel: 0.015 }), {
+          anchored: true,
+        })
+        for (const s of [-1, 1])
+          b.piece(
+            'wood',
+            () =>
+              b.log(
+                [
+                  [s * (w / 2 - 0.05), y - 0.05, z],
+                  [s * (w / 2 + 0.28), y - 3, z],
+                ],
+                0.12,
+                { surface: 'bark-oak' },
+              ),
+            { anchored: true },
+          )
+      }
+      for (const x of broad ? [-1.35, -0.45, 0.45, 1.35] : [-0.6, 0.6])
         b.piece(
           'wood',
           () =>
