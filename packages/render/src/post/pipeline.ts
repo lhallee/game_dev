@@ -102,6 +102,14 @@ overlay.blendDst = THREE.OneMinusSrcAlphaFactor
 /** How far below zero the emissive image goes where ink lines stay away. Small, so reading between two pixels doesn't darken a glow. */
 const NO_INK = 0.01
 
+/**
+ * How much of its brightness the sky puts into bloom. A bright sky fills half
+ * the picture, and all that light would hide whatever stands in front of it.
+ */
+const SKY_GLOW = 0.2
+/** The most one pixel puts into bloom. The sun's disk is several times brighter. */
+const MAX_GLOW = 24
+
 /** What the environment contributes to the frame. Menus and other bare scenes leave it out. */
 export interface SkyInputs {
   environment: Environment
@@ -353,6 +361,8 @@ export class FramePipeline {
     const targets = mrt(outputs)
     // Blend the extra outputs by alpha too. Effects write zero alpha to leave the normals and motion behind them alone.
     for (const name of ['normal', 'emissive', 'velocity']) targets.setBlendMode(name, overlay)
+    // Solid things blend here too. Starting from an alpha of 1, the sky's mark would cancel itself out.
+    targets.setClearColor('emissive', 0x000000, 0)
     p.setMRT(targets)
     this.pass = p
     return p
@@ -550,10 +560,18 @@ export class FramePipeline {
 
     // Bloom from anything very bright, plus everything marked emissive.
     const source = Fn(() => {
-      const c = hdrTex.sample(screenUV).rgb.mul(g.exposure)
-      const over = max(luminance(c).sub(g.bloomThreshold), 0).div(max(luminance(c), 1e-3))
-      const e = max(emissiveTex.sample(screenUV).rgb, 0).mul(g.exposure)
-      return vec4(min(c.mul(over).add(e.mul(0.6)), vec3(24)), 1)
+      const c = hdrTex.sample(screenUV).rgb.mul(g.exposure).toVar()
+      const l = max(luminance(c), 1e-3).toVar()
+      // Four reads between pixels smooth the jagged edge of the sky, or its glow would flicker with antialiasing.
+      const px = vec2(1).div(screenSize)
+      const near = (x: number, y: number) => emissiveTex.sample(screenUV.add(px.mul(vec2(x, y))))
+      const marks = near(-0.5, -0.5).add(near(0.5, -0.5)).add(near(-0.5, 0.5)).add(near(0.5, 0.5)).mul(0.25).toVar()
+      const sky = saturate(max(marks.a.sub(1), 0).mul(g.exposure).div(l))
+      const over = clamp(l.sub(g.bloomThreshold), 0, MAX_GLOW)
+        .div(l)
+        .mul(sky.mul(1 - SKY_GLOW).oneMinus())
+      const e = max(marks.rgb, 0).mul(g.exposure)
+      return vec4(min(c.mul(over).add(e.mul(0.6)), vec3(MAX_GLOW)), 1)
     })()
     const bloomPass = bloom(source as any, 1, 0.5, 0) as any
     this.owned.push(bloomPass)
@@ -679,6 +697,7 @@ export interface StageContext {
   normalTex: N
   /** View-space normal at a uv: `normalAt.sample(uv)`. */
   normalAt: N
+  /** Light that things give off. Where the sky shows, alpha is 1 plus its brightness, less whatever effects cover; elsewhere it's 1. */
   emissiveTex: N
   velocityTex: N | null
   viewZ: N

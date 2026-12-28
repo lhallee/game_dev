@@ -16,10 +16,13 @@ import {
   fract,
   If,
   length,
+  luminance,
   max,
   mix,
+  mrt,
   type N,
   normalize,
+  output,
   positionLocal,
   pow,
   saturate,
@@ -29,6 +32,7 @@ import {
   sqrt,
   vec2,
   vec3,
+  vec4,
 } from '../tsl.ts'
 import { skyLight } from './clear-sky.ts'
 import { cirrus, flatClouds } from './clouds.ts'
@@ -176,6 +180,9 @@ export function createSkyDome(
   mat.fog = false
   mat.toneMapped = false
   mat.colorNode = skyColor(env, normalize(positionLocal), features)
+  // The alpha of the emissive image is 1 wherever something stands, and more by the sky's brightness where the sky shows.
+  // Effects drawn over it cover that in the same measure, so bloom can tell a bright sky from a bright spell.
+  mat.mrtNode = mrt({ emissive: vec4(0, 0, 0, luminance(output.rgb).add(1)) })
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), mat)
   mesh.name = 'sky'
   mesh.renderOrder = -1000
